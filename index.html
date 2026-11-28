@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>2D Physics Sandbox — Technical Schematic Lab</title>
+  <title>Laboratorio de Física 2D</title>
+  <meta name="description" content="Laboratorio interactivo de física: construye montajes, mide y compara con la teoría.">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=lab3">
 </head>
 <body>
 
@@ -35,7 +36,8 @@
             <span>Masa (<span class="param-sym">m</span>)</span>
             <span class="param-val" id="val-insp-mass">2.00 kg</span>
           </div>
-          <input type="range" id="slider-insp-mass" min="0.2" max="10.0" step="0.1" value="2.0">
+          <input type="range" id="slider-insp-mass" min="0.1" max="40.0" step="0.1" value="2.0">
+          <div class="num-row"><input type="number" id="num-insp-mass" class="schematic-num-input" title="Valor exacto (kg)" min="0.0001" step="0.001" value="2"></div>
         </div>
 
         <div class="control-group">
@@ -43,12 +45,45 @@
             <span>Radio (<span class="param-sym">r</span>)</span>
             <span class="param-val" id="val-insp-radius">20 px</span>
           </div>
-          <input type="range" id="slider-insp-radius" min="14" max="36" step="1" value="20">
+          <input type="range" id="slider-insp-radius" min="8" max="36" step="1" value="20">
+        </div>
+
+        <div class="inspector-section-label" style="margin-top: 10px;">Carga</div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Carga (<span class="param-sym">q</span>)</span>
+            <span class="param-val" id="val-insp-charge">0 µC</span>
+          </div>
+          <input type="range" id="slider-insp-charge" min="-100" max="100" step="1" value="0">
+          <div class="num-row"><input type="number" id="num-insp-charge" class="schematic-num-input" title="Valor exacto (µC)" step="1" value="0"></div>
+        </div>
+
+        <div class="inspector-section-label" style="margin-top: 10px;">Velocidad inicial</div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Rapidez inicial (<span class="param-sym">v₀</span>)</span>
+            <span class="param-val" id="val-insp-v0">0.00 m/s</span>
+          </div>
+          <input type="range" id="slider-insp-v0" min="0" max="15" step="0.05" value="0">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Dirección (<span class="param-sym">θ₀</span>)</span>
+            <span class="param-val" id="val-insp-v0angle">0°</span>
+          </div>
+          <input type="range" id="slider-insp-v0angle" min="-180" max="180" step="1" value="0">
+        </div>
+        <div class="timescale-presets" id="inspector-v0-presets" style="margin-top: 4px;">
+          <button type="button" class="preset-btn" data-angle="0">→ 0°</button>
+          <button type="button" class="preset-btn" data-angle="45">↗ 45°</button>
+          <button type="button" class="preset-btn" data-angle="90">↑ 90°</button>
+          <button type="button" class="preset-btn" data-angle="180">← 180°</button>
         </div>
 
         <div class="inspector-telemetry-mini">
           <div class="mini-row"><span>Posición:</span> <span id="val-insp-body-pos">X: 0.00m, Y: 0.00m</span></div>
           <div class="mini-row"><span>Rapidez |v|:</span> <span id="val-insp-body-vel">0.00 m/s</span></div>
+          <div class="mini-row"><span>Aceleración |a|:</span> <span id="val-insp-body-acc">0.00 m/s²</span></div>
         </div>
       </div>
 
@@ -82,7 +117,7 @@
 
       <!-- 2b. Editor de Riel con Plataforma Deslizante (Slider) -->
       <div class="inspector-props is-hidden" id="inspector-sec-slider">
-        <div class="inspector-section-label">Plataforma Deslizante (Carro)</div>
+        <div class="inspector-section-label">Carro</div>
         <div class="control-group">
           <div class="control-label">
             <span>Masa (<span class="param-sym">M</span>)</span>
@@ -93,13 +128,11 @@
 
         <!-- Controles exclusivos del Actuador Motorizado -->
         <div id="inspector-motor-controls" class="is-hidden">
-          <div class="inspector-section-label" style="margin-top: 10px;">Motor Lineal (Actuador de Vaivén)</div>
+          <div class="inspector-section-label" style="margin-top: 10px;">Motor</div>
           
           <div style="margin-bottom: 8px;">
             <button type="button" class="axis-lock-btn is-locked" id="btn-insp-motor-toggle" style="width: 100%;" title="Activar / Desactivar motor">
-              <span class="lock-indicator" id="motor-toggle-indicator">[EN MARCHA]</span>
               <span class="lock-text" id="motor-toggle-text">Motor Activo</span>
-              <span class="lock-sub">[Vaivén continuo de extremo a extremo]</span>
             </button>
           </div>
 
@@ -120,7 +153,7 @@
           </div>
         </div>
 
-        <div class="inspector-section-label" style="margin-top: 10px;">Guía Lineal (Riel)</div>
+        <div class="inspector-section-label" style="margin-top: 10px;">Riel</div>
         
         <div class="control-group">
           <div class="control-label">
@@ -175,17 +208,13 @@
 
       <!-- 3. Editor de Resorte (Spring) con restricción de ejes -->
       <div class="inspector-props is-hidden" id="inspector-sec-spring">
-        <div class="inspector-section-label">Restricción de Eje (Guía 1D / Mov. Acoplado)</div>
+        <div class="inspector-section-label">Guía</div>
         <div class="axis-lock-group" role="group" aria-label="Bloqueo de ejes del resorte">
           <button type="button" class="axis-lock-btn" id="btn-spring-lock-x" title="Bloquear eje X (guía vertical: oscilación en eje Y)">
-            <span class="lock-indicator" id="spring-lock-x-indicator">[INACTIVO]</span>
             <span class="lock-text" id="spring-lock-x-text">Bloquear Eje X</span>
-            <span class="lock-sub">[Solo eje Y]</span>
           </button>
           <button type="button" class="axis-lock-btn" id="btn-spring-lock-y" title="Bloquear eje Y (guía horizontal: equilibra peso para oscilar en X)">
-            <span class="lock-indicator" id="spring-lock-y-indicator">[INACTIVO]</span>
             <span class="lock-text" id="spring-lock-y-text">Bloquear Eje Y</span>
-            <span class="lock-sub">[Solo eje X]</span>
           </button>
         </div>
 
@@ -223,6 +252,386 @@
         </div>
       </div>
 
+      <!-- 5. Editor de Cuerda (Rope / Cuerda Inelástica) -->
+      <div class="inspector-props is-hidden" id="inspector-sec-pulley-rope">
+        <div class="control-group">
+          <div class="control-label">
+            <span>Longitud total (<span class="param-sym">L_total</span>)</span>
+            <span class="param-val" id="val-insp-pulley-rope-len">3.50 m</span>
+          </div>
+          <input type="range" id="slider-insp-pulley-rope-len" min="20" max="1200" step="5" value="350">
+        </div>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Tensión estimada:</span> <span id="val-insp-pulley-rope-tension">0.00 N</span></div>
+          <div class="mini-row"><span>Estado:</span> <span id="val-insp-pulley-rope-state">Tensa</span></div>
+        </div>
+      </div>
+
+      <!-- 6. Editor de Polea (Fija / Móvil) -->
+      <div class="inspector-props is-hidden" id="inspector-sec-pulley">
+        <div style="margin-bottom: 8px;">
+          <button type="button" class="axis-lock-btn" id="btn-insp-pulley-toggle-static" style="width: 100%;" title="Alternar entre polea fija y móvil">
+            <span class="lock-text" id="pulley-type-text">Polea Fija</span>
+          </button>
+        </div>
+        <div class="control-group" id="grp-insp-pulley-mass">
+          <div class="control-label">
+            <span>Masa (<span class="param-sym">m</span>)</span>
+            <span class="param-val" id="val-insp-pulley-mass">1.00 kg</span>
+          </div>
+          <input type="range" id="slider-insp-pulley-mass" min="0.1" max="10" step="0.1" value="1.0">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Radio (<span class="param-sym">R</span>)</span>
+            <span class="param-val" id="val-insp-pulley-radius">24 px</span>
+          </div>
+          <input type="range" id="slider-insp-pulley-radius" min="12" max="50" step="1" value="24">
+        </div>
+        <div id="grp-insp-pulley-mount">
+          <div class="control-label">
+            <span>Montaje</span>
+            <span class="param-val" id="val-insp-pulley-angle">-90° (Techo)</span>
+          </div>
+          <div class="timescale-presets" id="inspector-pulley-presets" style="margin-top: 4px;">
+            <button type="button" class="preset-btn" data-angle="-90">⬆ Techo</button>
+            <button type="button" class="preset-btn" data-angle="0">➡ Pared</button>
+            <button type="button" class="preset-btn" data-angle="90">⬇ Suelo</button>
+            <button type="button" class="preset-btn" data-angle="180">⬅ Pared</button>
+          </div>
+          <input type="range" id="slider-insp-pulley-angle" min="-180" max="180" step="5" value="-90" style="margin-top: 6px;">
+        </div>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Posición:</span> <span id="val-insp-pulley-pos">—</span></div>
+          <div class="mini-row"><span>Rapidez |v|:</span> <span id="val-insp-pulley-vel">0.00 m/s</span></div>
+        </div>
+      </div>
+
+      <!-- 7. Editor de Amortiguador viscoso -->
+      <div class="inspector-props is-hidden" id="inspector-sec-damper">
+        <div class="control-group">
+          <div class="control-label">
+            <span>Coef. viscoso (<span class="param-sym">c</span>)</span>
+            <span class="param-val" id="val-insp-damper-c">4.0 N·s/m</span>
+          </div>
+          <input type="range" id="slider-insp-damper-c" min="0" max="40" step="0.1" value="4">
+        </div>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>v_rel (alargamiento):</span> <span id="val-insp-damper-v">0.00 m/s</span></div>
+          <div class="mini-row"><span>Fuerza F:</span> <span id="val-insp-damper-f">0.00 N</span></div>
+          <div class="mini-row"><span>Potencia disipada:</span> <span id="val-insp-damper-p">0.00 W</span></div>
+        </div>
+      </div>
+
+      <!-- 8. Editor de Carga Fija -->
+      <div class="inspector-props is-hidden" id="inspector-sec-charge">
+        <div class="control-group">
+          <div class="control-label">
+            <span>Carga (<span class="param-sym">Q</span>)</span>
+            <span class="param-val" id="val-insp-fcharge">+30 µC</span>
+          </div>
+          <input type="range" id="slider-insp-fcharge" min="-100" max="100" step="1" value="30">
+        </div>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Campo a 1 m:</span> <span id="val-insp-fcharge-e">0 N/C</span></div>
+        </div>
+      </div>
+
+      <!-- 9. Editor de Astro Central -->
+      <div class="inspector-props is-hidden" id="inspector-sec-attractor">
+        <div class="control-group">
+          <div class="control-label">
+            <span>Masa (<span class="param-sym">M</span>)</span>
+            <span class="param-val" id="val-insp-att-mass">1.0×10¹² kg</span>
+          </div>
+          <input type="range" id="slider-insp-att-mass" min="1" max="50" step="0.5" value="10">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Radio</span>
+            <span class="param-val" id="val-insp-att-radius">26 px</span>
+          </div>
+          <input type="range" id="slider-insp-att-radius" min="12" max="60" step="1" value="26">
+        </div>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>G·M:</span> <span id="val-insp-att-mu">0 m³/s²</span></div>
+          <div class="mini-row"><span>v circular a 2 m:</span> <span id="val-insp-att-vc">0 m/s</span></div>
+          <div class="mini-row"><span>Último periodo medido:</span> <span id="val-insp-att-T">—</span></div>
+        </div>
+      </div>
+
+      <!-- 10. Editor de Lanzador de proyectiles -->
+      <div class="inspector-props is-hidden" id="inspector-sec-launcher">
+        <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-launcher-fire" style="margin: 0 0 10px 0; font-weight: 700;">🔥 Disparar proyectil</button>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Ángulo (<span class="param-sym">θ</span>)</span>
+            <span class="param-val" id="val-insp-launcher-angle">45°</span>
+          </div>
+          <input type="range" id="slider-insp-launcher-angle" min="-80" max="90" step="1" value="45">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Rapidez de salida (<span class="param-sym">v₀</span>)</span>
+            <span class="param-val" id="val-insp-launcher-speed">6.0 m/s</span>
+          </div>
+          <input type="range" id="slider-insp-launcher-speed" min="0.5" max="15" step="0.1" value="6">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Masa del proyectil</span>
+            <span class="param-val" id="val-insp-launcher-mass">1.0 kg</span>
+          </div>
+          <input type="range" id="slider-insp-launcher-mass" min="0.1" max="10" step="0.1" value="1">
+        </div>
+        <label class="ref-checkbox-label" style="margin: 4px 0 8px 0;">
+          <input type="checkbox" id="chk-insp-launcher-theory" checked>
+          <span>Mostrar parábola teórica (sin aire)</span>
+        </label>
+        <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-launcher-clear">Retirar proyectiles</button>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Último disparo — h_máx:</span> <span id="val-insp-launcher-h">—</span></div>
+          <div class="mini-row"><span>Alcance hasta el suelo:</span> <span id="val-insp-launcher-r">—</span></div>
+          <div class="mini-row"><span>Tiempo de vuelo:</span> <span id="val-insp-launcher-t">—</span></div>
+        </div>
+      </div>
+
+      <!-- 11. Editor de Tanque de fluido -->
+      <div class="inspector-props is-hidden" id="inspector-sec-fluid">
+        <div class="inspector-section-label">Fluido</div>
+        <div class="timescale-presets" id="inspector-fluid-presets"></div>
+        <div class="control-group" style="margin-top: 8px;">
+          <div class="control-label">
+            <span>Densidad (<span class="param-sym">ρ_f</span>)</span>
+            <span class="param-val" id="val-insp-fluid-rho">1000 kg/m³</span>
+          </div>
+          <input type="range" id="slider-insp-fluid-rho" min="100" max="2000" step="5" value="1000">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Coef. de arrastre (<span class="param-sym">C_d</span>)</span>
+            <span class="param-val" id="val-insp-fluid-cd">0.47</span>
+          </div>
+          <input type="range" id="slider-insp-fluid-cd" min="0" max="1.5" step="0.01" value="0.47">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Profundidad</span>
+            <span class="param-val" id="val-insp-fluid-h">2.40 m</span>
+          </div>
+          <input type="range" id="slider-insp-fluid-h" min="60" max="700" step="5" value="240">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Ancho</span>
+            <span class="param-val" id="val-insp-fluid-w">3.60 m</span>
+          </div>
+          <input type="range" id="slider-insp-fluid-w" min="120" max="1300" step="10" value="360">
+        </div>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Presión en el fondo:</span> <span id="val-insp-fluid-p">0 Pa</span></div>
+        </div>
+      </div>
+
+      <!-- 12. Editor de Fotopuerta -->
+      <div class="inspector-props is-hidden" id="inspector-sec-photogate">
+        <div class="timescale-presets" id="inspector-gate-presets">
+          <button type="button" class="preset-btn" data-angle="90">│ Haz vertical</button>
+          <button type="button" class="preset-btn" data-angle="0">─ Haz horizontal</button>
+          <button type="button" class="preset-btn" data-angle="45">╱ 45°</button>
+        </div>
+        <div class="control-group" style="margin-top: 8px;">
+          <div class="control-label">
+            <span>Longitud del haz</span>
+            <span class="param-val" id="val-insp-gate-len">110 px</span>
+          </div>
+          <input type="range" id="slider-insp-gate-len" min="30" max="400" step="5" value="110">
+        </div>
+        <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-gate-reset">↺ Reiniciar lecturas</button>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Pasos registrados:</span> <span id="val-insp-gate-n">0</span></div>
+          <div class="mini-row"><span>Tiempo de bloqueo Δt_b:</span> <span id="val-insp-gate-tb">—</span></div>
+          <div class="mini-row"><span>Rapidez v = d/Δt_b:</span> <span id="val-insp-gate-v">—</span></div>
+          <div class="mini-row"><span>Intervalo entre pasos:</span> <span id="val-insp-gate-dt">—</span></div>
+          <div class="mini-row"><span>Periodo (cada 2 pasos):</span> <span id="val-insp-gate-T">—</span></div>
+          <div class="mini-row"><span>Instantes de paso:</span> <span id="val-insp-gate-list">—</span></div>
+        </div>
+      </div>
+
+      <!-- 13. Cinta métrica -->
+      <div class="inspector-props is-hidden" id="inspector-sec-ruler">
+        <div class="inspector-telemetry-mini" style="margin-top: 0;">
+          <div class="mini-row"><span>Distancia d:</span> <span id="val-insp-ruler-d">—</span></div>
+          <div class="mini-row"><span>Δx / Δy:</span> <span id="val-insp-ruler-dxy">—</span></div>
+          <div class="mini-row"><span>Ángulo con +X:</span> <span id="val-insp-ruler-ang">—</span></div>
+        </div>
+      </div>
+
+      <!-- 14. Placas paralelas (campo eléctrico uniforme) -->
+      <div class="inspector-props is-hidden" id="inspector-sec-efield">
+        <div class="control-group">
+          <div class="control-label">
+            <span>Intensidad (<span class="param-sym">E</span>)</span>
+            <span class="param-val" id="val-insp-ef-mag">20 N/C</span>
+          </div>
+          <input type="range" id="slider-insp-ef-mag" min="0" max="200" step="0.5" value="20">
+        </div>
+        <div class="control-label"><span>Sentido del campo (de + a −)</span></div>
+        <div class="timescale-presets" id="inspector-ef-dir">
+          <button type="button" class="preset-btn" data-dir="up">↑</button>
+          <button type="button" class="preset-btn" data-dir="down">↓</button>
+          <button type="button" class="preset-btn" data-dir="left">←</button>
+          <button type="button" class="preset-btn" data-dir="right">→</button>
+        </div>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Separación d:</span> <span id="val-insp-ef-d">—</span></div>
+          <div class="mini-row"><span>Diferencia de potencial ΔV = E·d:</span> <span id="val-insp-ef-dv">—</span></div>
+        </div>
+      </div>
+
+      <!-- 15. Campo magnético uniforme -->
+      <div class="inspector-props is-hidden" id="inspector-sec-bfield">
+        <div class="control-group">
+          <div class="control-label">
+            <span>Campo (<span class="param-sym">B_z</span>)</span>
+            <span class="param-val" id="val-insp-bf">2.00 T</span>
+          </div>
+          <input type="range" id="slider-insp-bf" min="-5" max="5" step="0.05" value="2">
+        </div>
+        <div class="timescale-presets" id="inspector-bf-sign">
+          <button type="button" class="preset-btn" data-sign="1">⊙ Saliente</button>
+          <button type="button" class="preset-btn" data-sign="-1">⊗ Entrante</button>
+        </div>
+      </div>
+
+      <!-- 16. Cuerda tensa -->
+      <div class="inspector-props is-hidden" id="inspector-sec-string">
+        <div class="inspector-section-label">Generador</div>
+        <div class="timescale-presets" id="inspector-str-left">
+          <button type="button" class="preset-btn" data-left="sine">∿ Senoidal</button>
+          <button type="button" class="preset-btn" data-left="pulse">⌒ Pulso</button>
+          <button type="button" class="preset-btn" data-left="fixed">⏚ Fijo</button>
+        </div>
+        <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-str-pulse">⌒ Enviar pulso ahora</button>
+        <div class="control-group" style="margin-top: 8px;">
+          <div class="control-label">
+            <span>Frecuencia (<span class="param-sym">f</span>)</span>
+            <span class="param-val" id="val-insp-str-f">1.00 Hz</span>
+          </div>
+          <input type="range" id="slider-insp-str-f" min="0.1" max="8" step="0.005" value="1">
+        </div>
+        <div class="timescale-presets" id="inspector-str-harm" title="Frecuencias de resonancia con ambos extremos fijos">
+          <button type="button" class="preset-btn" data-n="1">f₁</button>
+          <button type="button" class="preset-btn" data-n="2">f₂</button>
+          <button type="button" class="preset-btn" data-n="3">f₃</button>
+          <button type="button" class="preset-btn" data-n="4">f₄</button>
+          <button type="button" class="preset-btn" data-n="5">f₅</button>
+        </div>
+        <div class="control-group" style="margin-top: 8px;">
+          <div class="control-label">
+            <span>Amplitud del generador (<span class="param-sym">A</span>)</span>
+            <span class="param-val" id="val-insp-str-a">0.040 m</span>
+          </div>
+          <input type="range" id="slider-insp-str-a" min="0.005" max="0.4" step="0.005" value="0.04">
+        </div>
+        <div class="inspector-section-label" style="margin-top: 8px;">Medio</div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Tensión (<span class="param-sym">T</span>)</span>
+            <span class="param-val" id="val-insp-str-t">5.0 N</span>
+          </div>
+          <input type="range" id="slider-insp-str-t" min="0.5" max="40" step="0.5" value="5">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Densidad lineal (<span class="param-sym">μ</span>)</span>
+            <span class="param-val" id="val-insp-str-mu">0.050 kg/m</span>
+          </div>
+          <input type="range" id="slider-insp-str-mu" min="0.005" max="0.5" step="0.005" value="0.05">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Amortiguamiento (<span class="param-sym">γ</span>)</span>
+            <span class="param-val" id="val-insp-str-g">0.05 1/s</span>
+          </div>
+          <input type="range" id="slider-insp-str-g" min="0" max="2" step="0.01" value="0.05">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Longitud (<span class="param-sym">L</span>)</span>
+            <span class="param-val" id="val-insp-str-l">6.00 m</span>
+          </div>
+          <input type="range" id="slider-insp-str-l" min="200" max="1100" step="10" value="600">
+        </div>
+        <div class="inspector-section-label" style="margin-top: 8px;">Extremo</div>
+        <div class="timescale-presets" id="inspector-str-right">
+          <button type="button" class="preset-btn" data-right="fixed">⏚ Fijo</button>
+          <button type="button" class="preset-btn" data-right="free">○ Libre</button>
+          <button type="button" class="preset-btn" data-right="absorb">▤ Absorbente</button>
+        </div>
+        <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-str-rest">↺ Cuerda en reposo</button>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Rapidez v = √(T/μ):</span> <span id="val-insp-str-v">—</span></div>
+          <div class="mini-row"><span>Longitud de onda λ = v/f:</span> <span id="val-insp-str-lam">—</span></div>
+          <div class="mini-row"><span>Fundamental f₁ = v/2L:</span> <span id="val-insp-str-f1">—</span></div>
+          <div class="mini-row"><span>Velocidad medida (pulso):</span> <span id="val-insp-str-vm">—</span></div>
+          <div class="mini-row"><span>Energía de la onda:</span> <span id="val-insp-str-e">—</span></div>
+        </div>
+      </div>
+
+      <!-- 17. Cubeta de ondas -->
+      <div class="inspector-props is-hidden" id="inspector-sec-ripple">
+        <div class="inspector-section-label">Configuración</div>
+        <div class="timescale-presets" id="inspector-rip-mode">
+          <button type="button" class="preset-btn" data-mode="two_sources">⁚ 2 fuentes</button>
+          <button type="button" class="preset-btn" data-mode="one_source">· 1 fuente</button>
+          <button type="button" class="preset-btn" data-mode="double_slit">⫼ 2 rendijas</button>
+          <button type="button" class="preset-btn" data-mode="single_slit">⫾ 1 rendija</button>
+        </div>
+        <div class="control-group" style="margin-top: 8px;">
+          <div class="control-label">
+            <span>Frecuencia (<span class="param-sym">f</span>)</span>
+            <span class="param-val" id="val-insp-rip-f">3.00 Hz</span>
+          </div>
+          <input type="range" id="slider-insp-rip-f" min="1" max="8" step="0.1" value="3">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Rapidez de la onda (<span class="param-sym">c</span>)</span>
+            <span class="param-val" id="val-insp-rip-c">1.20 m/s</span>
+          </div>
+          <input type="range" id="slider-insp-rip-c" min="0.6" max="2" step="0.05" value="1.2">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Separación (<span class="param-sym">d</span>)</span>
+            <span class="param-val" id="val-insp-rip-d">0.80 m</span>
+          </div>
+          <input type="range" id="slider-insp-rip-d" min="0.2" max="2" step="0.04" value="0.8">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Ancho de rendija (<span class="param-sym">a</span>)</span>
+            <span class="param-val" id="val-insp-rip-a">0.08 m</span>
+          </div>
+          <input type="range" id="slider-insp-rip-a" min="0.04" max="1" step="0.04" value="0.08">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Desfase de la 2ª fuente (<span class="param-sym">φ</span>)</span>
+            <span class="param-val" id="val-insp-rip-ph">0°</span>
+          </div>
+          <input type="range" id="slider-insp-rip-ph" min="0" max="360" step="15" value="0">
+        </div>
+        <label class="ref-checkbox-label" style="margin: 4px 0;"><input type="checkbox" id="chk-insp-rip-int"><span>Intensidad media ⟨u²⟩ (franjas)</span></label>
+        <label class="ref-checkbox-label" style="margin: 4px 0 8px 0;"><input type="checkbox" id="chk-insp-rip-th" checked><span>Direcciones teóricas</span></label>
+        <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-rip-clear">↺ Calmar la cubeta</button>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Longitud de onda λ = c/f:</span> <span id="val-insp-rip-lam">—</span></div>
+          <div class="mini-row"><span>Condición:</span> <span id="val-insp-rip-cond">—</span></div>
+        </div>
+      </div>
+
       <!-- Botón de eliminación -->
       <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-delete" style="margin-top: 12px; border-color: #d32f2f; color: #d32f2f;" title="Eliminar este objeto del montaje">
         <span>🗑 Eliminar Objeto</span>
@@ -240,73 +649,237 @@
 
     <div class="toolbar-divider"></div>
 
-    <!-- Menú plegable para agregar objetos -->
+    <!-- Menú plegable para agregar objetos (clasificado por categorías) -->
     <div class="dropdown" id="dropdown-add">
-      <button class="tool-btn dropdown-toggle" id="btn-add-toggle" title="Menú plegable: Agregar objetos al lienzo" aria-expanded="false" type="button">
+      <button class="tool-btn dropdown-toggle" id="btn-add-toggle" title="Agregar objetos al lienzo, organizados por categorías" aria-expanded="false" type="button">
         <span class="tool-icon">➕</span>
-        <span id="add-toggle-text">Agregar Objeto</span>
+        <span id="add-toggle-text">Agregar</span>
         <span class="dropdown-chevron">▾</span>
       </button>
-      <div class="dropdown-menu" id="add-menu" role="menu">
-        <button class="dropdown-item" data-tool="anchor" title="Crear soporte fijo con base rayada" type="button">
-          <span class="item-icon">⏚</span>
-          <span class="item-text">Soporte Fijo</span>
-        </button>
-        <button class="dropdown-item" data-tool="slider" title="Crear riel con plataforma deslizante (guía lineal 1D con inclinación y topes)" type="button">
-          <span class="item-icon">⏥</span>
-          <span class="item-text">Riel con Plataforma</span>
-        </button>
-        <button class="dropdown-item" data-tool="motorized_slider" title="Crear riel motorizado (vaivén armónico continuo sin chocar con extremos)" type="button">
-          <span class="item-icon">⚙</span>
-          <span class="item-text">Riel Motorizado</span>
-        </button>
-        <button class="dropdown-item" data-tool="mass" title="Crear masa puntual libre" type="button">
-          <span class="item-icon">⊕</span>
-          <span class="item-text">Masa Libre</span>
-        </button>
-        <button class="dropdown-item" data-tool="spring" title="Conectar dos nodos elásticamente mediante un resorte" type="button">
-          <span class="item-icon">〰</span>
-          <span class="item-text">Resorte Elástico</span>
-        </button>
-        <button class="dropdown-item" data-tool="rod" title="Conectar dos nodos con una varilla rígida" type="button">
-          <span class="item-icon">━</span>
-          <span class="item-text">Varilla Rígida</span>
-        </button>
-        <button class="dropdown-item" data-tool="rope" title="Conectar dos nodos con una cuerda flexible inelástica (péndulo simple)" type="button">
-          <span class="item-icon">∿</span>
-          <span class="item-text">Cuerda Inelástica</span>
-        </button>
-        <button class="dropdown-item" data-tool="preset_pendulum" title="Crear montaje de Péndulo Simple ideal (Soporte + Cuerda + Masa oscilante)" type="button">
-          <span class="item-icon">⚖</span>
-          <span class="item-text">Péndulo Simple</span>
-        </button>
+      <div class="dropdown-menu mega-menu" id="add-menu" role="menu">
+        <div class="menu-category">
+          <div class="menu-category-title">Soportes y guías</div>
+          <button class="dropdown-item" data-tool="anchor" type="button" title="Apoyo rígido articulado (masa infinita)">
+            <span class="item-icon">⏚</span><span class="item-text">Soporte Fijo</span>
+          </button>
+          <button class="dropdown-item" data-tool="pulley" type="button" title="Polea fija ideal: cambia la dirección de la fuerza">
+            <span class="item-icon">◎</span><span class="item-text">Polea Fija</span>
+          </button>
+          <button class="dropdown-item" data-tool="slider" type="button" title="Guía lineal 1D con inclinación, rozamiento y topes">
+            <span class="item-icon">⏥</span><span class="item-text">Riel / Plano Inclinado</span>
+          </button>
+          <button class="dropdown-item" data-tool="motorized_slider" type="button" title="Actuador lineal con vaivén armónico">
+            <span class="item-icon">⚙</span><span class="item-text">Riel Motorizado</span>
+          </button>
+        </div>
+        <div class="menu-category">
+          <div class="menu-category-title">Cuerpos</div>
+          <button class="dropdown-item" data-tool="mass" type="button" title="Masa puntual con peso">
+            <span class="item-icon">⊕</span><span class="item-text">Masa Libre</span>
+          </button>
+          <button class="dropdown-item" data-tool="mobile_pulley" type="button" title="Polea móvil: ventaja mecánica 2:1">
+            <span class="item-icon">⊚</span><span class="item-text">Polea Móvil</span>
+          </button>
+          <button class="dropdown-item" data-tool="attractor" type="button" title="Cuerpo masivo: gravitación universal">
+            <span class="item-icon">◍</span><span class="item-text">Astro Central</span>
+          </button>
+        </div>
+        <div class="menu-category">
+          <div class="menu-category-title">Conectores</div>
+          <button class="dropdown-item" data-tool="spring" type="button" title="Une dos nodos: ley de Hooke">
+            <span class="item-icon">〰</span><span class="item-text">Resorte</span>
+          </button>
+          <button class="dropdown-item" data-tool="damper" type="button" title="Une dos nodos: amortiguador viscoso">
+            <span class="item-icon">⫴</span><span class="item-text">Amortiguador</span>
+          </button>
+          <button class="dropdown-item" data-tool="rod" type="button" title="Une dos nodos a distancia fija">
+            <span class="item-icon">━</span><span class="item-text">Varilla Rígida</span>
+          </button>
+          <button class="dropdown-item" data-tool="rope" type="button" title="Cuerda inextensible. Haz clic en poleas intermedias para enhebrarla; Shift+clic termina en una polea">
+            <span class="item-icon">∿</span><span class="item-text">Cuerda</span>
+          </button>
+        </div>
+        <div class="menu-category">
+          <div class="menu-category-title">Cargas y campos</div>
+          <button class="dropdown-item" data-tool="fixed_charge" type="button" title="Carga puntual inmóvil, fuente de campo eléctrico">
+            <span class="item-icon">±</span><span class="item-text">Carga Fija</span>
+          </button>
+          <button class="dropdown-item" data-tool="charged_mass" type="button" title="Esfera con masa y carga (Coulomb + peso)">
+            <span class="item-icon">⊞</span><span class="item-text">Esfera Cargada</span>
+          </button>
+          <button class="dropdown-item" data-tool="particle" type="button" title="Partícula ligera para campos uniformes (1 g, +1 mC)">
+            <span class="item-icon">•</span><span class="item-text">Partícula Cargada</span>
+          </button>
+          <button class="dropdown-item" data-tool="efield" type="button" title="Condensador de placas paralelas: campo eléctrico uniforme">
+            <span class="item-icon">⫠</span><span class="item-text">Placas Paralelas (E)</span>
+          </button>
+          <button class="dropdown-item" data-tool="bfield" type="button" title="Región de campo magnético uniforme perpendicular al plano">
+            <span class="item-icon">⊙</span><span class="item-text">Campo Magnético (B)</span>
+          </button>
+        </div>
+        <div class="menu-category">
+          <div class="menu-category-title">Medios ondulatorios</div>
+          <button class="dropdown-item" data-tool="string" type="button" title="Cuerda tensa con generador: pulsos, reflexión y ondas estacionarias">
+            <span class="item-icon">∿</span><span class="item-text">Cuerda Tensa</span>
+          </button>
+          <button class="dropdown-item" data-tool="ripple" type="button" title="Cubeta de ondas 2D: interferencia y difracción">
+            <span class="item-icon">◌</span><span class="item-text">Cubeta de Ondas</span>
+          </button>
+        </div>
+        <div class="menu-category">
+          <div class="menu-category-title">Dispositivos e instrumentos</div>
+          <button class="dropdown-item" data-tool="launcher" type="button" title="Dispara proyectiles con v₀ y θ">
+            <span class="item-icon">⤴</span><span class="item-text">Lanzador</span>
+          </button>
+          <button class="dropdown-item" data-tool="photogate" type="button" title="Mide tiempos de paso, rapidez y periodos">
+            <span class="item-icon">⦚</span><span class="item-text">Fotopuerta</span>
+          </button>
+          <button class="dropdown-item" data-tool="ruler" type="button" title="Clic y arrastra para medir distancias">
+            <span class="item-icon">📏</span><span class="item-text">Cinta Métrica</span>
+          </button>
+        </div>
       </div>
+    </div>
+
+    <!-- Menú de experimentos guiados -->
+    <div class="dropdown" id="dropdown-experiments">
+      <button class="tool-btn dropdown-toggle" id="btn-experiments-toggle" title="Cargar un experimento guiado con su teoría" aria-expanded="false" type="button">
+        <span class="tool-icon">🧪</span>
+        <span class="tool-label">Experimentos</span>
+        <span class="dropdown-chevron">▾</span>
+      </button>
+      <div class="dropdown-menu mega-menu" id="experiments-menu" role="menu"></div>
     </div>
 
     <div class="toolbar-divider"></div>
 
     <!-- Botón de Borrar Objetos -->
-    <button class="tool-btn btn-delete" id="btn-tool-delete" data-tool="delete" title="Eliminar nodo o conector" type="button">
+    <button class="tool-btn btn-delete" id="btn-tool-delete" data-tool="delete" title="Eliminar nodo, conector o instrumento" type="button">
       <span class="tool-icon">✕</span>
       <span class="tool-label">Borrar</span>
     </button>
 
-    <div class="toolbar-divider"></div>
+    <div class="toolbar-divider" id="divider-data"></div>
 
-    <!-- Botón Tabla de Datos Temporales -->
-    <button class="tool-btn" id="btn-tool-table" title="Abrir ventana de tabulación de datos temporales respecto al tiempo" type="button">
+    <!-- Botón Tabla de Datos Temporales (idea a futuro: oculto por FEATURES.dataTable) -->
+    <button class="tool-btn" id="btn-tool-table" title="Tabla de datos frente al tiempo" type="button">
       <span class="tool-icon">📊</span>
-      <span class="tool-label">Tabla de Datos</span>
+      <span class="tool-label">Tabla</span>
     </button>
+
+    <!-- Botón Gráfica en tiempo real -->
+    <button class="tool-btn" id="btn-tool-graph" title="Gráfica en tiempo real de una magnitud frente al tiempo" type="button">
+      <span class="tool-icon">📈</span>
+      <span class="tool-label">Gráfica</span>
+    </button>
+
+    <!-- Menú de capas de visualización -->
+    <div class="dropdown" id="dropdown-viz">
+      <button class="tool-btn dropdown-toggle" id="btn-viz-toggle" title="Mostrar vectores, trayectorias, fuerzas y campos" aria-expanded="false" type="button">
+        <span class="tool-icon">👁</span>
+        <span class="tool-label">Visualizar</span>
+        <span class="dropdown-chevron">▾</span>
+      </button>
+      <div class="dropdown-menu viz-menu" id="viz-menu" role="menu">
+        <div class="viz-group-title">Mecánica</div>
+        <label class="viz-item" title="Atajo: tecla V"><input type="checkbox" data-viz="velocity"><span class="viz-swatch" style="background:#1565c0"></span><span>Velocidad</span></label>
+        <label class="viz-item" title="Atajo: tecla A"><input type="checkbox" data-viz="acceleration"><span class="viz-swatch" style="background:#e65100"></span><span>Aceleración</span></label>
+        <label class="viz-item" title="Atajo: tecla T"><input type="checkbox" data-viz="trails"><span class="viz-swatch" style="background:rgba(21,101,192,0.5)"></span><span>Trayectorias</span></label>
+        <label class="viz-item" title="Atajo: tecla F"><input type="checkbox" data-viz="freeBody"><span class="viz-swatch" style="background:#6a1b9a"></span><span>Fuerzas (DCL)</span></label>
+        <div class="viz-group-title">Electromagnetismo</div>
+        <label class="viz-item" title="Atajo: tecla L"><input type="checkbox" data-viz="fieldLines"><span class="viz-swatch" style="background:#4a148c"></span><span>Líneas de campo</span></label>
+        <label class="viz-item" title="Atajo: tecla E"><input type="checkbox" data-viz="equipotentials"><span class="viz-swatch" style="background:repeating-linear-gradient(90deg,#b71c1c 0 3px,transparent 3px 6px)"></span><span>Equipotenciales</span></label>
+        <label class="viz-item"><input type="checkbox" data-viz="efield"><span class="viz-swatch" style="background:rgba(106,27,154,0.5)"></span><span>Vectores de campo</span></label>
+      </div>
+    </div>
 
     <div class="toolbar-divider"></div>
 
     <!-- Botón Sistema de Referencia Global -->
-    <button class="tool-btn" id="btn-tool-ref-frame" title="Configurar sistema de referencia global, origen (0,0), escala y nivel cero" type="button">
+    <button class="tool-btn" id="btn-tool-ref-frame" title="Sistema de referencia: origen, escala y nivel cero de energía potencial" type="button">
       <span class="tool-icon">📐</span>
       <span class="tool-label">Referencia</span>
     </button>
+
+    <!-- Botón Guía del experimento -->
+    <button class="tool-btn" id="btn-tool-guide" title="Mostrar la guía teórica del experimento actual" type="button">
+      <span class="tool-icon">📘</span>
+      <span class="tool-label">Guía</span>
+    </button>
   </nav>
+
+  <!-- Ventana Flotante: Gráfica en tiempo real -->
+  <aside class="hud-panel graph-panel is-hidden" id="graph-panel" aria-label="Gráfica en tiempo real">
+    <div class="panel-header" id="graph-header" title="Arrastra desde aquí para mover la gráfica">
+      <div class="panel-header-left">
+        <span class="drag-handle-grip">⋮⋮</span>
+        <span class="panel-header-title">GRÁFICA EN TIEMPO REAL</span>
+      </div>
+      <div class="panel-header-right">
+        <button class="panel-ctrl-btn" id="btn-minimize-graph" title="Minimizar / Expandir" type="button">—</button>
+        <button class="panel-ctrl-btn panel-close-btn" id="btn-close-graph" title="Cerrar" type="button">✕</button>
+      </div>
+    </div>
+    <div class="panel-body" id="graph-body">
+      <div class="graph-config">
+        <label class="config-label" for="graph-target-select">Objeto medido</label>
+        <select id="graph-target-select" class="schematic-select"></select>
+        <div class="graph-vars">
+          <div>
+            <label class="config-label" for="graph-var1-select">Magnitud ━</label>
+            <select id="graph-var1-select" class="schematic-select"></select>
+          </div>
+          <div>
+            <label class="config-label" for="graph-var2-select">Comparar con ┅</label>
+            <select id="graph-var2-select" class="schematic-select"></select>
+          </div>
+        </div>
+      </div>
+      <canvas id="graph-canvas" class="graph-canvas"></canvas>
+      <div class="graph-footer">
+        <span id="graph-readout" class="graph-readout">—</span>
+        <button type="button" class="preset-btn" id="btn-graph-clear">🗑 Limpiar</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Ventana Flotante: Guía teórica del experimento -->
+  <aside class="hud-panel guide-panel" id="guide-panel" aria-label="Guía del experimento">
+    <div class="panel-header" id="guide-header" title="Arrastra desde aquí para mover la guía">
+      <div class="panel-header-left">
+        <span class="drag-handle-grip">⋮⋮</span>
+        <span class="panel-header-title" id="guide-title">GUÍA</span>
+        <span class="inspector-badge" id="guide-badge">INICIO</span>
+      </div>
+      <div class="panel-header-right">
+        <button class="panel-ctrl-btn" id="btn-minimize-guide" title="Minimizar / Expandir" type="button">—</button>
+        <button class="panel-ctrl-btn panel-close-btn" id="btn-close-guide" title="Cerrar" type="button">✕</button>
+      </div>
+    </div>
+    <div class="panel-body guide-body" id="guide-body">
+      <div class="guide-section">
+        <div class="section-title">Objetivo</div>
+        <p id="guide-objetivo"></p>
+      </div>
+      <div class="guide-section">
+        <div class="section-title">Fundamento teórico</div>
+        <p id="guide-teoria"></p>
+        <div class="guide-equations" id="guide-ecuaciones"></div>
+      </div>
+      <div class="guide-section">
+        <div class="section-title">Teoría vs. medición (en vivo)</div>
+        <table class="schematic-data-table guide-compare">
+          <thead><tr><th>Magnitud</th><th>Teoría</th><th>Simulación</th></tr></thead>
+          <tbody id="guide-compare-body"></tbody>
+        </table>
+      </div>
+      <div class="guide-section">
+        <div class="section-title">Actividad sugerida</div>
+        <ol id="guide-pasos" class="guide-steps"></ol>
+      </div>
+      <button type="button" class="schematic-btn btn-clear-full" id="btn-guide-reload">↺ Recargar montaje del experimento</button>
+    </div>
+  </aside>
 
   <!-- Ventana Flotante de Tabulación de Datos Temporales (Configurable en saltos de tiempo Δt) -->
   <aside class="hud-panel data-table-panel is-hidden" id="data-table-panel" aria-label="Ventana de tabulación de datos temporales">
@@ -403,19 +976,19 @@
       <div class="section-title">Visualización</div>
       <div class="ref-toggle-grid">
         <label class="ref-checkbox-label">
-          <input type="checkbox" id="chk-rf-axes" checked>
+          <input type="checkbox" id="chk-rf-axes">
           <span>Ejes Cartesianos (X, Y)</span>
         </label>
         <label class="ref-checkbox-label">
-          <input type="checkbox" id="chk-rf-grid" checked>
+          <input type="checkbox" id="chk-rf-grid">
           <span>Cuadrícula Métrica</span>
         </label>
         <label class="ref-checkbox-label">
-          <input type="checkbox" id="chk-rf-datum" checked>
+          <input type="checkbox" id="chk-rf-datum">
           <span>Nivel Cero (E_p = 0)</span>
         </label>
         <label class="ref-checkbox-label">
-          <input type="checkbox" id="chk-rf-cursor" checked>
+          <input type="checkbox" id="chk-rf-cursor">
           <span>Coordenadas en Cursor</span>
         </label>
       </div>
@@ -438,7 +1011,6 @@
         <button type="button" class="preset-btn" id="btn-rf-origin-align-obj" title="Alinear origen con el objeto actualmente seleccionado">Alinear a Objeto</button>
         <button type="button" class="preset-btn" id="btn-rf-origin-lowest" title="Alinear origen (0,0) con el punto más bajo del péndulo o sistema">Punto más bajo</button>
       </div>
-      <div class="ref-hint-text">💡 También puedes arrastrar directamente el icono ⊙ en pantalla con la herramienta Mano.</div>
 
       <!-- Escala de Conversión (Píxeles por Metro) -->
       <div class="section-title" style="margin-top: 12px;">Escala Métrica</div>
@@ -477,7 +1049,6 @@
         <button type="button" class="preset-btn" id="btn-rf-datum-align-floor" title="Colocar Ep = 0 en el suelo o base de la hoja de trabajo">En Suelo</button>
         <button type="button" class="preset-btn" id="btn-rf-datum-align-obj" title="Hacer que Ep = 0 coincida con la altura del objeto seleccionado">En Objeto</button>
       </div>
-      <div class="ref-hint-text">💡 Cambiar el nivel cero no modifica el movimiento físico de ningún cuerpo, solo redefine el cero de la energía potencial.</div>
     </div>
   </aside>
 
@@ -496,12 +1067,12 @@
 
     <div class="panel-body" id="panel-body">
       <!-- Parámetros físicos globales -->
-      <div class="section-title" id="params-section-title">Parámetros Globales (0)</div>
+      <div class="section-title" id="params-section-title">Parámetros globales</div>
 
       <!-- Aviso cuando no hay parámetros globales configurables en pantalla -->
       <div class="params-empty-notice" id="params-empty-notice">
         <span class="empty-icon">⚙</span>
-        <div class="empty-text">Sin parámetros globales configurables.<br>Haz clic sobre un objeto para editar sus propiedades individuales (masa, rigidez, longitud).</div>
+        <div class="empty-text">Sin parámetros globales</div>
       </div>
 
       <!-- Gravedad (activo cuando hay masas libres) -->
@@ -510,7 +1081,14 @@
           <span>Gravedad (<span class="param-sym">g</span>)</span>
           <span class="param-val" id="val-gravity">9.81 m/s²</span>
         </div>
-        <input type="range" id="slider-gravity" min="0" max="30" step="0.1" value="9.8">
+        <input type="range" id="slider-gravity" min="0" max="30" step="0.01" value="9.81">
+        <div class="timescale-presets" id="gravity-presets" style="margin-top: 5px;">
+          <button type="button" class="preset-btn" data-g="9.81" title="Tierra">Tierra</button>
+          <button type="button" class="preset-btn" data-g="1.62" title="Luna">Luna</button>
+          <button type="button" class="preset-btn" data-g="3.71" title="Marte">Marte</button>
+          <button type="button" class="preset-btn" data-g="24.79" title="Júpiter">Júpiter</button>
+          <button type="button" class="preset-btn" data-g="0" title="Ingravidez / mesa de aire">0 g</button>
+        </div>
       </div>
 
       <!-- Amortiguamiento viscoso / disipación (activo para todo movimiento en el medio) -->
@@ -521,6 +1099,29 @@
         </div>
         <input type="range" id="slider-damping" min="0" max="2.0" step="0.01" value="0">
       </div>
+
+      <!-- Choques: coeficiente de restitución -->
+      <div class="control-group" id="group-restitution">
+        <div class="control-label">
+          <span>Restitución (<span class="param-sym">e</span>)</span>
+          <span class="param-val" id="val-restitution">0.60</span>
+        </div>
+        <input type="range" id="slider-restitution" min="0" max="1" step="0.05" value="0.6">
+      </div>
+
+      <!-- Rozamiento cinético con el suelo -->
+      <div class="control-group" id="group-floor-friction">
+        <div class="control-label">
+          <span>Rozamiento (<span class="param-sym">μ</span>)</span>
+          <span class="param-val" id="val-floor-friction">0.20</span>
+        </div>
+        <input type="range" id="slider-floor-friction" min="0" max="1" step="0.05" value="0.2">
+      </div>
+
+      <label class="ref-checkbox-label" id="group-collisions" style="margin: 2px 0 6px 0;">
+        <input type="checkbox" id="chk-collisions" checked>
+        <span>Choques entre masas</span>
+      </label>
 
       <!-- Botón de Limpiar Lienzo -->
       <button class="schematic-btn btn-clear-full" id="btn-clear" type="button" title="Limpiar todos los elementos del lienzo">
@@ -593,30 +1194,13 @@
 
     <div class="panel-body" id="telemetry-body">
       <div class="telemetry-box">
-        <div class="telemetry-row">
-          <span>Nodos activos:</span>
-          <span id="tel-nodes">0</span>
-        </div>
-        <div class="telemetry-row">
-          <span>Conectores:</span>
-          <span id="tel-connectors">0</span>
-        </div>
-        <div class="telemetry-row">
-          <span>Energía Cinética (E_k):</span>
-          <span id="tel-ek">0.00 J</span>
-        </div>
-        <div class="telemetry-row">
-          <span>Energía Potencial (E_p):</span>
-          <span id="tel-ep">0.00 J</span>
-        </div>
-        <div class="telemetry-row">
-          <span><strong>Energía Mecánica Total:</strong></span>
-          <strong id="tel-energy">0.00 J</strong>
-        </div>
-        <div class="telemetry-row">
-          <span>Velocidad media (|v|):</span>
-          <span id="tel-speed">0.00 m/s</span>
-        </div>
+        <div class="telemetry-row"><span>Energía cinética</span><span id="tel-ek">0.00 J</span></div>
+        <div class="telemetry-row"><span>Energía potencial</span><span id="tel-ep">0.00 J</span></div>
+        <div class="telemetry-row"><strong>Energía mecánica</strong><strong id="tel-energy">0.00 J</strong></div>
+        <div class="telemetry-row is-hidden" id="row-diss"><span>Energía disipada</span><span id="tel-diss">0.00 J</span></div>
+        <div class="telemetry-row is-hidden" id="row-wext"><span>Trabajo externo</span><span id="tel-wext">0.00 J</span></div>
+        <div class="telemetry-row telemetry-row-check is-hidden" id="row-balance" title="E_mec + E_disipada − W_externo: se conserva"><span>Balance</span><span id="tel-etotal">0.00 J</span></div>
+        <div class="telemetry-row"><span>Momento lineal</span><span id="tel-momentum">0.00 kg·m/s</span></div>
       </div>
     </div>
   </aside>
@@ -629,12 +1213,12 @@
   </div>
 
   <!-- Pastilla flotante con coordenadas físicas del cursor en tiempo real -->
-  <div class="cursor-coords-pill" id="cursor-coords-pill">
+  <div class="cursor-coords-pill is-hidden" id="cursor-coords-pill">
     <span class="coord-tag">X:</span> <span id="cursor-coord-x">+0.00 m</span>
     <span class="coord-sep">|</span>
     <span class="coord-tag">Y:</span> <span id="cursor-coord-y">+0.00 m</span>
   </div>
 
-  <script src="bundle.js?v=3"></script>
+  <script src="bundle.js?v=lab3"></script>
 </body>
 </html>

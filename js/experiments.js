@@ -1,0 +1,1188 @@
+/**
+ * ============================================================================
+ * experiments.js — Experimentos guiados del Laboratorio de Física
+ * Cada experimento construye su montaje, fija los parámetros globales y expone
+ * una guía teórica con comparación en vivo entre la predicción y la medición.
+ * ============================================================================
+ */
+
+import { Vector2D } from "./vector.js";
+import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope, Pulley, PulleyRope } from "./entities.js";
+import { Damper, Attractor, Launcher, FluidTank, Photogate, Ruler, PointCharge, UniformEField, UniformBField, K_COULOMB } from "./lab_entities.js";
+import { WaveString, RippleTank } from "./lab_waves.js";
+import { potentialAt } from "./lab_physics.js";
+
+const DEG = Math.PI / 180;
+
+/* ---------- utilidades de formato y montaje ---------- */
+function fmt(v, unit = "", dec = 2) {
+  if (v === null || v === undefined || typeof v !== "number" || !isFinite(v)) return "—";
+  return `${v.toFixed(dec)}${unit ? " " + unit : ""}`;
+}
+
+function prepare(engine, opts = {}) {
+  engine.clear();
+  engine.setPixelsPerMeter(100);
+  engine.setGravity(opts.g !== undefined ? opts.g : 9.81, true);
+  engine.setDamping(opts.c !== undefined ? opts.c : 0);
+  engine.restitution = opts.e !== undefined ? opts.e : 0.6;
+  engine.floorFriction = opts.mu !== undefined ? opts.mu : 0.2;
+  engine.collisionsEnabled = opts.collisions !== undefined ? opts.collisions : true;
+  const rf = engine.referenceFrame;
+  if (rf) {
+    const floorY = engine.sheet.height - engine.sheet.padding;
+    rf.setOrigin(opts.originX !== undefined ? opts.originX : 120, opts.originY !== undefined ? opts.originY : floorY);
+    rf.setPotentialZeroY(opts.datumY !== undefined ? opts.datumY : floorY);
+  }
+}
+
+function photogatePeriod(gate) {
+  return gate ? gate.period : null;
+}
+
+/** Resolución numérica de tanθ·(2L·senθ)² = k·q₁q₂/(m·g) por bisección */
+function solveChargedPendulum(L, m, g, q1, q2) {
+  const C = (K_COULOMB * q1 * 1e-6 * q2 * 1e-6) / (m * g);
+  if (C <= 0) return 0;
+  let lo = 1e-6;
+  let hi = Math.PI / 2 - 1e-3;
+  for (let i = 0; i < 80; i++) {
+    const mid = 0.5 * (lo + hi);
+    const f = Math.tan(mid) * Math.pow(2 * L * Math.sin(mid), 2) - C;
+    if (f > 0) hi = mid;
+    else lo = mid;
+  }
+  return 0.5 * (lo + hi);
+}
+
+/** Monitor invisible que registra mediciones con resolución de sub-paso */
+class Monitor {
+  constructor(onSubStep) {
+    this.type = "monitor";
+    this.hidden = true;
+    this._fn = onSubStep;
+    this.resetReadings();
+  }
+  resetReadings() {
+    this.data = {};
+  }
+  onSubStep(engine, t) {
+    this._fn(engine, t, this.data);
+  }
+}
+
+/* ==========================================================================
+   CATÁLOGO DE EXPERIMENTOS
+   ========================================================================== */
+export const EXPERIMENTS = [
+  /* ---------------------------- CINEMÁTICA ---------------------------- */
+  {
+    id: "caida_libre",
+    category: "Cinemática",
+    icon: "↓",
+    title: "Caída libre",
+    build(engine) {
+      prepare(engine);
+      const ball = new Body({ position: new Vector2D(520, 160), mass: 1.0, radius: 14, label: "m₁" });
+      const heavy = new Body({ position: new Vector2D(860, 160), mass: 8.0, radius: 22, label: "m₂" });
+      engine.addNode(ball);
+      engine.addNode(heavy);
+      const gate = engine.addInstrument(new Photogate({ position: new Vector2D(520, 560), angleDeg: 0, beamLength: 90 }));
+      const gate2 = engine.addInstrument(new Photogate({ position: new Vector2D(860, 560), angleDeg: 0, beamLength: 100 }));
+      engine.addInstrument(new Ruler({ p1: new Vector2D(400, 160), p2: new Vector2D(400, 560) }));
+      return { ball, heavy, gate, gate2, h: 4.0 };
+    },
+    guide: {
+      objetivo: "Comprobar que, sin rozamiento del aire, todos los cuerpos caen con la misma aceleración g, sin importar su masa.",
+      teoria: "Un cuerpo soltado desde el reposo sólo siente su peso P = m·g. Por la 2ª ley de Newton a = P/m = g: la masa se cancela. La posición y la velocidad crecen con el tiempo de forma cuadrática y lineal respectivamente.",
+      ecuaciones: ["y(t) = y₀ − ½·g·t²", "v(t) = g·t", "t_caída = √(2h/g)", "v = √(2·g·h)"],
+      pasos: [
+        "Presiona ▶ (Espacio): ambas masas (1 kg y 8 kg) llegan a la fotopuerta a la vez.",
+        "La fotopuerta mide el instante de paso y la rapidez v = d/Δt_bloqueo (diámetro / tiempo de bloqueo).",
+        "Cambia g en Parámetros Físicos (p. ej. Luna 1.62 m/s²) y repite.",
+        "Activa 👁 Trayectorias: las marcas (cada 0.1 s) se separan cada vez más, señal de un movimiento acelerado."
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const tTheo = g > 0 ? Math.sqrt(2 * ctx.h / g) : null;
+        const vTheo = Math.sqrt(2 * g * ctx.h);
+        const c1 = ctx.gate.crossings[0];
+        const c2 = ctx.gate2.crossings[0];
+        return [
+          { label: "Tiempo hasta la fotopuerta (m = 1 kg)", theo: fmt(tTheo, "s", 3), meas: fmt(c1 ? c1.t : null, "s", 3) },
+          { label: "Tiempo hasta la fotopuerta (m = 8 kg)", theo: fmt(tTheo, "s", 3), meas: fmt(c2 ? c2.t : null, "s", 3) },
+          { label: "Rapidez al pasar (v = √2gh)", theo: fmt(vTheo, "m/s"), meas: fmt(c1 ? c1.v : null, "m/s") },
+          { label: "Rapidez por bloqueo (d/Δt)", theo: fmt(vTheo, "m/s"), meas: fmt(ctx.gate.lastGateSpeed, "m/s") }
+        ];
+      }
+    }
+  },
+  {
+    id: "tiro_parabolico",
+    category: "Cinemática",
+    icon: "⤴",
+    title: "Tiro parabólico",
+    build(engine) {
+      prepare(engine, { e: 0.4, mu: 0.4 });
+      const launcher = engine.addInstrument(new Launcher({ position: new Vector2D(140, 836), angleDeg: 45, speed: 7.0, projMass: 1.0, projRadius: 12 }));
+      launcher.fire(engine);
+      const rf = engine.referenceFrame;
+      const muzzle = launcher.getMuzzle();
+      rf.setOrigin(muzzle.x, muzzle.y);
+      return { launcher };
+    },
+    guide: {
+      objetivo: "Analizar el movimiento de un proyectil como la composición de un MRU horizontal y un MRUA vertical.",
+      teoria: "Tras el disparo sólo actúa el peso. En X no hay fuerza: v_x = v₀·cosθ constante. En Y la aceleración es −g. La trayectoria es una parábola (línea discontinua = predicción ideal). Desde el mismo nivel, ángulos complementarios (30° y 60°) dan el mismo alcance y 45° da el máximo.",
+      ecuaciones: ["x(t) = v₀·cosθ·t", "y(t) = v₀·senθ·t − ½g·t²", "h_máx = v₀²·sen²θ / (2g)", "R (mismo nivel) = v₀²·sen(2θ) / g"],
+      pasos: [
+        "Presiona ▶ para lanzar. Activa 👁 Vectores para ver que v_x no cambia y a = g siempre apunta hacia abajo.",
+        "Doble clic en el lanzador: cambia θ y v₀ y pulsa 🔥 Disparar (también puedes arrastrar la boca del cañón).",
+        "Compara el alcance medido con el teórico hasta el suelo (el disparo sale 0.8 m por encima).",
+        "Prueba 30° y 60° con la misma v₀."
+      ],
+      live(engine, ctx) {
+        const L = ctx.launcher;
+        const g = engine.gravityVal;
+        const ppm = engine.pixelsPerMeter;
+        const th = L.angleDeg * DEG;
+        const vx = L.speed * Math.cos(th);
+        const vy = L.speed * Math.sin(th);
+        const floorY = engine.sheet.height - engine.sheet.padding;
+        const muzzle = L.getMuzzle();
+        const H = (floorY - L.projRadius - muzzle.y) / ppm;
+        const tF = g > 0 ? (vy + Math.sqrt(vy * vy + 2 * g * H)) / g : null;
+        const shot = L.lastShot;
+        return [
+          { label: "Altura máxima sobre la boca", theo: fmt(g > 0 ? vy * vy / (2 * g) : null, "m"), meas: fmt(shot ? shot.maxH : null, "m") },
+          { label: "Tiempo de vuelo hasta el suelo", theo: fmt(tF, "s"), meas: fmt(shot ? shot.tFlight : null, "s") },
+          { label: "Alcance hasta el suelo", theo: fmt(tF !== null ? vx * tF : null, "m"), meas: fmt(shot ? shot.range : null, "m") },
+          { label: "Alcance a nivel de la boca", theo: fmt(g > 0 ? L.speed * L.speed * Math.sin(2 * th) / g : null, "m"), meas: "—" }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- DINÁMICA ---------------------------- */
+  {
+    id: "plano_inclinado",
+    category: "Dinámica",
+    icon: "◺",
+    title: "Plano inclinado con rozamiento",
+    build(engine) {
+      prepare(engine);
+      const rail = new Slider({ railCenter: new Vector2D(640, 470), railLength: 700, railAngle: 30 * DEG, mass: 2.0, railFriction: 0.2, restitution: 0.3 });
+      rail.s = -rail.sMax + 4;
+      rail.updatePositionFromS();
+      engine.addNode(rail);
+      // Aceleración media durante el deslizamiento: a = Δv / Δt entre dos instantes en movimiento
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        if (d.done) return;
+        const ppm = eng.pixelsPerMeter;
+        const sliding = Math.abs(rail.sVel) > 2 && Math.abs(rail.s) < rail.sMax - 2;
+        if (sliding) {
+          if (!d.first) d.first = { t, v: rail.sVel / ppm };
+          d.last = { t, v: rail.sVel / ppm };
+          if (d.last.t - d.first.t > 0.1) d.a = (d.last.v - d.first.v) / (d.last.t - d.first.t);
+        } else if (d.first) {
+          d.done = true; // primer descenso completo: se congela la medición
+        }
+      }));
+      return { rail, monitor };
+    },
+    guide: {
+      objetivo: "Relacionar la aceleración de un bloque en un plano inclinado con el ángulo θ y el coeficiente de rozamiento μ.",
+      teoria: "El peso se descompone en una componente paralela al plano m·g·senθ (impulsa el bloque) y una perpendicular m·g·cosθ que equilibra la normal N. El rozamiento cinético vale f = μ·N y se opone al movimiento. Si tanθ ≤ μ, el rozamiento estático mantiene el bloque en reposo.",
+      ecuaciones: ["N = m·g·cosθ", "f = μ·N", "a = g·(senθ − μ·cosθ)", "Reposo si tanθ ≤ μ"],
+      pasos: [
+        "Presiona ▶ y compara la aceleración medida con la teórica.",
+        "Doble clic en el riel: cambia la inclinación θ y la fricción μ.",
+        "Busca el ángulo crítico en el que el bloque empieza a deslizar: θ_c = arctan μ.",
+        "Observa en Telemetría cómo la energía disipada compensa la pérdida de energía mecánica."
+      ],
+      live(engine, ctx) {
+        const r = ctx.rail;
+        const g = engine.gravityVal;
+        const th = r.railAngle;
+        const mu = r.railFriction;
+        const aTheo = Math.sin(th) - mu * Math.cos(th) > 0 ? g * (Math.sin(th) - mu * Math.cos(th)) : 0;
+        const aMeas = ctx.monitor.data.a;
+        return [
+          { label: "Inclinación θ / μ", theo: `${fmt(th / DEG, "°", 1)} / ${mu.toFixed(2)}`, meas: "—" },
+          { label: "Aceleración a lo largo del plano (Δv/Δt)", theo: fmt(aTheo, "m/s²"), meas: aMeas !== undefined ? fmt(aMeas, "m/s²") : (Math.abs(r.sVel) < 1 ? "en reposo" : "midiendo…") },
+          { label: "Normal N = m·g·cosθ", theo: fmt(r.mass * g * Math.cos(th), "N"), meas: "—" },
+          { label: "Ángulo crítico θ_c = arctan μ", theo: fmt(Math.atan(mu) / DEG, "°", 1), meas: "—" }
+        ];
+      }
+    }
+  },
+  {
+    id: "atwood",
+    category: "Dinámica",
+    icon: "⊙",
+    title: "Máquina de Atwood",
+    build(engine) {
+      prepare(engine, { datumY: 880 });
+      const cx = 700, cy = 200, r = 24;
+      const pulley = new Pulley({ position: new Vector2D(cx, cy), isStatic: true, radius: r, mountAngle: -Math.PI / 2 });
+      const m1 = new Body({ position: new Vector2D(cx - r, cy + 300), mass: 2.0, radius: 18, label: "m₁" });
+      const m2 = new Body({ position: new Vector2D(cx + r, cy + 200), mass: 3.0, radius: 18, label: "m₂" });
+      const rope = new PulleyRope(m1, pulley, m2);
+      engine.addNode(pulley);
+      engine.addNode(m1);
+      engine.addNode(m2);
+      engine.addConnector(rope);
+      // Aceleración y tensión medias mientras ninguna masa ha tocado el suelo ni la polea
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const ppm = eng.pixelsPerMeter;
+        const floorY = eng.sheet.height - eng.sheet.padding;
+        const free = m2.position.y + m2.radius < floorY - 1 && m1.position.y + m1.radius < floorY - 1 && m1.position.y > pulley.position.y + pulley.radius + m1.radius + 4 && m2.position.y > pulley.position.y + pulley.radius + m2.radius + 4;
+        if (!free) { d.stopped = true; return; }
+        if (d.stopped) return;
+        if (!d.first) d.first = { t, v: m2.velocity.y / ppm };
+        d.last = { t, v: m2.velocity.y / ppm };
+        d.tSum = (d.tSum || 0) + rope.tension;
+        d.n = (d.n || 0) + 1;
+      }));
+      return { m1, m2, rope, monitor };
+    },
+    guide: {
+      objetivo: "Medir la aceleración y la tensión en dos masas unidas por una cuerda que pasa por una polea fija ideal.",
+      teoria: "La cuerda es inextensible y la polea ideal (sin masa ni rozamiento): ambas masas tienen la misma aceleración en módulo y la tensión es igual a ambos lados. Aplicando Newton a cada masa y sumando se elimina T.",
+      ecuaciones: ["m₂g − T = m₂a", "T − m₁g = m₁a", "a = (m₂ − m₁)·g / (m₁ + m₂)", "T = 2·m₁·m₂·g / (m₁ + m₂)"],
+      pasos: [
+        "Presiona ▶. La masa mayor desciende con aceleración constante.",
+        "Doble clic en cada masa y cambia sus valores; con m₁ = m₂ el sistema queda en equilibrio.",
+        "Activa 👁 Diagrama de cuerpo libre y selecciona una masa: verás P y T.",
+        "Con el DCL activo, selecciona la otra masa: la tensión T es la misma a ambos lados de la polea."
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const { m1, m2, rope } = ctx;
+        const M = m1.mass + m2.mass;
+        const aTheo = (m2.mass - m1.mass) * g / M;
+        const TTheo = 2 * m1.mass * m2.mass * g / M;
+        const d = ctx.monitor.data;
+        const aMeas = d.first && d.last && d.last.t - d.first.t > 0.05 ? (d.last.v - d.first.v) / (d.last.t - d.first.t) : null;
+        return [
+          { label: "Aceleración de m₂ (↓ +), Δv/Δt", theo: fmt(aTheo, "m/s²"), meas: aMeas !== null ? fmt(aMeas, "m/s²") : "—" },
+          { label: "Tensión media de la cuerda", theo: fmt(TTheo, "N"), meas: d.n ? fmt(d.tSum / d.n, "N") : fmt(rope.tension, "N") }
+        ];
+      }
+    }
+  },
+  {
+    id: "polea_movil",
+    category: "Dinámica",
+    icon: "⊚",
+    title: "Polea móvil (ventaja mecánica)",
+    build(engine) {
+      prepare(engine);
+      const cx = 640, cy = 150, R = 30, R2 = 24;
+      const ceiling = new Anchor({ position: new Vector2D(cx - R, cy), hatchAngle: -Math.PI / 2 });
+      const pulley = new Pulley({ position: new Vector2D(cx, cy + 260), isStatic: false, mass: 0.5, radius: R });
+      const load = new Body({ position: new Vector2D(cx, cy + 400), mass: 3.5, radius: 22, label: "carga" });
+      const rod = new Rod(pulley, load, { length: 140 });
+      // Polea fija de reenvío: la cuerda sube desde la polea móvil y baja hasta la masa de esfuerzo
+      const fixed = new Pulley({ position: new Vector2D(cx + R + R2, cy), isStatic: true, radius: R2, mountAngle: -Math.PI / 2 });
+      const effort = new Body({ position: new Vector2D(cx + R + 2 * R2, cy + 330), mass: 1.5, radius: 16, label: "esfuerzo" });
+      const rope = new Rope([ceiling, pulley, fixed, effort]);
+      engine.addNode(ceiling);
+      engine.addNode(fixed);
+      engine.addNode(pulley);
+      engine.addNode(load);
+      engine.addNode(effort);
+      engine.addConnector(rod);
+      engine.addConnector(rope);
+      // Mediciones mientras el esfuerzo no ha llegado a la polea fija (movimiento libre)
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        if (d.stopped) return;
+        if (effort.position.y < fixed.position.y + fixed.radius + effort.radius + 8 || load.position.y + load.radius > eng.sheet.height - eng.sheet.padding - 2) { d.stopped = true; return; }
+        const ppm = eng.pixelsPerMeter;
+        if (!d.first) d.first = { t, vp: pulley.velocity.y / ppm, ve: effort.velocity.y / ppm };
+        d.last = { t, vp: pulley.velocity.y / ppm, ve: effort.velocity.y / ppm };
+        d.tSum = (d.tSum || 0) + rope.tension;
+        d.n = (d.n || 0) + 1;
+      }));
+      return { pulley, load, effort, rope, monitor };
+    },
+    guide: {
+      objetivo: "Comprobar que una polea móvil reparte la carga entre dos tramos de cuerda (ventaja mecánica 2:1).",
+      teoria: "La carga M (polea + objeto) cuelga de dos tramos de la misma cuerda, cada uno con tensión T: 2T = M·g en equilibrio. Por la ligadura de la cuerda, si la carga baja una distancia d, el extremo libre sube 2d, por lo que a_esfuerzo = −2·a_carga. La energía se conserva: lo que se gana en fuerza se pierde en recorrido.",
+      ecuaciones: ["Equilibrio: m_esfuerzo = M/2", "a_carga = (M − 2m)·g / (M + 4m)", "T = m·(g + 2·a_carga)", "a_esfuerzo = −2·a_carga"],
+      pasos: [
+        "Presiona ▶: con m = 1.5 kg y M = 4.0 kg la carga baja y el esfuerzo sube.",
+        "Ajusta la masa del esfuerzo a 2.0 kg (M/2): el sistema queda en equilibrio.",
+        "Compara las aceleraciones: el esfuerzo se mueve el doble que la carga."
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const ppm = engine.pixelsPerMeter;
+        const M = ctx.pulley.mass + ctx.load.mass;
+        const m = ctx.effort.mass;
+        const aP = (M - 2 * m) * g / (M + 4 * m);
+        const d = ctx.monitor.data;
+        const dt = d.first && d.last ? d.last.t - d.first.t : 0;
+        const ok = dt > 0.05;
+        void ppm;
+        return [
+          { label: "Masa de equilibrio M/2", theo: fmt(M / 2, "kg"), meas: fmt(m, "kg"), info: true },
+          { label: "Aceleración de la carga (↓ +), Δv/Δt", theo: fmt(aP, "m/s²"), meas: ok ? fmt((d.last.vp - d.first.vp) / dt, "m/s²") : "—" },
+          { label: "Aceleración del esfuerzo (↓ +), Δv/Δt", theo: fmt(-2 * aP, "m/s²"), meas: ok ? fmt((d.last.ve - d.first.ve) / dt, "m/s²") : "—" },
+          { label: "Tensión media de la cuerda", theo: fmt(m * (g + 2 * aP), "N"), meas: d.n ? fmt(d.tSum / d.n, "N") : "—" }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- OSCILACIONES ---------------------------- */
+  {
+    id: "pendulo_simple",
+    category: "Oscilaciones",
+    icon: "◡",
+    title: "Péndulo simple",
+    build(engine) {
+      const px = 700, py = 150, L = 250, th0 = 20 * DEG;
+      prepare(engine, { originX: px, originY: py + L, datumY: py + L });
+      const anchor = new Anchor({ position: new Vector2D(px, py) });
+      const bob = new Body({ position: new Vector2D(px + L * Math.sin(th0), py + L * Math.cos(th0)), mass: 2.0, radius: 16 });
+      const rope = new Rope(anchor, bob, { length: L });
+      engine.addNode(anchor);
+      engine.addNode(bob);
+      engine.addConnector(rope);
+      const gate = engine.addInstrument(new Photogate({ position: new Vector2D(px, py + L), angleDeg: 90, beamLength: 70 }));
+      // Tensión de la cuerda registrada al pasar por el punto más bajo
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const dx = bob.position.x - anchor.position.x;
+        if (d.lastDx !== undefined && Math.sign(dx) !== Math.sign(d.lastDx) && rope.isTaut) d.tBottom = rope.tension;
+        d.lastDx = dx;
+      }));
+      return { anchor, bob, rope, gate, th0, monitor };
+    },
+    guide: {
+      objetivo: "Medir el periodo de un péndulo y verificar que depende de la longitud y de g, pero no de la masa.",
+      teoria: "Para oscilaciones pequeñas la fuerza restauradora −m·g·senθ ≈ −m·g·θ es proporcional al desplazamiento: el movimiento es armónico simple. Para amplitudes mayores el periodo crece ligeramente. La energía mecánica se conserva: E_p máxima en los extremos y E_k máxima en el punto más bajo.",
+      ecuaciones: ["T₀ = 2π·√(L/g)", "T ≈ T₀·(1 + θ₀²/16 + 11θ₀⁴/3072)", "v_máx = √(2gL(1 − cosθ₀))", "T_cuerda(abajo) = m·g·(3 − 2cosθ₀)"],
+      pasos: [
+        "Presiona ▶. La fotopuerta mide el tiempo entre pasos; el periodo es cada 2 pasos.",
+        "Cambia la masa (doble clic en la masa): el periodo no cambia.",
+        "Cambia la longitud de la cuerda: T crece como √L.",
+        "Arrastra la masa a 60° y compara T con la fórmula de amplitud grande."
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const ppm = engine.pixelsPerMeter;
+        const L = ctx.rope.length / ppm;
+        const dx = ctx.bob.position.x - ctx.anchor.position.x;
+        const dy = ctx.bob.position.y - ctx.anchor.position.y;
+        const T0 = g > 0 ? 2 * Math.PI * Math.sqrt(L / g) : null;
+        const th = ctx.th0;
+        const Tc = T0 !== null ? T0 * (1 + th * th / 16 + 11 * Math.pow(th, 4) / 3072) : null;
+        void dx; void dy;
+        return [
+          { label: "Longitud L / amplitud θ₀", theo: `${fmt(L, "m")} / ${fmt(th / DEG, "°", 0)}`, meas: "—" },
+          { label: "Periodo (aprox. pequeñas oscilaciones)", theo: fmt(T0, "s", 3), meas: fmt(photogatePeriod(ctx.gate), "s", 3), info: true },
+          { label: "Periodo (corrección de amplitud)", theo: fmt(Tc, "s", 3), meas: fmt(photogatePeriod(ctx.gate), "s", 3) },
+          { label: "Rapidez en el punto más bajo", theo: fmt(Math.sqrt(2 * g * L * (1 - Math.cos(th))), "m/s"), meas: fmt(ctx.gate.lastCenterSpeed, "m/s") },
+          { label: "Tensión en el punto más bajo", theo: fmt(ctx.bob.mass * g * (3 - 2 * Math.cos(th)), "N"), meas: fmt(ctx.monitor.data.tBottom, "N") }
+        ];
+      }
+    }
+  },
+  {
+    id: "masa_resorte",
+    category: "Oscilaciones",
+    icon: "〰",
+    title: "Oscilador masa-resorte (MAS)",
+    build(engine) {
+      const ax = 700, ay = 140, L0 = 150, k = 40, m = 2.0;
+      const eq = ay + L0 + (m * 9.81 / k) * 100;
+      prepare(engine, { originX: ax, originY: eq, datumY: eq });
+      const anchor = new Anchor({ position: new Vector2D(ax, ay) });
+      const mass = new Body({ position: new Vector2D(ax, eq + 60), mass: m, radius: 18 });
+      const spring = new Spring(anchor, mass, { stiffness: k, restLength: L0 });
+      spring.setLockX(true);
+      engine.addNode(anchor);
+      engine.addNode(mass);
+      engine.addConnector(spring);
+      const gate = engine.addInstrument(new Photogate({ position: new Vector2D(ax, eq), angleDeg: 0, beamLength: 80 }));
+      return { anchor, mass, spring, gate };
+    },
+    guide: {
+      objetivo: "Estudiar el movimiento armónico simple y verificar que el periodo depende sólo de m y k.",
+      teoria: "Ley de Hooke: F = −k·Δx. En vertical, el peso sólo desplaza la posición de equilibrio (Δ = m·g/k); alrededor de ella la fuerza neta es −k·y y el movimiento es armónico con ω = √(k/m). La energía se intercambia entre cinética, elástica y gravitatoria.",
+      ecuaciones: ["F = −k·Δx", "Δ_eq = m·g / k", "ω = √(k/m),  T = 2π·√(m/k)", "y(t) = A·cos(ωt)"],
+      pasos: [
+        "Presiona ▶. La fotopuerta está en la posición de equilibrio (origen Y = 0).",
+        "Doble clic en el resorte: cambia k. Doble clic en la masa: cambia m.",
+        "Activa 👁 Vectores: v es máxima al pasar por el equilibrio y a es máxima en los extremos (a = −ω²·y).",
+        "Cambia g: el periodo no cambia, sólo la posición de equilibrio."
+      ],
+      live(engine, ctx) {
+        const k = ctx.spring.stiffness;
+        const m = ctx.mass.mass;
+        const g = engine.gravityVal;
+        return [
+          { label: "Elongación de equilibrio m·g/k", theo: fmt(m * g / k, "m"), meas: "—" },
+          { label: "Frecuencia angular ω", theo: fmt(Math.sqrt(k / m), "rad/s"), meas: "—" },
+          { label: "Periodo T = 2π√(m/k)", theo: fmt(2 * Math.PI * Math.sqrt(m / k), "s", 3), meas: fmt(photogatePeriod(ctx.gate), "s", 3) },
+          { label: "Fuerza del resorte ahora", theo: "—", meas: fmt(Math.abs(ctx.spring.currentForce || 0), "N") }
+        ];
+      }
+    }
+  },
+  {
+    id: "amortiguado",
+    category: "Oscilaciones",
+    icon: "⫴",
+    title: "Oscilador amortiguado",
+    build(engine) {
+      const ax = 700, ay = 140, L0 = 150, k = 40, m = 2.0;
+      const eq = ay + L0 + (m * 9.81 / k) * 100;
+      prepare(engine, { originX: ax, originY: eq, datumY: eq });
+      const anchor = new Anchor({ position: new Vector2D(ax, ay) });
+      const mass = new Body({ position: new Vector2D(ax, eq + 80), mass: m, radius: 18 });
+      const spring = new Spring(anchor, mass, { stiffness: k, restLength: L0 });
+      spring.setLockX(true);
+      const damper = new Damper(anchor, mass, { coefficient: 2.0 });
+      engine.addNode(anchor);
+      engine.addNode(mass);
+      engine.addConnector(spring);
+      engine.addConnector(damper);
+      const gate = engine.addInstrument(new Photogate({ position: new Vector2D(ax, eq), angleDeg: 0, beamLength: 80 }));
+      return { anchor, mass, spring, damper, gate };
+    },
+    guide: {
+      objetivo: "Observar cómo un amortiguador viscoso (F = −c·v) reduce la amplitud y distinguir los regímenes de amortiguamiento.",
+      teoria: "La ecuación m·ÿ + c·ẏ + k·y = 0 tiene solución y = A·e^(−γt)·cos(ω_d t) con γ = c/2m. Si γ < ω₀ (subamortiguado) oscila con un periodo algo mayor; si γ = ω₀ (crítico) vuelve al equilibrio lo más rápido posible sin oscilar; si γ > ω₀ (sobreamortiguado) regresa lentamente.",
+      ecuaciones: ["γ = c / (2m),  ω₀ = √(k/m)", "ω_d = √(ω₀² − γ²)", "c_crítico = 2·√(k·m)", "Amplitud ∝ e^(−γt)"],
+      pasos: [
+        "Presiona ▶ y observa cómo decae la amplitud de oscilación en cada vaivén.",
+        "Doble clic en el amortiguador: prueba c = c_crítico y c = 3·c_crítico.",
+        "En Telemetría, la energía disipada crece mientras la mecánica disminuye: su suma se conserva."
+      ],
+      live(engine, ctx) {
+        const k = ctx.spring.stiffness;
+        const m = ctx.mass.mass;
+        const c = ctx.damper.coefficient;
+        const w0 = Math.sqrt(k / m);
+        const gam = c / (2 * m);
+        const cc = 2 * Math.sqrt(k * m);
+        const regime = gam < w0 - 1e-6 ? "Subamortiguado" : (Math.abs(gam - w0) < 1e-6 ? "Crítico" : "Sobreamortiguado");
+        const wd = gam < w0 ? Math.sqrt(w0 * w0 - gam * gam) : null;
+        return [
+          { label: "Régimen (γ vs ω₀)", theo: `${regime} (${gam.toFixed(2)} vs ${w0.toFixed(2)})`, meas: "—" },
+          { label: "Coeficiente crítico c_c", theo: fmt(cc, "N·s/m"), meas: fmt(c, "N·s/m"), info: true },
+          { label: "Periodo amortiguado T_d = 2π/ω_d", theo: fmt(wd ? 2 * Math.PI / wd : null, "s", 3), meas: fmt(photogatePeriod(ctx.gate), "s", 3) },
+          { label: "Energía disipada acumulada", theo: "—", meas: fmt(engine.dissipatedEnergy, "J") }
+        ];
+      }
+    }
+  },
+  {
+    id: "pendulo_doble",
+    category: "Oscilaciones",
+    icon: "∞",
+    title: "Péndulo doble (caos)",
+    build(engine) {
+      const px = 700, py = 260;
+      prepare(engine, { originX: px, originY: py, datumY: py + 320 });
+      const anchor = new Anchor({ position: new Vector2D(px, py) });
+      const a1 = 120 * DEG, a2 = 150 * DEG, L1 = 150, L2 = 150;
+      const b1 = new Body({ position: new Vector2D(px + L1 * Math.sin(a1), py + L1 * Math.cos(a1)), mass: 2.0, radius: 15 });
+      const b2 = new Body({ position: new Vector2D(b1.position.x + L2 * Math.sin(a2), b1.position.y + L2 * Math.cos(a2)), mass: 2.0, radius: 15, showTrail: true });
+      engine.addNode(anchor);
+      engine.addNode(b1);
+      engine.addNode(b2);
+      engine.addConnector(new Rod(anchor, b1, { length: L1 }));
+      engine.addConnector(new Rod(b1, b2, { length: L2 }));
+      return { b1, b2 };
+    },
+    guide: {
+      objetivo: "Observar un sistema determinista cuyo movimiento es caótico: pequeñas diferencias iniciales producen trayectorias muy distintas.",
+      teoria: "El péndulo doble tiene dos grados de libertad acoplados no linealmente. Aunque sus ecuaciones son exactas y la energía se conserva, a ángulos grandes su evolución es extremadamente sensible a las condiciones iniciales (caos determinista). A ángulos pequeños, en cambio, oscila en combinaciones de dos modos normales.",
+      ecuaciones: ["E = E_k + E_p = constante", "Sin fricción: E_mecánica se conserva", "Sensibilidad: δ(t) ~ δ₀·e^(λt)"],
+      pasos: [
+        "Presiona ▶ y observa la trayectoria de la segunda masa (rastro).",
+        "Reinicia (↺), mueve la masa inferior apenas 1–2 px y vuelve a ejecutar: compara.",
+        "Verifica en Telemetría que la energía mecánica total permanece constante."
+      ],
+      live(engine) {
+        const tel = engine.calculateTelemetry();
+        return [
+          { label: "Energía mecánica total", theo: "constante", meas: fmt(tel.totalEnergy, "J") },
+          { label: "Energía cinética", theo: "—", meas: fmt(tel.kineticEnergy, "J") }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- CONSERVACIÓN ---------------------------- */
+  {
+    id: "choques",
+    category: "Conservación",
+    icon: "⇄",
+    title: "Choques en mesa de aire",
+    build(engine) {
+      prepare(engine, { g: 0, e: 1.0, mu: 0, originX: 700, originY: 450, datumY: 450 });
+      const A = new Body({ position: new Vector2D(320, 450), mass: 2.0, radius: 24, v0Speed: 3.0, v0Angle: 0, label: "A", showTrail: true });
+      const B = new Body({ position: new Vector2D(820, 450), mass: 4.0, radius: 30, label: "B", showTrail: true });
+      engine.addNode(A);
+      engine.addNode(B);
+      engine.applyInitialVelocities();
+      // Captura las velocidades justo después del primer choque (antes de tocar las paredes)
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        if (d.after) return;
+        const dist = A.position.dist(B.position);
+        if (!d.contact && dist <= A.radius + B.radius + 0.5) d.contact = true;
+        if (d.contact && dist > A.radius + B.radius + 2) {
+          const ppm = eng.pixelsPerMeter;
+          const tel = eng.calculateTelemetry();
+          d.after = { vA: A.velocity.x / ppm, vB: B.velocity.x / ppm, vAy: -A.velocity.y / ppm, vBy: -B.velocity.y / ppm, px: tel.momentumX, py: tel.momentumY, loss: eng.dissipatedEnergy };
+        }
+      }));
+      return { A, B, monitor };
+    },
+    guide: {
+      objetivo: "Verificar la conservación del momento lineal en choques y cómo el coeficiente de restitución e determina la energía cinética perdida.",
+      teoria: "Mesa de aire vista desde arriba (g = 0, sin rozamiento). Durante el choque sólo actúan fuerzas internas: el momento total p = m_A·v_A + m_B·v_B se conserva. e = 1 es elástico (conserva E_k); e = 0 es perfectamente inelástico (los cuerpos quedan unidos en velocidad).",
+      ecuaciones: ["p = m_A·v_A + m_B·v_B = cte", "e = −(v'_B − v'_A)/(v_B − v_A)", "v'_A = [(m_A − e·m_B)·v_A] / (m_A + m_B)", "v'_B = [(1 + e)·m_A·v_A] / (m_A + m_B)"],
+      pasos: [
+        "Presiona ▶ y observa el choque. El momento |p| en Telemetría no cambia.",
+        "Cambia e (Parámetros Físicos) a 0.5 y a 0: compara la energía disipada.",
+        "Iguala las masas con e = 1: A se detiene y B sale con su velocidad.",
+        "Doble clic en A: cambia el ángulo de v₀ para un choque oblicuo."
+      ],
+      live(engine, ctx) {
+        const { A, B } = ctx;
+        const ppm = engine.pixelsPerMeter;
+        const e = engine.restitution;
+        const vA = A.v0Speed * Math.cos(A.v0Angle * DEG);
+        const vAf = ((A.mass - e * B.mass) * vA) / (A.mass + B.mass);
+        const vBf = ((1 + e) * A.mass * vA) / (A.mass + B.mass);
+        const keLoss = 0.5 * (A.mass * B.mass / (A.mass + B.mass)) * (1 - e * e) * vA * vA;
+        const after = ctx.monitor.data.after;
+        const head = Math.abs(Math.sin(A.v0Angle * DEG)) < 1e-6;
+        return [
+          { label: "Momento total p_x (antes → después)", theo: fmt(A.mass * vA, "kg·m/s"), meas: after ? fmt(after.px, "kg·m/s") : "esperando choque" },
+          { label: "v_A después del choque (frontal)", theo: head ? fmt(vAf, "m/s") : "choque oblicuo", meas: after ? fmt(after.vA, "m/s") : "—" },
+          { label: "v_B después del choque (frontal)", theo: head ? fmt(vBf, "m/s") : "choque oblicuo", meas: after ? fmt(after.vB, "m/s") : "—" },
+          { label: "E_k perdida en el choque", theo: head ? fmt(keLoss, "J") : "—", meas: after ? fmt(after.loss, "J") : "—" }
+        ];
+      }
+    }
+  },
+  {
+    id: "cuna_newton",
+    category: "Conservación",
+    icon: "⚬",
+    title: "Péndulo de Newton",
+    build(engine) {
+      const n = 5, r = 18, gap = 1, L = 260, top = 180, x0 = 700 - (n - 1) * (r + gap / 2);
+      prepare(engine, { e: 1.0, originX: 700, originY: top + L, datumY: top + L });
+      const balls = [];
+      for (let i = 0; i < n; i++) {
+        const ax = x0 + i * (2 * r + gap);
+        const anchor = new Anchor({ position: new Vector2D(ax, top), hatchWidth: 30 });
+        let pos = new Vector2D(ax, top + L);
+        if (i === 0) {
+          const th = -40 * DEG;
+          pos = new Vector2D(ax + L * Math.sin(th), top + L * Math.cos(th));
+        }
+        const b = new Body({ position: pos, mass: 1.0, radius: r });
+        engine.addNode(anchor);
+        engine.addNode(b);
+        engine.addConnector(new Rope(anchor, b, { length: L }));
+        balls.push(b);
+      }
+      return { balls };
+    },
+    guide: {
+      objetivo: "Ver la conservación simultánea del momento lineal y de la energía cinética en choques elásticos.",
+      teoria: "Con choques elásticos (e = 1) entre masas iguales, la única solución que conserva a la vez p y E_k es que la bola que golpea se detenga y la siguiente salga con su misma velocidad. El impulso se transmite a lo largo de la fila y sale la última bola.",
+      ecuaciones: ["Σ m·v antes = Σ m·v después", "Σ ½m·v² antes = Σ ½m·v² después", "Masas iguales, e = 1 ⇒ intercambio de velocidades"],
+      pasos: [
+        "Presiona ▶. Sale una sola bola por el otro extremo.",
+        "Reinicia y arrastra dos bolas a la vez (pausa, mueve la 2ª): salen dos.",
+        "Baja e a 0.8: observa cómo el movimiento se reparte y se disipa energía."
+      ],
+      live(engine) {
+        const tel = engine.calculateTelemetry();
+        return [
+          { label: "Energía mecánica total", theo: "constante si e = 1", meas: fmt(tel.totalEnergy, "J") },
+          { label: "Energía disipada (tirón de las cuerdas)", theo: "≈ 0 J", meas: fmt(engine.dissipatedEnergy, "J"), info: true },
+          { label: "Coeficiente de restitución e", theo: "1.00", meas: engine.restitution.toFixed(2) }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- GRAVITACIÓN ---------------------------- */
+  {
+    id: "orbita",
+    category: "Gravitación",
+    icon: "◎",
+    title: "Órbitas y leyes de Kepler",
+    build(engine) {
+      prepare(engine, { g: 0, e: 0.3, originX: 700, originY: 450, datumY: 450 });
+      const star = new Attractor({ position: new Vector2D(700, 450), massKg: 1.0e12, radius: 26 });
+      const r0 = 2.0;
+      const vc = Math.sqrt(star.mu / r0);
+      const planet = new Body({ position: new Vector2D(700, 450 - r0 * 100), mass: 1.0, radius: 10, v0Speed: Number(vc.toFixed(2)), v0Angle: 0, label: "planeta", showTrail: true });
+      engine.addNode(star);
+      engine.addNode(planet);
+      engine.applyInitialVelocities();
+      return { star, planet, r0 };
+    },
+    guide: {
+      objetivo: "Comprobar la ley de gravitación universal y la 3ª ley de Kepler (T² ∝ a³) con órbitas circulares y elípticas.",
+      teoria: "La fuerza gravitatoria F = G·M·m/r² es central: conserva el momento angular (2ª ley de Kepler, áreas iguales en tiempos iguales). Con v = √(GM/r) la órbita es circular; con más velocidad se vuelve elíptica y, si v ≥ √(2GM/r), el cuerpo escapa. El periodo depende sólo del semieje mayor a.",
+      ecuaciones: ["F = G·M·m / r²", "v_circular = √(G·M / r)", "v_escape = √(2·G·M / r)", "T = 2π·√(a³ / (G·M))", "E = ½mv² − G·M·m/r = −G·M·m/(2a)"],
+      pasos: [
+        "Presiona ▶: órbita circular. Compara el periodo medido con el de Kepler.",
+        "Doble clic en el planeta: sube v₀ a 7 m/s para una elipse (a crece, T crece).",
+        "Con v₀ ≥ v_escape el planeta no regresa (E ≥ 0).",
+        "Activa 👁 Vectores: la aceleración siempre apunta al astro."
+      ],
+      live(engine, ctx) {
+        const ppm = engine.pixelsPerMeter;
+        const mu = ctx.star.mu;
+        const p = ctx.planet;
+        const r = p.position.dist(ctx.star.position) / ppm;
+        const v = p.velocity.mag() / ppm;
+        const eps = 0.5 * v * v - mu / r;
+        const a = eps < 0 ? -mu / (2 * eps) : null;
+        const Tk = a ? 2 * Math.PI * Math.sqrt(a * a * a / mu) : null;
+        const Tm = ctx.star.periods.length ? ctx.star.periods[ctx.star.periods.length - 1] : null;
+        const aMeas = isFinite(ctx.star.rMin) && ctx.star.periods.length ? (ctx.star.rMin + ctx.star.rMax) / 2 / ppm : null;
+        return [
+          { label: "v circular / v escape en r actual", theo: `${fmt(Math.sqrt(mu / r), "")} / ${fmt(Math.sqrt(2 * mu / r), "m/s")}`, meas: fmt(v, "m/s"), info: true },
+          { label: "Semieje mayor a", theo: fmt(a, "m"), meas: fmt(aMeas, "m") },
+          { label: "Periodo orbital T (Kepler)", theo: eps < 0 ? fmt(Tk, "s", 3) : "No ligada (escapa)", meas: fmt(Tm, "s", 3) },
+          { label: "Energía específica E/m", theo: eps < 0 ? "< 0 ligada" : "≥ 0 escape", meas: fmt(eps, "J/kg") }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- FLUIDOS ---------------------------- */
+  {
+    id: "arquimedes",
+    disabled: true, // Fluidos: fuera del alcance actual (mecánica, electromagnetismo y ondas)
+    category: "Fluidos",
+    icon: "≋",
+    title: "Principio de Arquímedes",
+    build(engine) {
+      prepare(engine, { e: 0.2 });
+      const floorY = engine.sheet.height - engine.sheet.padding;
+      const tank = engine.addInstrument(new FluidTank({ x: 430, width: 560, height: 300, bottom: floorY, density: 1000, fluidName: "Agua" }));
+      const masses = [6.0, 12.0, 30.0];
+      const balls = masses.map((m, i) => new Body({ position: new Vector2D(530 + i * 170, tank.top - 90), mass: m, radius: 16, label: `esfera ${i + 1}` }));
+      balls.forEach((b) => engine.addNode(b));
+      // Fracción sumergida promediada en el tiempo (media móvil exponencial, τ = 2 s)
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const ppm = eng.pixelsPerMeter;
+        const alpha = (eng._subDt || 1 / 960) / 2.0;
+        d.avg = d.avg || balls.map(() => null);
+        balls.forEach((b, i) => {
+          const R = b.radius / ppm;
+          const f = FluidTank.capVolume(tank.depthOf(b, ppm), R) / ((4 / 3) * Math.PI * R * R * R);
+          d.avg[i] = d.avg[i] === null ? f : d.avg[i] + alpha * (f - d.avg[i]);
+        });
+      }));
+      return { tank, balls, monitor };
+    },
+    guide: {
+      objetivo: "Relacionar la flotación con la densidad: un cuerpo flota si es menos denso que el fluido y se hunde si es más denso.",
+      teoria: "Todo cuerpo sumergido recibe un empuje vertical hacia arriba igual al peso del fluido desalojado. Un cuerpo que flota en equilibrio desaloja un volumen tal que E = P, de modo que la fracción sumergida (en volumen) es ρ_cuerpo/ρ_fluido. Las tres esferas tienen el mismo volumen pero distinta masa.",
+      ecuaciones: ["E = ρ_f · V_sumergido · g", "Flota si ρ_c < ρ_f", "V_sum / V = ρ_c / ρ_f", "Peso aparente = (m − ρ_f·V)·g"],
+      pasos: [
+        "Presiona ▶: las esferas caen al agua; el arrastre amortigua el movimiento.",
+        "Compara la fracción sumergida medida con ρ_c/ρ_f.",
+        "Doble clic en el tanque: cambia el fluido (aceite, glicerina…).",
+        "Activa 👁 Diagrama de cuerpo libre y selecciona una esfera para ver P, E y el arrastre."
+      ],
+      live(engine, ctx) {
+        const ppm = engine.pixelsPerMeter;
+        const rows = [];
+        for (const b of ctx.balls) {
+          const R = b.radius / ppm;
+          const V = (4 / 3) * Math.PI * R * R * R;
+          const rho = b.mass / V;
+          const fracT = rho < ctx.tank.density ? rho / ctx.tank.density : 1;
+          const h = ctx.tank.depthOf(b, ppm);
+          const fracM = FluidTank.capVolume(h, R) / V;
+          const avg = ctx.monitor.data.avg ? ctx.monitor.data.avg[ctx.balls.indexOf(b)] : null;
+          rows.push({ label: `${b.label} (ρ = ${rho.toFixed(0)} kg/m³): V_sum/V, ahora | media`, theo: rho < ctx.tank.density ? fmt(fracT * 100, "%", 0) : "100 % (se hunde)", meas: `${fmt(fracM * 100, "%", 0)} | ${fmt(avg !== null ? avg * 100 : null, "%", 0)}` });
+        }
+        const sunk = ctx.balls[2];
+        const Rs = sunk.radius / ppm;
+        const Vs = (4 / 3) * Math.PI * Rs * Rs * Rs;
+        rows.push({ label: "Peso aparente de la esfera 3 (m − ρV)·g", theo: fmt((sunk.mass - ctx.tank.density * Vs) * engine.gravityVal, "N"), meas: "Normal del fondo (DCL)" });
+        return rows;
+      }
+    }
+  },
+
+  /* ---------------------------- ELECTRICIDAD ---------------------------- */
+  {
+    id: "coulomb",
+    category: "Electrostática",
+    icon: "±",
+    title: "Ley de Coulomb: péndulos cargados",
+    build(engine) {
+      const px = 700, py = 150, L = 200, th = 6 * DEG;
+      prepare(engine, { c: 0.4, collisions: true, originX: px, originY: py, datumY: py + L });
+      const anchor = new Anchor({ position: new Vector2D(px, py) });
+      const q = 10;
+      const left = new Body({ position: new Vector2D(px - L * Math.sin(th), py + L * Math.cos(th)), mass: 0.4, radius: 12, charge: q, label: "q₁" });
+      const right = new Body({ position: new Vector2D(px + L * Math.sin(th), py + L * Math.cos(th)), mass: 0.4, radius: 12, charge: q, label: "q₂" });
+      engine.addNode(anchor);
+      engine.addNode(left);
+      engine.addNode(right);
+      const r1 = new Rope(anchor, left, { length: L });
+      const r2 = new Rope(anchor, right, { length: L });
+      engine.addConnector(r1);
+      engine.addConnector(r2);
+      return { anchor, left, right, L };
+    },
+    guide: {
+      objetivo: "Medir la repulsión entre cargas iguales a partir del ángulo de equilibrio de dos péndulos (electroscopio).",
+      teoria: "En equilibrio, cada esfera está sometida a su peso m·g, a la tensión T y a la fuerza de Coulomb horizontal F = k·q₁·q₂/d², con d = 2L·senθ. Del equilibrio: T·cosθ = m·g y T·senθ = F, luego tanθ = F/(m·g). Un pequeño amortiguamiento (aire) permite alcanzar el equilibrio.",
+      ecuaciones: ["F = k·q₁·q₂ / d²,  k = 8.99·10⁹ N·m²/C²", "d = 2·L·senθ", "tanθ = F / (m·g)"],
+      pasos: [
+        "Presiona ▶ y espera a que las esferas se estabilicen.",
+        "Doble clic en una esfera: cambia su carga (signo opuesto ⇒ se atraen).",
+        "Activa 👁 Campo eléctrico para ver las líneas de fuerza.",
+        "Duplica la carga de una esfera: ¿cómo cambia el ángulo?"
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const ppm = engine.pixelsPerMeter;
+        const L = ctx.L / ppm;
+        const thTheo = solveChargedPendulum(L, ctx.left.mass, g, ctx.left.charge, ctx.right.charge);
+        const angOf = (b) => Math.abs(Math.atan2(b.position.x - ctx.anchor.position.x, b.position.y - ctx.anchor.position.y));
+        const thMeas = 0.5 * (angOf(ctx.left) + angOf(ctx.right));
+        const d = ctx.left.position.dist(ctx.right.position) / ppm;
+        const F = K_COULOMB * ctx.left.charge * 1e-6 * ctx.right.charge * 1e-6 / (d * d);
+        return [
+          { label: "Ángulo de equilibrio θ", theo: ctx.left.charge * ctx.right.charge > 0 ? fmt(thTheo / DEG, "°", 1) : "se atraen", meas: fmt(thMeas / DEG, "°", 1) },
+          { label: "Separación d", theo: fmt(2 * L * Math.sin(thTheo), "m", 3), meas: fmt(d, "m", 3) },
+          { label: "Fuerza eléctrica F", theo: fmt(ctx.left.mass * g * Math.tan(thTheo), "N", 3), meas: fmt(Math.abs(F), "N", 3) }
+        ];
+      }
+    }
+  },
+  /* ---------------------------- ELECTROMAGNETISMO ---------------------------- */
+  {
+    id: "lineas_campo",
+    category: "Electrostática",
+    icon: "⊕",
+    title: "Líneas de campo y equipotenciales",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, originX: 700, originY: 450, datumY: 450 });
+      const qp = new PointCharge({ position: new Vector2D(520, 450), charge: 30 });
+      const qn = new PointCharge({ position: new Vector2D(880, 450), charge: -30 });
+      const test = new Body({ position: new Vector2D(700, 250), mass: 0.02, radius: 8, charge: 2, label: "q de prueba", showTrail: true });
+      engine.addNode(qp);
+      engine.addNode(qn);
+      engine.addNode(test);
+      return { qp, qn, test };
+    },
+    guide: {
+      objetivo: "Visualizar el campo eléctrico de un dipolo mediante líneas de campo y superficies equipotenciales, y comprobar que F = q·E.",
+      teoria: "Cada carga crea un campo E = k·Q/r² radial (saliente si Q > 0). El campo total es la suma vectorial (superposición). Las líneas de campo salen de las cargas positivas y terminan en las negativas, su densidad indica |E| y nunca se cruzan. Las equipotenciales (V = Σ k·Q/r constante) son siempre perpendiculares a las líneas de campo. Una carga de prueba no sigue las líneas: su aceleración es tangente a ellas, pero su velocidad depende de su historia (inercia).",
+      ecuaciones: ["E = k·Q / r²", "E_total = Σ E_i (superposición)", "V = Σ k·Q_i / r_i", "F = q·E", "E_k + q·V = constante"],
+      pasos: [
+        "Observa las líneas (de + a −) y las equipotenciales punteadas, perpendiculares entre sí.",
+        "Arrastra las cargas fijas: el campo se recalcula al instante.",
+        "Doble clic en la carga negativa y hazla positiva: compara el patrón de dos cargas iguales (punto de campo nulo).",
+        "Presiona ▶: la carga de prueba acelera según F = q·E; compara su trayectoria con las líneas."
+      ],
+      live(engine, ctx) {
+        const ppm = engine.pixelsPerMeter;
+        const t = ctx.test;
+        let ex = 0, ey = 0;
+        for (const c of [ctx.qp, ctx.qn]) {
+          const dx = (t.position.x - c.position.x) / ppm;
+          const dy = (t.position.y - c.position.y) / ppm;
+          const r = Math.max(Math.hypot(dx, dy), (t.radius + c.radius) / ppm);
+          const E = (K_COULOMB * c.charge * 1e-6) / (r * r);
+          ex += (E * dx) / Math.hypot(dx, dy);
+          ey += (E * dy) / Math.hypot(dx, dy);
+        }
+        const Eth = Math.hypot(ex, ey);
+        const aM = Math.hypot(t.aMeasX || 0, t.aMeasY || 0) / ppm;
+        const Emeas = engine.simulationTime > 0 ? (t.mass * aM) / (Math.abs(t.charge) * 1e-6) : null;
+        const V = potentialAt(engine, t.position) - (K_COULOMB * t.charge * 1e-6) / (t.radius * 0.6 / ppm);
+        const v = t.velocity.mag() / ppm;
+        return [
+          { label: "|E| en la carga de prueba (N/C)", theo: fmt(Eth, "", 0), meas: Emeas !== null ? fmt(Emeas, "", 0) + " (m·a/q)" : "▶ para medir" },
+          { label: "Potencial V en la carga de prueba", theo: fmt(V, "V", 0), meas: "—" },
+          { label: "E_k + q·V (se conserva)", theo: "constante", meas: fmt(1000 * (0.5 * t.mass * v * v + t.charge * 1e-6 * V), "mJ", 4) }
+        ];
+      }
+    }
+  },
+  {
+    id: "deflexion_electrica",
+    category: "Campos uniformes",
+    icon: "⇊",
+    title: "Carga en un campo eléctrico uniforme",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, collisions: false, originX: 400, originY: 450, datumY: 450 });
+      const field = engine.addInstrument(new UniformEField({ x: 400, y: 250, width: 500, height: 400, magnitude: 20, direction: "down" }));
+      const p = new Body({ position: new Vector2D(250, 450), mass: 0.001, radius: 8, charge: 100, v0Speed: 5, v0Angle: 0, label: "partícula", showTrail: true });
+      engine.addNode(p);
+      engine.applyInitialVelocities();
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const x = p.position.x;
+        if (d.xIn === undefined && x >= field.x) d.xIn = { t, y: p.position.y };
+        if (d.xIn && !d.out && x >= field.x + field.width) {
+          const ppm = eng.pixelsPerMeter;
+          d.out = { t, dy: (p.position.y - d.xIn.y) / ppm, vx: p.velocity.x / ppm, vy: p.velocity.y / ppm, W: eng.externalWork };
+        }
+      }));
+      return { field, p, monitor };
+    },
+    guide: {
+      objetivo: "Analizar la desviación parabólica de una partícula cargada que entra perpendicularmente a un campo eléctrico uniforme (como en un tubo de rayos catódicos).",
+      teoria: "Entre dos placas paralelas cargadas el campo es uniforme: E = ΔV/d. La fuerza F = q·E es constante, de modo que, como en el tiro parabólico, la componente paralela a las placas es un MRU y la perpendicular un MRUA con a = q·E/m. El campo realiza trabajo W = q·E·Δy, que se convierte en energía cinética (se desprecian el peso y los efectos de borde).",
+      ecuaciones: ["a = q·E / m", "t = L / v₀", "Δy = q·E·L² / (2·m·v₀²)", "tanθ = q·E·L / (m·v₀²)", "ΔE_k = W = q·E·Δy"],
+      pasos: [
+        "Presiona ▶: la partícula (1 g, +100 µC) entra a 5 m/s y se curva hacia la placa negativa.",
+        "Doble clic en las placas: cambia E o su sentido; doble clic en la partícula: cambia el signo de q.",
+        "Duplica v₀: la desviación se reduce a la cuarta parte (Δy ∝ 1/v₀²).",
+        "En Telemetría, ΔE_k coincide con el trabajo de los campos externos."
+      ],
+      live(engine, ctx) {
+        const ppm = engine.pixelsPerMeter;
+        const { field, p } = ctx;
+        const L = field.width / ppm;
+        const q = p.charge * 1e-6;
+        const v0 = p.v0Speed;
+        const a = (q * field.magnitude) / p.mass;
+        const sgn = field.dir.y;
+        const dyTh = sgn * 0.5 * a * (L / v0) * (L / v0);
+        const out = ctx.monitor.data.out;
+        return [
+          { label: "Aceleración transversal a = qE/m", theo: fmt(a, "m/s²"), meas: "—" },
+          { label: "Desviación a la salida Δy (↓ +)", theo: fmt(dyTh, "m", 3), meas: out ? fmt(out.dy, "m", 3) : "esperando salida" },
+          { label: "Ángulo de salida θ", theo: fmt(Math.atan((a * L) / (v0 * v0)) * 180 / Math.PI, "°", 1), meas: out ? fmt(Math.atan2(Math.abs(out.vy), out.vx) * 180 / Math.PI, "°", 1) : "—" },
+          { label: "Trabajo del campo W = q·E·Δy", theo: fmt(q * field.magnitude * Math.abs(dyTh), "J", 5), meas: out ? fmt(out.W, "J", 5) : "—" }
+        ];
+      }
+    }
+  },
+  {
+    id: "ciclotron",
+    category: "Campos uniformes",
+    icon: "⊙",
+    title: "Partícula en un campo magnético",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, collisions: false, originX: 700, originY: 450, datumY: 450 });
+      const field = engine.addInstrument(new UniformBField({ x: 150, y: 60, width: 1100, height: 780, bz: 2.0 }));
+      const p = new Body({ position: new Vector2D(700, 300), mass: 0.001, radius: 8, charge: 1000, v0Speed: 3, v0Angle: 0, label: "partícula", showTrail: true });
+      engine.addNode(p);
+      engine.applyInitialVelocities();
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const ang = Math.atan2(p.velocity.y, p.velocity.x);
+        if (d.last === undefined) { d.last = ang; d.acc = 0; d.t0 = t; d.xmin = p.position.x; d.xmax = p.position.x; return; }
+        let da = ang - d.last;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        d.acc += da;
+        d.last = ang;
+        d.xmin = Math.min(d.xmin, p.position.x);
+        d.xmax = Math.max(d.xmax, p.position.x);
+        if (Math.abs(d.acc) >= 2 * Math.PI) {
+          d.T = t - d.t0;
+          d.r = (d.xmax - d.xmin) / 2 / eng.pixelsPerMeter;
+          d.t0 = t;
+          d.acc -= 2 * Math.PI * Math.sign(d.acc);
+          d.xmin = d.xmax = p.position.x;
+        }
+      }));
+      return { field, p, monitor };
+    },
+    guide: {
+      objetivo: "Comprobar que una carga que se mueve perpendicular a un campo magnético uniforme describe un movimiento circular uniforme.",
+      teoria: "La fuerza de Lorentz F = q·v × B es siempre perpendicular a la velocidad: no realiza trabajo y la rapidez se mantiene, pero curva la trayectoria. Actúa como fuerza centrípeta: q·v·B = m·v²/r. El periodo (y la frecuencia de ciclotrón) no depende de la velocidad: es el principio del acelerador ciclotrón y del espectrómetro de masas.",
+      ecuaciones: ["F = q·v × B", "r = m·v / (|q|·B)", "T = 2π·m / (|q|·B)", "ω = |q|·B / m", "E_k = constante"],
+      pasos: [
+        "Presiona ▶: con B saliente (⊙) una carga positiva gira en sentido horario.",
+        "Duplica v₀ (doble clic en la partícula): el radio se duplica, el periodo no cambia.",
+        "Cambia el signo de q o el sentido de B: el giro se invierte.",
+        "Activa 👁 Diagrama de cuerpo libre: F_B apunta siempre al centro."
+      ],
+      live(engine, ctx) {
+        const { field, p } = ctx;
+        const ppm = engine.pixelsPerMeter;
+        const qB = Math.abs(p.charge * 1e-6 * field.bz);
+        const v = p.velocity.mag() / ppm;
+        const d = ctx.monitor.data;
+        return [
+          { label: "Rapidez |v| (constante)", theo: fmt(p.v0Speed, "m/s", 3), meas: fmt(v, "m/s", 3) },
+          { label: "Radio r = m·v/(|q|·B)", theo: fmt((p.mass * p.v0Speed) / qB, "m", 3), meas: fmt(d.r, "m", 3) },
+          { label: "Periodo T = 2π·m/(|q|·B)", theo: fmt((2 * Math.PI * p.mass) / qB, "s", 3), meas: fmt(d.T, "s", 3) },
+          { label: "Sentido de giro", theo: p.charge * field.bz > 0 ? "horario" : "antihorario", meas: "—" }
+        ];
+      }
+    }
+  },
+  {
+    id: "selector_velocidades",
+    category: "Campos uniformes",
+    icon: "⊗",
+    title: "Selector de velocidades (E × B)",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, collisions: false, originX: 300, originY: 450, datumY: 450 });
+      const ef = engine.addInstrument(new UniformEField({ x: 300, y: 250, width: 800, height: 400, magnitude: 6, direction: "up" }));
+      const bf = engine.addInstrument(new UniformBField({ x: 300, y: 250, width: 800, height: 400, bz: 2.0 }));
+      const p = new Body({ position: new Vector2D(180, 450), mass: 0.001, radius: 8, charge: 1000, v0Speed: 3, v0Angle: 0, label: "partícula", showTrail: true });
+      engine.addNode(p);
+      engine.applyInitialVelocities();
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        if (!d.out && p.position.x >= ef.x + ef.width) d.out = { dy: (p.position.y - 450) / eng.pixelsPerMeter };
+      }));
+      return { ef, bf, p, monitor };
+    },
+    guide: {
+      objetivo: "Usar campos eléctrico y magnético cruzados para dejar pasar sin desviarse sólo las partículas con una velocidad concreta.",
+      teoria: "En la región actúan a la vez la fuerza eléctrica q·E (hacia arriba) y la magnética q·v·B (hacia abajo para v hacia la derecha y B saliente). Sólo cuando ambas se equilibran, q·E = q·v·B, la partícula sigue en línea recta: v = E/B, independientemente de su carga y su masa. Las más rápidas se desvían hacia la fuerza magnética y las más lentas hacia la eléctrica.",
+      ecuaciones: ["F_E = q·E", "F_B = q·v·B", "q·E = q·v·B ⇒ v = E / B"],
+      pasos: [
+        "Presiona ▶: con v₀ = 3 m/s = E/B la partícula atraviesa recta.",
+        "Doble clic en la partícula: prueba v₀ = 2 m/s y v₀ = 4 m/s y observa hacia dónde se desvía.",
+        "Cambia la masa o la carga: la velocidad seleccionada no cambia."
+      ],
+      live(engine, ctx) {
+        const vSel = ctx.ef.magnitude / Math.abs(ctx.bf.bz);
+        const out = ctx.monitor.data.out;
+        return [
+          { label: "Velocidad seleccionada v = E/B", theo: fmt(vSel, "m/s", 3), meas: fmt(ctx.p.v0Speed, "m/s", 3) + " (v₀)" },
+          { label: "Desviación a la salida (↓ +)", theo: Math.abs(ctx.p.v0Speed - vSel) < 1e-3 ? fmt(0, "m", 3) : (ctx.p.v0Speed > vSel ? "hacia F_B (↓)" : "hacia F_E (↑)"), meas: out ? fmt(out.dy, "m", 3) : "—" }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- ONDAS ---------------------------- */
+  {
+    id: "ondas_estacionarias",
+    category: "Ondas",
+    icon: "∿",
+    title: "Ondas estacionarias en una cuerda",
+    build(engine) {
+      prepare(engine, { originX: 350, originY: 700, datumY: 880 });
+      // Generador de amplitud pequeña (≈ nodo) y poco amortiguamiento: vientres ≈ 36 veces mayores que el movimiento del generador
+      const s = new WaveString({ x0: 350, y0: 450, length: 700, segments: 160, tension: 5, mu: 0.05, damping: 0.08, frequency: 0, amplitude: 0.008, rightMode: "fixed", probe: 0.875 });
+      s.frequency = s.harmonic(4, 100);
+      s.primeSteadyState(100);
+      engine.addInstrument(s);
+      return { s };
+    },
+    guide: {
+      objetivo: "Producir ondas estacionarias en una cuerda fija por sus extremos y relacionar los armónicos con la tensión, la densidad y la longitud.",
+      teoria: "La onda que envía el generador se refleja en el extremo fijo y se superpone con la incidente. Sólo para ciertas frecuencias (resonancia) la superposición forma un patrón estable con nodos (amplitud nula) separados λ/2 y vientres entre ellos. La rapidez de la onda depende sólo del medio: v = √(T/μ).",
+      ecuaciones: ["v = √(T / μ)", "λ = v / f", "f_n = n·v / (2L)", "Distancia entre nodos = λ/2"],
+      pasos: [
+        "Presiona ▶: la cuerda vibra en el 4º armónico (4 vientres) con los nodos quietos.",
+        "Doble clic en la cuerda: usa los botones f₁…f₅ o mueve la frecuencia fuera de resonancia.",
+        "Aumenta la tensión: crece v y con ella todas las frecuencias de resonancia.",
+        "Compara λ medido (2 × distancia entre nodos) con λ = v/f."
+      ],
+      live(engine, ctx) {
+        const s = ctx.s;
+        const ppm = engine.pixelsPerMeter;
+        const L = s.length / ppm;
+        const v = s.speed;
+        const lam = v / s.frequency;
+        const n = (2 * L * s.frequency) / v;
+        const nodes = s.measuredNodes(ppm);
+        let lamMeas = null;
+        if (nodes.length >= 2) {
+          let sum = 0;
+          for (let k = 1; k < nodes.length; k++) sum += nodes[k] - nodes[k - 1];
+          lamMeas = (2 * sum) / (nodes.length - 1);
+        }
+        return [
+          { label: "Rapidez de la onda v = √(T/μ)", theo: fmt(v, "m/s"), meas: lamMeas ? fmt(lamMeas * s.frequency, "m/s") + " (λ·f)" : "—" },
+          { label: "Longitud de onda λ", theo: fmt(lam, "m", 3), meas: fmt(lamMeas, "m", 3) },
+          { label: "Armónico n = 2L·f/v", theo: Math.abs(n - Math.round(n)) < 0.03 ? `n = ${Math.round(n)} → ${Math.round(n) - 1} nodos internos` : `${n.toFixed(2)} (no resonante)`, meas: `${nodes.length} nodos internos`, info: true },
+          { label: "Frecuencia fundamental f₁ = v/2L", theo: fmt(s.harmonic(1, ppm), "Hz", 3), meas: fmt(s.frequency, "Hz", 3) + " (generador)", info: true }
+        ];
+      }
+    }
+  },
+  {
+    id: "pulso_reflexion",
+    category: "Ondas",
+    icon: "⌒",
+    title: "Pulso: rapidez y reflexión",
+    build(engine) {
+      prepare(engine, { originX: 350, originY: 700, datumY: 880 });
+      const s = new WaveString({ x0: 350, y0: 450, length: 700, tension: 5, mu: 0.05, damping: 0.02, amplitude: 0.25, leftMode: "pulse", rightMode: "fixed", probe: 0.5 });
+      engine.addInstrument(s);
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        // Polaridad del pulso reflejado: extremo de y en el centro de la cuerda tras la llegada al extremo derecho
+        // Primer paso del pulso reflejado por el centro: se registra su signo
+        if (s.arrival.tEnd === null || d.pol !== undefined) return;
+        const yMid = s.y[Math.round(s.segments / 2)];
+        if (t > s.arrival.tEnd + 0.05) {
+          d.peak = Math.abs(yMid) > Math.abs(d.peak || 0) ? yMid : (d.peak || 0);
+          if (t > s.arrival.tEnd + 0.05 + (s.length / 100 / 2) / s.speed + 4 * s.pulseWidth) d.pol = d.peak;
+        }
+      }));
+      return { s, monitor };
+    },
+    guide: {
+      objetivo: "Medir la rapidez de propagación de un pulso y observar cómo se refleja según el tipo de extremo.",
+      teoria: "Un pulso transversal viaja sin deformarse con rapidez v = √(T/μ), determinada sólo por la tensión y la densidad lineal de la cuerda. En un extremo fijo la cuerda no puede moverse: el pulso se refleja invertido (cambio de fase de 180°). En un extremo libre se refleja sin invertirse, y en un extremo absorbente (impedancia adaptada) no se refleja.",
+      ecuaciones: ["v = √(T / μ)", "t = L / v", "Extremo fijo: pulso invertido", "Extremo libre: pulso no invertido"],
+      pasos: [
+        "Presiona ▶: el generador emite un pulso; compara la rapidez medida con √(T/μ).",
+        "Observa que regresa invertido. Doble clic en la cuerda: cambia el extremo a «libre» y reinicia (↺).",
+        "Prueba el extremo «absorbente»: el pulso desaparece al llegar.",
+        "Cuadruplica la tensión: el pulso viaja el doble de rápido."
+      ],
+      live(engine, ctx) {
+        const s = ctx.s;
+        const ppm = engine.pixelsPerMeter;
+        const vm = s.measuredSpeed(ppm);
+        const d = ctx.monitor.data;
+        let pol = "—";
+        if (d.pol !== undefined) {
+          pol = Math.abs(d.pol) < 0.2 * s.amplitude ? "sin reflexión" : (d.pol < 0 ? "invertido" : "no invertido");
+        }
+        const theoPol = s.rightMode === "fixed" ? "invertido" : (s.rightMode === "free" ? "no invertido" : "sin reflexión");
+        return [
+          { label: "Rapidez del pulso v", theo: fmt(s.speed, "m/s"), meas: fmt(vm, "m/s") },
+          { label: "Tiempo de recorrido t = L/v", theo: fmt((s.length / ppm) / s.speed, "s", 3), meas: vm ? fmt((s.length / ppm) / vm, "s", 3) : "—" },
+          { label: "Pulso reflejado", theo: theoPol, meas: pol }
+        ];
+      }
+    }
+  },
+  {
+    id: "interferencia",
+    category: "Ondas",
+    icon: "◎",
+    title: "Interferencia de dos fuentes",
+    build(engine) {
+      prepare(engine, { g: 0 });
+      const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 3.0, separation: 0.8, mode: "two_sources" }));
+      return { tank };
+    },
+    guide: {
+      objetivo: "Observar el patrón de interferencia de dos fuentes coherentes y localizar las direcciones de interferencia constructiva.",
+      teoria: "Cada fuente emite ondas circulares de igual frecuencia. Donde la diferencia de caminos es un número entero de longitudes de onda, las crestas coinciden (interferencia constructiva); donde es un número semientero, cresta y valle se anulan (destructiva). Lejos de las fuentes, los máximos aparecen en las direcciones d·senθ = m·λ.",
+      ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ"],
+      pasos: [
+        "Presiona ▶ y espera unos segundos: las líneas discontinuas marcan los máximos teóricos.",
+        "Doble clic en la cubeta: activa «Intensidad media» para ver las franjas con nitidez.",
+        "Aumenta la frecuencia: λ disminuye y aparecen más franjas.",
+        "Separa las fuentes (d mayor): las franjas se juntan."
+      ],
+      live(engine, ctx) {
+        const t = ctx.tank;
+        const th = t.theoryAngles().filter((a) => a.m >= 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
+        const meas = engine.simulationTime > 4 ? t.measureAngles(0.42 * t.width, "max").filter((a) => a >= -0.5).map((a) => a.toFixed(1) + "°") : [];
+        return [
+          { label: "Longitud de onda λ = c/f", theo: fmt(t.wavelength, "m", 3), meas: "—" },
+          { label: "Separación de las fuentes d", theo: fmt(t.separation, "m", 2), meas: "—" },
+          { label: "Máximos θ_m (d·senθ = mλ), θ ≥ 0", theo: th.join(", "), meas: meas.length ? meas.join(", ") : (engine.simulationTime > 4 ? "—" : "▶ y espera 4 s") }
+        ];
+      }
+    }
+  },
+  {
+    id: "doble_rendija",
+    category: "Ondas",
+    icon: "⫼",
+    title: "Doble rendija (Young)",
+    build(engine) {
+      prepare(engine, { g: 0 });
+      const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 4.0, separation: 0.6, slitWidth: 0.08, mode: "double_slit", showIntensity: true }));
+      return { tank };
+    },
+    guide: {
+      objetivo: "Reproducir el experimento de Young con ondas en una cubeta: una onda plana atraviesa dos rendijas que actúan como fuentes coherentes.",
+      teoria: "Por el principio de Huygens, cada rendija estrecha se convierte en una fuente puntual en fase con la otra. Al otro lado se forma el mismo patrón que con dos fuentes: máximos en d·senθ = m·λ. Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria.",
+      ecuaciones: ["λ = c / f", "d·senθ_m = m·λ", "Separación de franjas en una pantalla a distancia D: Δy ≈ λ·D / d"],
+      pasos: [
+        "Presiona ▶ y espera: la intensidad media muestra las franjas brillantes.",
+        "Doble clic en la cubeta: cambia d o la frecuencia y observa cómo cambia la separación de franjas.",
+        "Pasa a «rendija simple» para comparar con la difracción."
+      ],
+      live(engine, ctx) {
+        const t = ctx.tank;
+        const th = t.theoryAngles().filter((a) => a.m >= 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
+        const meas = engine.simulationTime > 5 ? t.measureAngles(0.42 * t.width, "max").filter((a) => a >= -0.5).map((a) => a.toFixed(1) + "°") : [];
+        return [
+          { label: "Longitud de onda λ", theo: fmt(t.wavelength, "m", 3), meas: "—" },
+          { label: "Máximos θ_m (θ ≥ 0)", theo: th.join(", "), meas: meas.length ? meas.join(", ") : "▶ y espera 5 s" }
+        ];
+      }
+    }
+  },
+  {
+    id: "difraccion",
+    category: "Ondas",
+    icon: "⫾",
+    title: "Difracción por una rendija",
+    build(engine) {
+      prepare(engine, { g: 0 });
+      const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 4.0, slitWidth: 0.5, mode: "single_slit", showIntensity: true }));
+      return { tank };
+    },
+    guide: {
+      objetivo: "Estudiar cómo una onda se abre al atravesar una rendija y cómo la apertura depende de la relación λ/a.",
+      teoria: "Cada punto de la rendija emite ondas secundarias (Huygens). Sus contribuciones se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), que son los mínimos de difracción. Cuanto más estrecha es la rendija respecto a λ, más se abre el haz; si a < λ la onda se propaga en todas direcciones.",
+      ecuaciones: ["a·senθ_m = m·λ  (mínimos)", "Máximo central entre −θ₁ y +θ₁", "a ≲ λ ⇒ difracción casi total"],
+      pasos: [
+        "Presiona ▶ y espera: las líneas discontinuas marcan los primeros mínimos teóricos.",
+        "Doble clic en la cubeta: estrecha la rendija y observa cómo se abre el haz.",
+        "Aumenta la frecuencia (λ menor): el haz se vuelve más direccional."
+      ],
+      live(engine, ctx) {
+        const t = ctx.tank;
+        const th = t.theoryAngles().filter((a) => a.m > 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
+        return [
+          { label: "λ / a", theo: fmt(t.wavelength / t.slitWidth, "", 2), meas: "—" },
+          { label: "Primeros mínimos θ (a·senθ = mλ)", theo: th.length ? th.join(", ") : "ninguno (a < λ)", meas: "ver intensidad" }
+        ];
+      }
+    }
+  }
+];
+
+/** Áreas temáticas del laboratorio (agrupan las categorías de experimentos) */
+export const AREAS = [
+  { id: "mecanica", title: "Mecánica", categories: ["Cinemática", "Dinámica", "Conservación", "Gravitación"] },
+  { id: "ondas", title: "Oscilaciones y Ondas", categories: ["Oscilaciones", "Ondas"] },
+  { id: "electro", title: "Electromagnetismo", categories: ["Electrostática", "Campos uniformes"] }
+];
+
+/** Guía de bienvenida (escena por defecto) */
+export const WELCOME_GUIDE = {
+  title: "Bienvenido al Laboratorio",
+  category: "Inicio",
+  guide: {
+    objetivo: "Aprender física construyendo y midiendo montajes de mecánica, electromagnetismo y ondas: cada objeto obedece las leyes físicas correspondientes.",
+    teoria: "El motor integra las ecuaciones de Newton con el método simpléctico Velocity Verlet (16 sub-pasos por fotograma), que conserva la energía en sistemas sin rozamiento. Las cuerdas, varillas y rieles son ligaduras ideales; los resortes siguen la ley de Hooke; las cargas, la ley de Coulomb y la fuerza de Lorentz; los astros, la gravitación universal. Las ondas resuelven la ecuación de onda en una cuerda y en una cubeta.",
+    ecuaciones: ["ΣF = m·a", "E_mecánica + E_disipada = constante", "p = Σ m·v"],
+    pasos: [
+      "🧪 Experimentos: carga un montaje guiado con su teoría y comparación teoría–medición.",
+      "➕ Agregar: construye tus propios montajes por categorías (soportes, cuerpos, conectores, campos, instrumentos).",
+      "Doble clic sobre cualquier objeto para editar sus propiedades.",
+      "👁 Visualizar: vectores v y a con escala automática, trayectorias, diagrama de cuerpo libre, líneas de campo y equipotenciales (atajos V, A, T, F, L, E)."
+    ],
+    live(engine) {
+      const tel = engine.calculateTelemetry();
+      return [
+        { label: "Energía mecánica", theo: "—", meas: fmt(tel.totalEnergy, "J") },
+        { label: "Energía disipada", theo: "—", meas: fmt(tel.dissipatedEnergy, "J") }
+      ];
+    }
+  }
+};

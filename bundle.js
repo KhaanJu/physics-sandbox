@@ -1,10 +1,31 @@
 /**
- * bundle.js — Bundle autónomo universal para 2D Physics Sandbox
+ * bundle.js — Bundle autónomo universal del Laboratorio de Física 2D
  * Generado automáticamente a partir de los módulos en js/
  * Permite ejecución nativa directa tanto en http:// como en file:/// sin restricciones de CORS.
  */
 (function() {
 "use strict";
+
+
+/* ==========================================================================
+   FILE: js/features.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * features.js — Interruptores de funciones del laboratorio
+ *
+ * IDEAS A FUTURO (desactivadas por ahora, el código se conserva intacto):
+ *  - dataTable: Tabla de datos temporales con muestreo Δt, tabulación desde el
+ *    historial y exportación CSV (js/table.js).
+ *  - liveGraph: Gráfica en tiempo real de cualquier magnitud frente a t con una
+ *    segunda serie de comparación (js/graph.js).
+ * Para reactivarlas basta con poner su valor a true y recompilar (node build.js).
+ * ============================================================================
+ */
+const FEATURES = {
+  dataTable: false,
+  liveGraph: false
+};
 
 
 /* ==========================================================================
@@ -185,10 +206,30 @@ class Body {
     this.radius = options.radius !== undefined ? options.radius : 20;
     this.label = options.label || "m";
 
+    // Carga eléctrica en microcoulombs (µC). 0 = cuerpo neutro
+    this.charge = options.charge !== undefined ? options.charge : 0;
+
+    // Condición inicial de velocidad (rapidez en m/s y ángulo en grados medido desde +X, antihorario)
+    this.v0Speed = options.v0Speed !== undefined ? options.v0Speed : 0;
+    this.v0Angle = options.v0Angle !== undefined ? options.v0Angle : 0;
+    this.isProjectile = !!options.isProjectile;
+    this.showTrail = !!options.showTrail;
+
+    // Aceleración medida (Δv/Δt real, incluye fuerzas de vínculo) en px/s²
+    this.aMeasX = 0;
+    this.aMeasY = 0;
+
     // Estados de interacción
     this.isDragging = false;
     this.dragOffset = new Vector2D();
     this.isHovered = false;
+  }
+
+  /** Densidad media del cuerpo modelado como esfera de radio r (kg/m³) */
+  getDensity(ppm = 100) {
+    const rM = this.radius / ppm;
+    const vol = (4 / 3) * Math.PI * rM * rM * rM;
+    return vol > 0 ? this.mass / vol : 0;
   }
 
   setMass(m, isPaused = false) {
@@ -548,15 +589,34 @@ class Slider {
     const fgParallel = this.mass * gravity.dot(dir);
     let netF = fParallel + fgParallel;
 
-    if (this.railFriction > 0 && Math.abs(this.sVel) > 0.001) {
+    // Rozamiento de Coulomb: estático (|F| <= μ·N mantiene el reposo) y cinético (f = μ·N opuesto a v)
+    this._kineticFric = false;
+    this._dissPower = 0;
+    this._isStuck = false;
+    if (this.railFriction > 0) {
       const normal = this.getNormal();
       const fn = Math.abs(this.mass * gravity.dot(normal) + this.force.dot(normal));
-      const fFric = Math.min(Math.abs(netF) + 15, this.railFriction * fn) * Math.sign(this.sVel);
-      netF -= fFric;
+      const fMax = this.railFriction * fn;
+      const restThreshold = 0.5; // px/s (5 mm/s a 100 px/m)
+      if (Math.abs(this.sVel) < restThreshold) {
+        if (Math.abs(netF) <= fMax) {
+          // Reposo estático: la fricción equilibra exactamente la fuerza tangencial
+          this._isStuck = true;
+          netF = 0;
+        } else {
+          netF -= fMax * Math.sign(netF);
+        }
+      } else {
+        this._kineticFric = true;
+        this._fricSign = Math.sign(this.sVel);
+        netF -= fMax * this._fricSign;
+        this._dissPower += fMax * Math.abs(this.sVel);
+      }
     }
 
     if (defaultDamping > 0) {
       netF -= defaultDamping * this.sVel;
+      this._dissPower += defaultDamping * this.sVel * this.sVel;
     }
 
     this.accel = netF * this.invMass;
@@ -573,21 +633,36 @@ class Slider {
     }
 
     // Kick 2: v_s(t + dt) = v_s(t + 1/2 dt) + 1/2 a(t + dt) * dt
-    this.sVel = (this.sVel || 0) + 0.5 * (this.accel || 0) * dt;
+    const vBeforeKick = this.sVel || 0;
+    this.sVel = vBeforeKick + 0.5 * (this.accel || 0) * dt;
 
-    // Rebote elástico contra los topes mecánicos en los extremos del riel
+    // La fricción cinética solo puede frenar el movimiento: nunca invertir su sentido
+    if (this._kineticFric && Math.sign(this.sVel) !== this._fricSign) {
+      this.sVel = 0;
+    }
+    if (this._isStuck) {
+      this.sVel = 0;
+    }
+
+    // Rebote contra los topes mecánicos en los extremos del riel (coeficiente de restitución e)
     const maxS = this.sMax !== undefined ? this.sMax : Math.max(10, (this.railLength - this.carriageLength) / 2);
+    const e = this.restitution !== undefined ? this.restitution : 0.75;
+    this._impactLoss = 0;
     if (this.s >= maxS) {
       this.s = maxS;
       if (this.sVel > 0) {
-        this.sVel = -this.sVel * (this.restitution !== undefined ? this.restitution : 0.75);
+        const vIn = this.sVel;
+        this.sVel = -vIn * e;
         if (Math.abs(this.sVel) < 0.05) this.sVel = 0;
+        this._impactLoss = 0.5 * this.mass * (vIn * vIn - this.sVel * this.sVel);
       }
     } else if (this.s <= -maxS) {
       this.s = -maxS;
       if (this.sVel < 0) {
-        this.sVel = -this.sVel * (this.restitution !== undefined ? this.restitution : 0.75);
+        const vIn = this.sVel;
+        this.sVel = -vIn * e;
         if (Math.abs(this.sVel) < 0.05) this.sVel = 0;
+        this._impactLoss = 0.5 * this.mass * (vIn * vIn - this.sVel * this.sVel);
       }
     }
 
@@ -1292,19 +1367,41 @@ class Rod {
  * - Flexible: si dist < L_0, la tensión se anula (T = 0) y no resiste compresión ni flexión
  */
 class Rope {
-  constructor(nodeA, nodeB, options = {}) {
-    this.id = options.id || generateId("rope");
+  constructor(arg1, arg2, arg3, arg4) {
+    let nodes = [];
+    let opts = {};
+
+    if (Array.isArray(arg1)) {
+      nodes = arg1;
+      opts = arg2 || {};
+    } else if (arg2 && Array.isArray(arg2)) {
+      nodes = [arg1, ...arg2, arg3];
+      opts = arg4 || {};
+    } else if (arg3 && (arg3.position || arg3.type || typeof arg3.dist === "function")) {
+      // Firma de 3 nodos (retrocompatibilidad): nodeA, pulleyNode, nodeB, options
+      nodes = [arg1, arg2, arg3];
+      opts = arg4 || {};
+    } else {
+      // Firma clásica de 2 nodos: nodeA, nodeB, options
+      nodes = [arg1, arg2];
+      opts = arg3 || {};
+    }
+
+    this.id = opts.id || generateId("rope");
     this.type = "rope";
 
-    this.nodeA = nodeA;
-    this.nodeB = nodeB;
+    this.nodes = nodes;
+    this.nodeA = nodes[0];
+    this.nodeB = nodes[nodes.length - 1];
+    this.pulleyNodes = nodes.slice(1, -1);
+    this.pulleyNode = this.pulleyNodes.length > 0 ? this.pulleyNodes[0] : null;
 
-    // Longitud nominal máxima fija (L_0)
-    const initDist = nodeA.position.dist(nodeB.position);
-    this.length = options.length !== undefined ? options.length : Math.max(10, initDist);
+    const geom = this.getGeometry();
+    this.length = opts.length !== undefined ? opts.length : Math.max(10, geom.totalLength);
     this.targetLength = this.length;
-    this.isTaut = true; // Estado de tensión
-    this.tension = 0;   // Estimación escalar de fuerza de tensión
+
+    this.isTaut = true;
+    this.tension = 0;
     this.isHovered = false;
   }
 
@@ -1328,79 +1425,626 @@ class Rope {
   }
 
   /**
-   * Resuelve la restricción de posición unilateral (PBD):
-   * Si ||r_B - r_A|| > L_0 se proyectan posiciones para anular elongación.
-   * Si ||r_B - r_A|| <= L_0, no se aplica fuerza ni restricción (cuerda floja).
+   * Calcula la geometría física tangencial continua para 0, 1 o N poleas
    */
-  solvePositionConstraint() {
-    const res = solvePositionConstraintPair(this.nodeA, this.nodeB, this.length, true);
-    this.isTaut = res ? res.isTaut : false;
+  getGeometry() {
+    const pA = this.nodeA.position;
+    const pB = this.nodeB.position;
+    const k = this.pulleyNodes.length;
+
+    if (k === 0) {
+      const delta = Vector2D.sub(pB, pA);
+      const dist = delta.mag();
+      const u = dist > 0.0001 ? Vector2D.mult(delta, 1 / dist) : new Vector2D(0, 1);
+      return {
+        k: 0,
+        totalLength: dist,
+        s0: dist,
+        sK: 0,
+        uA: Vector2D.mult(u, -1),
+        uB: u,
+        pulleyData: []
+      };
+    }
+
+    const pulleyData = [];
+    for (let j = 0; j < k; j++) {
+      const P = this.pulleyNodes[j];
+      const c = P.position;
+      const R = Math.max(1.0, P.radius || 22);
+
+      const pPrev = (j === 0) ? pA : this.pulleyNodes[j - 1].position;
+      const pNext = (j === k - 1) ? pB : this.pulleyNodes[j + 1].position;
+
+      const vPrev = Vector2D.sub(pPrev, c);
+      const vNext = Vector2D.sub(pNext, c);
+      const DPrev = vPrev.mag();
+      const DNext = vNext.mag();
+
+      const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
+      const isClockwise = cross < 0;
+
+      const getTan = (v, D, isIncoming) => {
+        const theta = Math.atan2(v.y, v.x);
+        const alpha = Math.acos(Math.max(-1, Math.min(1, R / Math.max(0.001, D))));
+        const sign = isIncoming ? (isClockwise ? 1 : -1) : (isClockwise ? -1 : 1);
+        const phi = theta + sign * alpha;
+        const tanPoint = new Vector2D(c.x + R * Math.cos(phi), c.y + R * Math.sin(phi));
+        const rad = Vector2D.sub(tanPoint, c).normalize();
+        const awayDir = isIncoming
+          ? (isClockwise ? new Vector2D(rad.y, -rad.x) : new Vector2D(-rad.y, rad.x))
+          : (isClockwise ? new Vector2D(-rad.y, rad.x) : new Vector2D(rad.y, -rad.x));
+        return { tanPoint, awayDir, phi };
+      };
+
+      const tIn = getTan(vPrev, DPrev, true);
+      const tOut = getTan(vNext, DNext, false);
+
+      pulleyData.push({
+        P,
+        c,
+        R,
+        tIn: tIn.tanPoint,
+        awayIn: tIn.awayDir,
+        phiIn: tIn.phi,
+        tOut: tOut.tanPoint,
+        awayOut: tOut.awayDir,
+        phiOut: tOut.phi,
+        isClockwise
+      });
+    }
+
+    // Tramo 0: nodo inicial A hasta la primera polea
+    const seg0 = Vector2D.sub(pA, pulleyData[0].tIn);
+    const s0 = seg0.mag();
+    const uA = s0 > 0.5 ? Vector2D.mult(seg0, 1 / s0) : pulleyData[0].awayIn;
+
+    // Tramo K: última polea hasta nodo final B
+    const segK = Vector2D.sub(pB, pulleyData[k - 1].tOut);
+    const sK = segK.mag();
+    const uB = sK > 0.5 ? Vector2D.mult(segK, 1 / sK) : pulleyData[k - 1].awayOut;
+
+    let totalLength = s0 + sK;
+
+    // Tramos intermedios entre poleas consecutivas
+    const interSegs = [];
+    for (let j = 0; j < k - 1; j++) {
+      const seg = Vector2D.sub(pulleyData[j + 1].tIn, pulleyData[j].tOut);
+      const s = seg.mag();
+      const u = s > 0.5 ? Vector2D.mult(seg, 1 / s) : pulleyData[j].awayOut;
+      interSegs.push({ s, u });
+      totalLength += s;
+    }
+
+    // Gradientes cinemáticos en cada polea
+    for (let j = 0; j < k; j++) {
+      const uInAway = (j === 0) ? uA : Vector2D.mult(interSegs[j - 1].u, -1);
+      const uOutAway = (j === k - 1) ? uB : interSegs[j].u;
+      pulleyData[j].grad = Vector2D.add(uInAway, uOutAway).mult(-1);
+    }
+
+    // Campos de retrocompatibilidad para 1 sola polea
+    const tanA = pulleyData[0].tIn;
+    const tanB = pulleyData[k - 1].tOut;
+    const d1 = s0;
+    const d2 = sK;
+
+    return {
+      k,
+      pulleyData,
+      s0,
+      sK,
+      uA,
+      uB,
+      interSegs,
+      totalLength,
+      tanA,
+      tanB,
+      d1,
+      d2,
+      phiA: pulleyData[0].phiIn,
+      phiB: pulleyData[k - 1].phiOut,
+      isClockwise: pulleyData[0].isClockwise
+    };
   }
 
   /**
-   * Resuelve la restricción de velocidad en la cuerda (choque inelástico de tensado):
-   * Anula la velocidad de alejamiento normal sin transformar espuriamente la velocidad radial en tangencial
+   * Resuelve la restricción geométrica de longitud total en la cuerda (PBD)
+   * con topes mecánicos en los extremos para evitar penetración
    */
-  solveVelocityConstraint() {
-    const delta = Vector2D.sub(this.nodeB.position, this.nodeA.position);
-    const currentDist = delta.mag();
-    if (currentDist < this.length - 0.5) {
+  solvePositionConstraint() {
+    const geom = this.getGeometry();
+    const { k, s0, sK, uA, uB, pulleyData } = geom;
+    let currentLen = geom.totalLength;
+
+    if (k === 0) {
+      const res = solvePositionConstraintPair(this.nodeA, this.nodeB, this.length, true);
+      this.isTaut = res ? res.isTaut : false;
+      return;
+    }
+
+    const minD1 = (this.nodeA.type === "body" ? (this.nodeA.radius || 20) : (this.nodeA.type === "slider" ? 6 : 2)) + 1;
+    const minD2 = (this.nodeB.type === "body" ? (this.nodeB.radius || 20) : (this.nodeB.type === "slider" ? 6 : 2)) + 1;
+
+    const aStatic = this.nodeA.isStatic || (this.nodeA.isMotorized && this.nodeA.motorEnabled);
+    const bStatic = this.nodeB.isStatic || (this.nodeB.isMotorized && this.nodeB.motorEnabled);
+    const aDrag = this.nodeA.isDragging;
+    const bDrag = this.nodeB.isDragging;
+
+    // Topes de fin de carrera en los extremos de la cuerda
+    if (s0 < minD1 && !aStatic) {
+      if (this.nodeA.type === "slider") {
+        const corrA = Vector2D.mult(uA, minD1 - s0);
+        const dirA = this.nodeA.getDir();
+        const dsA = corrA.dot(dirA);
+        this.nodeA.s = Math.max(-this.nodeA.sMax, Math.min(this.nodeA.sMax, this.nodeA.s + dsA));
+        this.nodeA.updatePositionFromS();
+      } else {
+        this.nodeA.position.add(Vector2D.mult(uA, minD1 - s0));
+      }
+    }
+    if (sK < minD2 && !bStatic) {
+      if (this.nodeB.type === "slider") {
+        const corrB = Vector2D.mult(uB, minD2 - sK);
+        const dirB = this.nodeB.getDir();
+        const dsB = corrB.dot(dirB);
+        this.nodeB.s = Math.max(-this.nodeB.sMax, Math.min(this.nodeB.sMax, this.nodeB.s + dsB));
+        this.nodeB.updatePositionFromS();
+      } else {
+        this.nodeB.position.add(Vector2D.mult(uB, minD2 - sK));
+      }
+    }
+
+    const geom1 = (s0 < minD1 || sK < minD2) ? this.getGeometry() : geom;
+    const diff = geom1.totalLength - this.length;
+    if (diff <= 0.0001) {
       this.isTaut = false;
       return;
     }
+    this.isTaut = true;
 
-    const normal = Vector2D.mult(delta, 1 / Math.max(0.0001, currentDist));
-    const relVel = Vector2D.sub(this.nodeB.velocity, this.nodeA.velocity);
-    const normalVel = relVel.dot(normal);
+    let anyPulleyDragging = false;
+    for (let j = 0; j < k; j++) {
+      if (pulleyData[j].P.isDragging) anyPulleyDragging = true;
+    }
+    const isDraggingActive = aDrag || bDrag || anyPulleyDragging;
 
-    // Solo se aplica si las partículas intentan alejarse aún más (normalVel > 0)
-    if (normalVel <= 0) return;
+    if (isDraggingActive) {
+      // 1. Los nodos libres no arrastrados absorben la elongación hasta topar con sus límites
+      const aMovable = !aStatic && !aDrag;
+      const bMovable = !bStatic && !bDrag;
 
-    const aPinned = this.nodeA.isStatic || this.nodeA.isDragging || (this.nodeA.isMotorized && this.nodeA.motorEnabled);
-    const bPinned = this.nodeB.isStatic || this.nodeB.isDragging || (this.nodeB.isMotorized && this.nodeB.motorEnabled);
+      let wA_free = (aMovable && geom1.s0 > minD1 + 0.001) ? this.nodeA.invMass : 0;
+      let wB_free = (bMovable && geom1.sK > minD2 + 0.001) ? this.nodeB.invMass : 0;
+      let wSum_free = wA_free + wB_free;
+      for (let j = 0; j < k; j++) {
+        const P = pulleyData[j].P;
+        if (!P.isStatic && !P.isDragging) {
+          wSum_free += P.invMass * pulleyData[j].grad.magSq();
+        }
+      }
 
-    if (aPinned && !bPinned) {
-      this.nodeB.velocity.sub(Vector2D.mult(normal, normalVel));
-      if (this.nodeB.type === "slider") {
-        if (this.nodeB.projectVelocityOnRail) this.nodeB.projectVelocityOnRail();
-        else this.nodeB.velocity.y = 0;
+      if (wSum_free > 0) {
+        const lambda = diff / wSum_free;
+        if (wA_free > 0) {
+          if (this.nodeA.type === "slider") {
+            const corrA = Vector2D.mult(geom1.uA, -lambda * wA_free);
+            const dirA = this.nodeA.getDir();
+            const dsA = corrA.dot(dirA);
+            this.nodeA.s = Math.max(-this.nodeA.sMax, Math.min(this.nodeA.sMax, this.nodeA.s + dsA));
+            this.nodeA.updatePositionFromS();
+          } else {
+            const maxMoveA = Math.max(0, geom1.s0 - minD1);
+            const reqMoveA = lambda * wA_free;
+            const actualMoveA = Math.min(maxMoveA, reqMoveA);
+            this.nodeA.position.sub(Vector2D.mult(geom1.uA, actualMoveA));
+          }
+        }
+        if (wB_free > 0) {
+          if (this.nodeB.type === "slider") {
+            const corrB = Vector2D.mult(geom1.uB, -lambda * wB_free);
+            const dirB = this.nodeB.getDir();
+            const dsB = corrB.dot(dirB);
+            this.nodeB.s = Math.max(-this.nodeB.sMax, Math.min(this.nodeB.sMax, this.nodeB.s + dsB));
+            this.nodeB.updatePositionFromS();
+          } else {
+            const maxMoveB = Math.max(0, geom1.sK - minD2);
+            const reqMoveB = lambda * wB_free;
+            const actualMoveB = Math.min(maxMoveB, reqMoveB);
+            this.nodeB.position.sub(Vector2D.mult(geom1.uB, actualMoveB));
+          }
+        }
+        for (let j = 0; j < k; j++) {
+          const P = pulleyData[j].P;
+          if (!P.isStatic && !P.isDragging) {
+            P.position.add(Vector2D.mult(pulleyData[j].grad, -lambda * P.invMass));
+          }
+        }
+      }
+
+      const geomAfter = this.getGeometry();
+      const remDiff = geomAfter.totalLength - this.length;
+      if (remDiff <= 0.0001) return;
+
+      // 2. Si aún sobra elongación, restringir directamente el cuerpo arrastrado para que la cuerda no se estire
+      if (bDrag && !this.nodeB.isStatic) {
+        if (this.nodeB.type === "slider") {
+          const dirB = this.nodeB.getDir();
+          const uBdotDir = geomAfter.uB.dot(dirB);
+          if (Math.abs(uBdotDir) > 0.0001) {
+            const dsB = -remDiff / uBdotDir;
+            this.nodeB.s = Math.max(-this.nodeB.sMax, Math.min(this.nodeB.sMax, this.nodeB.s + dsB));
+            this.nodeB.updatePositionFromS();
+          }
+        } else {
+          this.nodeB.position.sub(Vector2D.mult(geomAfter.uB, remDiff));
+        }
+        return;
+      }
+
+      if (aDrag && !this.nodeA.isStatic) {
+        if (this.nodeA.type === "slider") {
+          const dirA = this.nodeA.getDir();
+          const uAdotDir = geomAfter.uA.dot(dirA);
+          if (Math.abs(uAdotDir) > 0.0001) {
+            const dsA = -remDiff / uAdotDir;
+            this.nodeA.s = Math.max(-this.nodeA.sMax, Math.min(this.nodeA.sMax, this.nodeA.s + dsA));
+            this.nodeA.updatePositionFromS();
+          }
+        } else {
+          this.nodeA.position.sub(Vector2D.mult(geomAfter.uA, remDiff));
+        }
+        return;
+      }
+
+      for (let j = 0; j < k; j++) {
+        const P = geomAfter.pulleyData[j].P;
+        if (P.isDragging && !P.isStatic) {
+          const g = geomAfter.pulleyData[j].grad;
+          const gMagSq = g.magSq();
+          if (gMagSq > 0.0001) {
+            P.position.add(Vector2D.mult(g, -remDiff / gMagSq));
+          }
+          return;
+        }
       }
       return;
     }
-    if (bPinned && !aPinned) {
-      this.nodeA.velocity.add(Vector2D.mult(normal, normalVel));
+
+    // Comportamiento estándar en simulación libre (sin arrastre activo)
+    const aPinned = aStatic;
+    const bPinned = bStatic;
+
+    let wA = (aPinned || geom1.s0 <= minD1 + 0.001) ? 0 : this.nodeA.invMass;
+    let wB = (bPinned || geom1.sK <= minD2 + 0.001) ? 0 : this.nodeB.invMass;
+
+    let wSum = wA + wB;
+    for (let j = 0; j < k; j++) {
+      const P = pulleyData[j].P;
+      const wP = P.isStatic ? 0 : P.invMass * pulleyData[j].grad.magSq();
+      wSum += wP;
+    }
+
+    if (wSum === 0) return;
+    const lambda = diff / wSum;
+
+    if (!aPinned && wA > 0) {
+      if (this.nodeA.type === "slider") {
+        const corrA = Vector2D.mult(geom1.uA, -lambda * wA);
+        const dirA = this.nodeA.getDir();
+        const dsA = corrA.dot(dirA);
+        this.nodeA.s = Math.max(-this.nodeA.sMax, Math.min(this.nodeA.sMax, this.nodeA.s + dsA));
+        this.nodeA.updatePositionFromS();
+      } else {
+        this.nodeA.position.sub(Vector2D.mult(geom1.uA, lambda * wA));
+      }
+    }
+
+    if (!bPinned && wB > 0) {
+      if (this.nodeB.type === "slider") {
+        const corrB = Vector2D.mult(geom1.uB, -lambda * wB);
+        const dirB = this.nodeB.getDir();
+        const dsB = corrB.dot(dirB);
+        this.nodeB.s = Math.max(-this.nodeB.sMax, Math.min(this.nodeB.sMax, this.nodeB.s + dsB));
+        this.nodeB.updatePositionFromS();
+      } else {
+        this.nodeB.position.sub(Vector2D.mult(geom1.uB, lambda * wB));
+      }
+    }
+
+    for (let j = 0; j < k; j++) {
+      const P = pulleyData[j].P;
+      if (!P.isStatic) {
+        P.position.add(Vector2D.mult(geom1.pulleyData[j].grad, -lambda * P.invMass));
+      }
+    }
+  }
+
+  /**
+   * Resuelve la restricción de velocidad en la cuerda continua con 0, 1 o N poleas
+   */
+  solveVelocityConstraint(subDt = 1 / 960, ppm = 100) {
+    const geom = this.getGeometry();
+    const { k, s0, sK, uA, uB, pulleyData } = geom;
+    const impulseToNewtons = 1 / (Math.max(1e-6, subDt) * ppm);
+
+    if (k === 0) {
+      const delta = Vector2D.sub(this.nodeB.position, this.nodeA.position);
+      const currentDist = delta.mag();
+      // Componente radial de la carga absorbida directamente por la cuerda (péndulo con pivote fijo)
+      this.tension = (this._radialForceN || 0) + (this._shakeTensionN || 0);
+      if (currentDist < this.length - 1e-3) {
+        this.isTaut = false;
+        this.tension = 0;
+        return;
+      }
+      const normal = Vector2D.mult(delta, 1 / Math.max(0.0001, currentDist));
+      const relVel = Vector2D.sub(this.nodeB.velocity, this.nodeA.velocity);
+      const normalVel = relVel.dot(normal);
+      if (normalVel <= 0) return;
+      const aPinned = this.nodeA.isStatic || this.nodeA.isDragging || (this.nodeA.isMotorized && this.nodeA.motorEnabled);
+      const bPinned = this.nodeB.isStatic || this.nodeB.isDragging || (this.nodeB.isMotorized && this.nodeB.motorEnabled);
+      const wA = aPinned ? 0 : this.nodeA.invMass;
+      const wB = bPinned ? 0 : this.nodeB.invMass;
+      const wSum = wA + wB;
+      if (wSum === 0) return;
+      const impulse = normalVel / wSum;
+      if (!aPinned) this.nodeA.velocity.add(Vector2D.mult(normal, impulse * wA));
+      if (!bPinned) this.nodeB.velocity.sub(Vector2D.mult(normal, impulse * wB));
+      // Tensión = componente radial absorbida + impulso centrípeto por unidad de tiempo
+      this.tension = ((this._radialForceN || 0) + (this._shakeTensionN || 0)) + impulse * impulseToNewtons;
+      return;
+    }
+
+    const minD1 = (this.nodeA.type === "body" ? (this.nodeA.radius || 20) : (this.nodeA.type === "slider" ? 6 : 2)) + 1;
+    const minD2 = (this.nodeB.type === "body" ? (this.nodeB.radius || 20) : (this.nodeB.type === "slider" ? 6 : 2)) + 1;
+    const aPinned = this.nodeA.isStatic || this.nodeA.isDragging || (this.nodeA.isMotorized && this.nodeA.motorEnabled);
+    const bPinned = this.nodeB.isStatic || this.nodeB.isDragging || (this.nodeB.isMotorized && this.nodeB.motorEnabled);
+
+    // Amortiguamiento inelástico en topes de carrera (choque de la masa contra la polea)
+    const keEnds = () => {
+      let ke = 0;
+      if (!this.nodeA.isStatic && isFinite(this.nodeA.mass)) ke += 0.5 * this.nodeA.mass * this.nodeA.velocity.magSq();
+      if (!this.nodeB.isStatic && isFinite(this.nodeB.mass)) ke += 0.5 * this.nodeB.mass * this.nodeB.velocity.magSq();
+      return ke;
+    };
+    const keBeforeStops = keEnds();
+    if (s0 <= minD1 + 0.5) {
+      const vA_in = this.nodeA.velocity.dot(uA);
+      if (vA_in < 0) {
+        this.nodeA.velocity.sub(Vector2D.mult(uA, vA_in));
+        if (!bPinned) {
+          const vB_out = this.nodeB.velocity.dot(uB);
+          if (vB_out > 0) this.nodeB.velocity.sub(Vector2D.mult(uB, vB_out));
+        }
+      }
+    }
+    if (sK <= minD2 + 0.5) {
+      const vB_in = this.nodeB.velocity.dot(uB);
+      if (vB_in < 0) {
+        this.nodeB.velocity.sub(Vector2D.mult(uB, vB_in));
+        if (!aPinned) {
+          const vA_out = this.nodeA.velocity.dot(uA);
+          if (vA_out > 0) this.nodeA.velocity.sub(Vector2D.mult(uA, vA_out));
+        }
+      }
+    }
+
+    this._stopLoss = Math.max(0, keBeforeStops - keEnds());
+    // Tope activo: una masa está apoyada contra la polea (choque o contacto persistente)
+    this._stopActive = s0 <= minD1 + 0.5 || sK <= minD2 + 0.5;
+
+    if (geom.totalLength < this.length - 1e-3) {
+      this.isTaut = false;
+      this.tension = 0;
+      return;
+    }
+    this.isTaut = true;
+    this.tension = 0;
+
+    let vConstraint = this.nodeA.velocity.dot(uA) + this.nodeB.velocity.dot(uB);
+    for (let j = 0; j < k; j++) {
+      const P = pulleyData[j].P;
+      vConstraint += P.velocity.dot(pulleyData[j].grad);
+    }
+    if (vConstraint <= 0) return;
+
+    let wA = (aPinned || s0 <= minD1 + 0.5) ? 0 : this.nodeA.invMass;
+    let wB = (bPinned || sK <= minD2 + 0.5) ? 0 : this.nodeB.invMass;
+    let wSum = wA + wB;
+    for (let j = 0; j < k; j++) {
+      const P = pulleyData[j].P;
+      const pPinned = P.isStatic || P.isDragging;
+      const wP = pPinned ? 0 : P.invMass * pulleyData[j].grad.magSq();
+      wSum += wP;
+    }
+
+    if (wSum === 0) return;
+    const impulse = vConstraint / wSum;
+
+    if (!aPinned && wA > 0) {
+      this.nodeA.velocity.sub(Vector2D.mult(uA, impulse * wA));
       if (this.nodeA.type === "slider") {
         if (this.nodeA.projectVelocityOnRail) this.nodeA.projectVelocityOnRail();
         else this.nodeA.velocity.y = 0;
       }
-      return;
     }
 
-    const wA = aPinned ? 0 : this.nodeA.invMass;
-    const wB = bPinned ? 0 : this.nodeB.invMass;
-    const wSum = wA + wB;
-    if (wSum === 0) return;
-
-    const impulse = normalVel / wSum;
-    if (!aPinned) {
-      this.nodeA.velocity.add(Vector2D.mult(normal, impulse * wA));
-    }
-    if (!bPinned) {
-      this.nodeB.velocity.sub(Vector2D.mult(normal, impulse * wB));
+    if (!bPinned && wB > 0) {
+      this.nodeB.velocity.sub(Vector2D.mult(uB, impulse * wB));
+      if (this.nodeB.type === "slider") {
+        if (this.nodeB.projectVelocityOnRail) this.nodeB.projectVelocityOnRail();
+        else this.nodeB.velocity.y = 0;
+      }
     }
 
-    if (this.nodeA.type === "slider") {
-      if (this.nodeA.projectVelocityOnRail) this.nodeA.projectVelocityOnRail();
-      else this.nodeA.velocity.y = 0;
+    for (let j = 0; j < k; j++) {
+      const P = pulleyData[j].P;
+      if (!P.isStatic && !P.isDragging) {
+        P.velocity.add(Vector2D.mult(pulleyData[j].grad, -impulse * P.invMass));
+      }
     }
-    if (this.nodeB.type === "slider") {
-      if (this.nodeB.projectVelocityOnRail) this.nodeB.projectVelocityOnRail();
-      else this.nodeB.velocity.y = 0;
-    }
+
+    this.tension = impulse * impulseToNewtons;
   }
 
   isPointNear(point, tolerance = 12) {
-    return distPointToSegment(point, this.nodeA.position, this.nodeB.position) <= tolerance;
+    const k = this.pulleyNodes.length;
+    if (k === 0) {
+      return distPointToSegment(point, this.nodeA.position, this.nodeB.position) <= tolerance;
+    }
+    if (distPointToSegment(point, this.nodeA.position, this.pulleyNodes[0].position) <= tolerance) return true;
+    for (let j = 0; j < k - 1; j++) {
+      if (distPointToSegment(point, this.pulleyNodes[j].position, this.pulleyNodes[j + 1].position) <= tolerance) return true;
+    }
+    if (distPointToSegment(point, this.pulleyNodes[k - 1].position, this.nodeB.position) <= tolerance) return true;
+    for (let j = 0; j < k; j++) {
+      if (point.dist(this.pulleyNodes[j].position) <= (this.pulleyNodes[j].radius || 22) + tolerance) return true;
+    }
+    return false;
+  }
+}
+
+/**
+ * ============================================================================
+ * POLEA (PULLEY): Entidad física de disco acanalado
+ * Puede ser Fija (isStatic = true, anclada) o Móvil (isStatic = false, suspendida de masa)
+ * ============================================================================
+ */
+class Pulley {
+  constructor(xOrOptions = {}, y = null, options = {}) {
+    let opts = {};
+    let pos = new Vector2D();
+    if (typeof xOrOptions === "number") {
+      pos.set(xOrOptions, typeof y === "number" ? y : 0);
+      opts = options || {};
+    } else {
+      opts = xOrOptions || {};
+      if (opts.position) pos = opts.position.clone();
+      else if (opts.x !== undefined && opts.y !== undefined) pos.set(opts.x, opts.y);
+    }
+
+    this.id = opts.id || generateId("pulley");
+    this.type = "pulley";
+
+    this.position = pos;
+    this.prevPosition = this.position.clone();
+    this.velocity = opts.velocity ? opts.velocity.clone() : new Vector2D();
+    this.acceleration = new Vector2D();
+    this.force = new Vector2D();
+
+    this.isStatic = opts.isStatic !== undefined ? opts.isStatic : true;
+    this.mass = opts.mass !== undefined ? opts.mass : (this.isStatic ? Infinity : 1.0);
+    this.targetMass = this.mass;
+    this.invMass = this.isStatic ? 0 : 1 / Math.max(0.0001, this.mass);
+
+    this.radius = opts.radius !== undefined ? opts.radius : 22;
+    this.pinRadius = opts.pinRadius || 4.5;
+    this.label = opts.label || (this.isStatic ? "Polea Fija" : "Polea Móvil");
+
+    // Orientación del estribo de montaje o anclaje (-PI/2 hacia arriba)
+    this.mountAngle = opts.mountAngle !== undefined ? opts.mountAngle : -Math.PI / 2;
+
+    this.isDragging = false;
+    this.dragOffset = new Vector2D();
+    this.isHovered = false;
+  }
+
+  setMass(m, isPaused = false) {
+    if (this.isStatic) return;
+    const val = Math.max(0.001, m);
+    if (isPaused) {
+      this.mass = this.targetMass = val;
+      this.invMass = 1 / this.mass;
+    } else {
+      this.targetMass = val;
+    }
+  }
+
+  setStatic(st) {
+    this.isStatic = !!st;
+    if (this.isStatic) {
+      this.mass = Infinity;
+      this.invMass = 0;
+      this.velocity.set(0, 0);
+      this.acceleration.set(0, 0);
+      this.label = "Polea Fija";
+    } else {
+      this.mass = 1.0;
+      this.targetMass = 1.0;
+      this.invMass = 1.0;
+      this.label = "Polea Móvil";
+    }
+  }
+
+  applyForce(f) {
+    if (this.isStatic || this.isDragging) return;
+    this.force.add(f);
+  }
+
+  integratePhase1(dt) {
+    if (this.isStatic || this.isDragging) return;
+    if (this.targetMass !== undefined && this.mass !== this.targetMass) {
+      const factor = 1 - Math.exp(-12.0 * dt);
+      this.mass += (this.targetMass - this.mass) * factor;
+      if (Math.abs(this.mass - this.targetMass) < 0.005) {
+        this.mass = this.targetMass;
+      }
+      this.invMass = 1 / Math.max(0.0001, this.mass);
+    }
+
+    this.velocity.add(Vector2D.mult(this.acceleration, 0.5 * dt));
+    this.prevPosition.copy(this.position);
+    this.position.add(Vector2D.mult(this.velocity, dt));
+  }
+
+  integratePhase2(dt) {
+    if (this.isStatic || this.isDragging) {
+      this.force.set(0, 0);
+      return;
+    }
+    this.acceleration.copy(this.force).mult(this.invMass);
+    this.velocity.add(Vector2D.mult(this.acceleration, 0.5 * dt));
+    if (this.velocity.clampMag) {
+      this.velocity.clampMag(3500);
+    }
+    this.force.set(0, 0);
+  }
+
+  integrate(dt, gravity) {
+    if (this.isStatic) {
+      this.velocity.set(0, 0);
+      this.force.set(0, 0);
+      return;
+    }
+    if (this.isDragging) return;
+    this.applyForce(Vector2D.mult(gravity, this.mass));
+    this.acceleration.copy(this.force).mult(this.invMass);
+    this.velocity.add(Vector2D.mult(this.acceleration, dt));
+    this.prevPosition.copy(this.position);
+    this.position.add(Vector2D.mult(this.velocity, dt));
+    this.force.set(0, 0);
+  }
+
+  containsPoint(point) {
+    // Disco de la polea y estribo de montaje
+    const d = this.position.dist(point);
+    return d <= (this.radius + 6);
+  }
+}
+
+/**
+ * ============================================================================
+ * CUERDA CONTINUA DE POLEA (PULLEY ROPE):
+ * Conecta dos extremos (nodeA y nodeB) pasando a través de una polea (pulleyNode).
+ * Longitud total constante: L_total = dist(nodeA, pulley) + dist(nodeB, pulley)
+ * ============================================================================
+ */
+class PulleyRope extends Rope {
+  constructor(nodeA, pulleyNodeOrNodes, nodeB, options = {}) {
+    const pulleys = Array.isArray(pulleyNodeOrNodes) ? pulleyNodeOrNodes : [pulleyNodeOrNodes];
+    super([nodeA, ...pulleys, nodeB], options);
+    this.type = "pulley_rope";
   }
 }
 
@@ -1419,6 +2063,1198 @@ function distPointToSegment(p, a, b) {
   const projection = Vector2D.add(a, Vector2D.mult(ab, t));
   return p.dist(projection);
 }
+
+
+
+/* ==========================================================================
+   FILE: js/lab_entities.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * lab_entities.js — Entidades del Laboratorio de Física
+ * Amortiguador viscoso, Carga fija, Astro central (gravitación), Lanzador de
+ * proyectiles, Tanque de fluido (Arquímedes), Fotopuerta y Cinta métrica.
+ * ============================================================================
+ */
+
+
+
+/** Constante de Coulomb k = 1/(4πε₀) en N·m²/C² */
+const K_COULOMB = 8.9875517923e9;
+/** Constante de gravitación universal G en N·m²/kg² */
+const G_NEWTON = 6.674e-11;
+
+/**
+ * Amortiguador viscoso lineal (Dashpot): F = -c · (v_rel · n̂) n̂
+ * Fuerza disipativa proporcional a la velocidad relativa de sus extremos a lo largo de su eje.
+ */
+class Damper {
+  constructor(nodeA, nodeB, options = {}) {
+    this.id = options.id || generateId("damper");
+    this.type = "damper";
+    this.nodeA = nodeA;
+    this.nodeB = nodeB;
+    this.coefficient = options.coefficient !== undefined ? options.coefficient : 4.0; // c (N·s/m)
+    this.refLength = Math.max(40, nodeA.position.dist(nodeB.position));
+    this.currentLength = this.refLength;
+    this.currentForce = 0;   // N (signo: + tracción, - compresión)
+    this.relSpeed = 0;       // m/s (+ alargándose)
+    this.power = 0;          // W disipados
+    this.isHovered = false;
+  }
+
+  setCoefficient(c) {
+    this.coefficient = Math.max(0, c);
+  }
+
+  update(dt, ppm = 100) {
+    const delta = Vector2D.sub(this.nodeB.position, this.nodeA.position);
+    const dist = delta.mag();
+    this.currentLength = dist;
+    if (dist < 0.0001) return;
+
+    const n = Vector2D.mult(delta, 1 / dist);
+    const vRel = Vector2D.sub(this.nodeB.velocity, this.nodeA.velocity).dot(n) / ppm; // m/s
+    const fN = -this.coefficient * vRel;
+    this.relSpeed = vRel;
+    this.currentForce = fN;
+    this.power = this.coefficient * vRel * vRel;
+
+    const fSim = fN * ppm;
+    this.nodeB.applyForce(Vector2D.mult(n, fSim));
+    this.nodeA.applyForce(Vector2D.mult(n, -fSim));
+  }
+
+  isPointNear(point, tolerance = 12) {
+    return distPointToSegment(point, this.nodeA.position, this.nodeB.position) <= tolerance;
+  }
+}
+
+/**
+ * Nodo estático genérico (masa infinita) reutilizado por la carga fija y el astro central
+ */
+class StaticNodeBase {
+  constructor(prefix, type, options = {}) {
+    this.id = options.id || generateId(prefix);
+    this.type = type;
+    this.position = options.position ? options.position.clone() : new Vector2D();
+    this.prevPosition = this.position.clone();
+    this.velocity = new Vector2D();
+    this.acceleration = new Vector2D();
+    this.force = new Vector2D();
+    this.mass = Infinity;
+    this.invMass = 0;
+    this.isStatic = true;
+    this.isDragging = false;
+    this.isHovered = false;
+    this.dragOffset = new Vector2D();
+  }
+  applyForce() {}
+  integrate() {
+    this.velocity.set(0, 0);
+    this.force.set(0, 0);
+  }
+  containsPoint(point) {
+    return this.position.dist(point) <= this.radius + 6;
+  }
+}
+
+/**
+ * Carga puntual fija Q (µC): fuente de campo eléctrico E = kQ/r² anclada al espacio
+ */
+class PointCharge extends StaticNodeBase {
+  constructor(options = {}) {
+    super("charge", "charge", options);
+    this.charge = options.charge !== undefined ? options.charge : 30; // µC
+    this.radius = options.radius !== undefined ? options.radius : 15;
+    this.label = options.label || "Carga Fija";
+  }
+}
+
+/**
+ * Astro central (planeta / estrella): fuente de gravitación newtoniana F = G·M·m/r²
+ * Masa M >> m, por lo que se considera inmóvil (marco de referencia del astro).
+ */
+class Attractor extends StaticNodeBase {
+  constructor(options = {}) {
+    super("attractor", "attractor", options);
+    this.massKg = options.massKg !== undefined ? options.massKg : 1.0e12; // kg
+    this.radius = options.radius !== undefined ? options.radius : 26;
+    this.label = options.label || "Astro";
+    this.resetReadings();
+  }
+
+  get mu() {
+    return G_NEWTON * this.massKg; // m³/s²
+  }
+
+  resetReadings() {
+    this.track = null;
+    this.periods = [];
+    this.rMin = Infinity;
+    this.rMax = 0;
+  }
+
+  /** Mide el periodo orbital acumulando el ángulo barrido por el primer cuerpo libre */
+  onSubStep(engine, t) {
+    const body = engine.nodes.find((n) => n.type === "body" && !n.isStatic);
+    if (!body) return;
+    const dx = body.position.x - this.position.x;
+    const dy = body.position.y - this.position.y;
+    const ang = Math.atan2(dy, dx);
+    const r = Math.hypot(dx, dy);
+    if (!this.track || this.track.body !== body) {
+      this.track = { body, lastAng: ang, acc: 0, tStart: t };
+      this.rMin = r;
+      this.rMax = r;
+      return;
+    }
+    let d = ang - this.track.lastAng;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.track.acc += d;
+    this.track.lastAng = ang;
+    if (r < this.rMin) this.rMin = r;
+    if (r > this.rMax) this.rMax = r;
+    if (Math.abs(this.track.acc) >= 2 * Math.PI) {
+      this.periods.push(t - this.track.tStart);
+      if (this.periods.length > 20) this.periods.shift();
+      this.track.tStart = t;
+      this.track.acc -= 2 * Math.PI * Math.sign(this.track.acc);
+    }
+  }
+}
+
+/* ==========================================================================
+   INSTRUMENTOS Y DISPOSITIVOS (no forman parte de la red de nodos conectables)
+   ========================================================================== */
+
+/**
+ * Lanzador de proyectiles: dispara masas con rapidez v₀ y ángulo θ (condiciones iniciales del tiro parabólico)
+ */
+class Launcher {
+  constructor(options = {}) {
+    this.id = options.id || generateId("launcher");
+    this.type = "launcher";
+    this.position = options.position ? options.position.clone() : new Vector2D(200, 700);
+    this.angleDeg = options.angleDeg !== undefined ? options.angleDeg : 45;
+    this.speed = options.speed !== undefined ? options.speed : 6.0; // m/s
+    this.projMass = options.projMass !== undefined ? options.projMass : 1.0; // kg
+    this.projRadius = options.projRadius !== undefined ? options.projRadius : 12; // px
+    this.barrelLength = 46;
+    this.showTheory = options.showTheory !== undefined ? options.showTheory : true;
+    this.isDragging = false;
+    this.lastShot = null;
+  }
+
+  getDir() {
+    const a = (this.angleDeg * Math.PI) / 180;
+    return new Vector2D(Math.cos(a), -Math.sin(a));
+  }
+
+  getMuzzle() {
+    return Vector2D.add(this.position, Vector2D.mult(this.getDir(), this.barrelLength));
+  }
+
+  fire(engine) {
+    const ppm = engine.pixelsPerMeter;
+    const muzzle = this.getMuzzle();
+    const dir = this.getDir();
+    const body = new Body({
+      position: muzzle,
+      mass: this.projMass,
+      radius: this.projRadius,
+      v0Speed: this.speed,
+      v0Angle: this.angleDeg,
+      isProjectile: true,
+      showTrail: true,
+      label: "proyectil"
+    });
+    body.velocity.set(dir.x * this.speed * ppm, dir.y * this.speed * ppm);
+    engine.addNode(body);
+    this.lastShot = { body, t0: null, x0: muzzle.x, y0: muzzle.y, maxH: 0, landed: false, range: null, tFlight: null };
+    return body;
+  }
+
+  resetReadings() {
+    if (this.lastShot) {
+      const b = this.lastShot.body;
+      this.lastShot = { body: b, t0: null, x0: this.lastShot.x0, y0: this.lastShot.y0, maxH: 0, landed: false, range: null, tFlight: null };
+    }
+  }
+
+  /** Registra altura máxima, alcance y tiempo de vuelo del último proyectil */
+  onSubStep(engine, t, subDt) {
+    const shot = this.lastShot;
+    if (!shot) return;
+    if (!engine.nodes.includes(shot.body)) {
+      this.lastShot = null;
+      return;
+    }
+    const b = shot.body;
+    const ppm = engine.pixelsPerMeter;
+    if (shot.t0 === null) shot.t0 = t - subDt;
+    const h = (shot.y0 - b.position.y) / ppm;
+    if (h > shot.maxH) shot.maxH = h;
+    const floorY = engine.sheet.height - engine.sheet.padding;
+    if (!shot.landed && t - shot.t0 > 0.03 && b.position.y + b.radius >= floorY - 0.6) {
+      shot.landed = true;
+      shot.range = (b.position.x - shot.x0) / ppm;
+      shot.tFlight = t - shot.t0;
+    }
+  }
+
+  hitTest(p) {
+    if (p.dist(this.getMuzzle()) <= 11) return "aim";
+    if (p.dist(this.position) <= 24) return "body";
+    return null;
+  }
+
+  beginDrag() {
+    return { pos: this.position.clone() };
+  }
+
+  applyDrag(handle, p, delta, state, engine) {
+    if (handle === "aim") {
+      let deg = Math.atan2(-(p.y - this.position.y), p.x - this.position.x) * 180 / Math.PI;
+      deg = Math.max(-80, Math.min(90, Math.round(deg)));
+      this.angleDeg = deg;
+    } else {
+      const sheet = engine.sheet;
+      this.position.set(
+        Math.max(sheet.padding + 30, Math.min(sheet.width - sheet.padding - 30, state.pos.x + delta.x)),
+        Math.max(sheet.padding + 30, Math.min(sheet.height - sheet.padding - 14, state.pos.y + delta.y))
+      );
+    }
+  }
+}
+
+/**
+ * Tanque de fluido en reposo (hidrostática): empuje de Arquímedes E = ρ_f · V_sumergido · g
+ * y arrastre cuadrático F_d = ½ ρ_f C_d A v². Los cuerpos se modelan como esferas de radio r.
+ */
+const FLUID_PRESETS = [
+  { name: "Agua", density: 1000 },
+  { name: "Aceite", density: 920 },
+  { name: "Agua de mar", density: 1025 },
+  { name: "Glicerina", density: 1260 },
+  { name: "Alcohol", density: 789 }
+];
+
+class FluidTank {
+  constructor(options = {}) {
+    this.id = options.id || generateId("fluid");
+    this.type = "fluid";
+    this.x = options.x !== undefined ? options.x : 400;           // borde izquierdo (px)
+    this.width = options.width !== undefined ? options.width : 360;  // px
+    this.height = options.height !== undefined ? options.height : 260; // profundidad del fluido (px)
+    this.bottom = options.bottom !== undefined ? options.bottom : 880; // fondo (px) = suelo de la hoja
+    this.density = options.density !== undefined ? options.density : 1000; // kg/m³
+    this.fluidName = options.fluidName || "Agua";
+    this.dragCoeff = options.dragCoeff !== undefined ? options.dragCoeff : 0.47; // esfera
+    this.rimHeight = 26; // las paredes sobresalen sobre la superficie libre
+    this.isDragging = false;
+  }
+
+  get top() {
+    return this.bottom - this.height;
+  }
+
+  /** Profundidad sumergida h (m) del punto más bajo de la esfera bajo la superficie libre (sin acotar) */
+  depthOf(node, ppm) {
+    if (node.position.x < this.x || node.position.x > this.x + this.width) return 0;
+    const r = node.radius || 20;
+    return ((node.position.y + r) - this.top) / ppm;
+  }
+
+  static capVolume(h, R) {
+    if (h <= 0) return 0;
+    if (h >= 2 * R) return (4 / 3) * Math.PI * R * R * R;
+    return (Math.PI * h * h * (3 * R - h)) / 3;
+  }
+
+  /** Energía potencial asociada al empuje: U = ρ g ∫V_sum(h) dh */
+  static buoyancyPotential(h, R, rho, g) {
+    if (h <= 0) return 0;
+    const capInt = (x) => (Math.PI * (R * x * x * x - (x * x * x * x) / 4)) / 3;
+    if (h <= 2 * R) return rho * g * capInt(h);
+    const V = (4 / 3) * Math.PI * R * R * R;
+    return rho * g * (capInt(2 * R) + V * (h - 2 * R));
+  }
+
+  hitTest(p) {
+    const inX = p.x >= this.x - 6 && p.x <= this.x + this.width + 6;
+    if (Math.abs(p.x - (this.x + this.width)) <= 8 && p.y >= this.top - this.rimHeight && p.y <= this.bottom) return "resize-w";
+    if (inX && Math.abs(p.y - this.top) <= 7) return "resize-h";
+    if (inX && p.y >= this.top - this.rimHeight && p.y <= this.bottom) return "body";
+    return null;
+  }
+
+  beginDrag() {
+    return { x: this.x, width: this.width, height: this.height };
+  }
+
+  applyDrag(handle, p, delta, state, engine) {
+    const sheet = engine.sheet;
+    const pad = sheet.padding;
+    if (handle === "resize-w") {
+      this.width = Math.max(120, Math.min(sheet.width - pad - this.x, state.width + delta.x));
+    } else if (handle === "resize-h") {
+      this.height = Math.max(60, Math.min(sheet.height - 2 * pad - 60, state.height - delta.y));
+    } else {
+      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
+    }
+  }
+}
+
+/**
+ * Fotopuerta (Photogate): haz que registra el paso de los cuerpos.
+ * - Tiempo de bloqueo Δt_b → rapidez media v = 2r / Δt_b (diámetro / tiempo de bloqueo)
+ * - Instantes de paso del centro → intervalo entre pasos y periodo (cada 2 pasos)
+ */
+class Photogate {
+  constructor(options = {}) {
+    this.id = options.id || generateId("photogate");
+    this.type = "photogate";
+    this.position = options.position ? options.position.clone() : new Vector2D(700, 450);
+    this.angleDeg = options.angleDeg !== undefined ? options.angleDeg : 90; // 90° = haz vertical
+    this.beamLength = options.beamLength !== undefined ? options.beamLength : 110;
+    this.isDragging = false;
+    this.resetReadings();
+  }
+
+  resetReadings() {
+    this.state = new Map();
+    this.crossings = [];
+    this.lastBlockTime = null;
+    this.lastGateSpeed = null;
+    this.lastCenterSpeed = null;
+    this.blockedNow = false;
+  }
+
+  getEnds() {
+    const a = (this.angleDeg * Math.PI) / 180;
+    const d = new Vector2D(Math.cos(a), Math.sin(a));
+    const h = this.beamLength / 2;
+    return {
+      p1: Vector2D.sub(this.position, Vector2D.mult(d, h)),
+      p2: Vector2D.add(this.position, Vector2D.mult(d, h))
+    };
+  }
+
+  get period() {
+    const n = this.crossings.length;
+    return n >= 3 ? this.crossings[n - 1].t - this.crossings[n - 3].t : null;
+  }
+
+  get interval() {
+    const n = this.crossings.length;
+    return n >= 2 ? this.crossings[n - 1].t - this.crossings[n - 2].t : null;
+  }
+
+  onSubStep(engine, t, subDt) {
+    const ppm = engine.pixelsPerMeter;
+    const { p1, p2 } = this.getEnds();
+    let anyBlocked = false;
+    for (const node of engine.nodes) {
+      if (node.isStatic) continue;
+      const r = node.type === "slider" ? 8 : (node.radius || 20);
+      const pos = node.position;
+      const prev = this.state.get(node.id);
+      const dist = distPointToSegment(pos, p1, p2);
+      const blocked = dist < r;
+      // Instante interpolado en que la distancia al haz cruza el radio (resolución inferior al sub-paso)
+      const edgeTime = () => {
+        if (!prev || prev.dist === undefined || Math.abs(dist - prev.dist) < 1e-12) return t;
+        const f = Math.max(0, Math.min(1, (r - prev.dist) / (dist - prev.dist)));
+        return t - subDt + f * subDt;
+      };
+      if (blocked) anyBlocked = true;
+
+      if (prev) {
+        // Paso del centro por el haz (intersección de segmentos con interpolación lineal)
+        const frac = segmentIntersectionFraction(prev.x, prev.y, pos.x, pos.y, p1.x, p1.y, p2.x, p2.y);
+        if (frac !== null) {
+          const tc = t - subDt + frac * subDt;
+          const last = this.crossings[this.crossings.length - 1];
+          if (!last || tc - last.t > 0.004) {
+            this.crossings.push({ t: tc, v: node.velocity.mag() / ppm, id: node.id });
+            if (this.crossings.length > 40) this.crossings.shift();
+            this.lastCenterSpeed = node.velocity.mag() / ppm;
+          }
+        }
+        // Inicio y fin del bloqueo del haz
+        if (blocked && !prev.blocked) {
+          prev.blockStart = edgeTime();
+        } else if (!blocked && prev.blocked && prev.blockStart !== undefined) {
+          const tb = edgeTime() - prev.blockStart;
+          if (tb > 0) {
+            this.lastBlockTime = tb;
+            this.lastGateSpeed = (2 * r / ppm) / tb;
+          }
+        }
+        prev.x = pos.x;
+        prev.y = pos.y;
+        prev.blocked = blocked;
+        prev.dist = dist;
+      } else {
+        this.state.set(node.id, { x: pos.x, y: pos.y, blocked, dist, blockStart: blocked ? t : undefined });
+      }
+    }
+    this.blockedNow = anyBlocked;
+  }
+
+  hitTest(p) {
+    const { p1, p2 } = this.getEnds();
+    if (p.dist(p1) <= 12 || p.dist(p2) <= 12) return "body";
+    if (distPointToSegment(p, p1, p2) <= 7) return "body";
+    return null;
+  }
+
+  beginDrag() {
+    return { pos: this.position.clone() };
+  }
+
+  applyDrag(handle, p, delta, state, engine) {
+    const sheet = engine.sheet;
+    this.position.set(
+      Math.max(sheet.padding, Math.min(sheet.width - sheet.padding, state.pos.x + delta.x)),
+      Math.max(sheet.padding, Math.min(sheet.height - sheet.padding, state.pos.y + delta.y))
+    );
+    this.resetReadings();
+  }
+}
+
+/**
+ * Cinta métrica: mide distancias y ángulos entre dos puntos con imantación a los objetos
+ */
+class Ruler {
+  constructor(options = {}) {
+    this.id = options.id || generateId("ruler");
+    this.type = "ruler";
+    this.p1 = options.p1 ? options.p1.clone() : new Vector2D(500, 500);
+    this.p2 = options.p2 ? options.p2.clone() : new Vector2D(700, 500);
+    this.isDragging = false;
+  }
+
+  hitTest(p) {
+    if (p.dist(this.p1) <= 9) return "p1";
+    if (p.dist(this.p2) <= 9) return "p2";
+    if (distPointToSegment(p, this.p1, this.p2) <= 8) return "body";
+    return null;
+  }
+
+  beginDrag() {
+    return { p1: this.p1.clone(), p2: this.p2.clone() };
+  }
+
+  applyDrag(handle, p, delta, state, engine) {
+    const snap = (pt) => {
+      for (const n of engine.nodes) {
+        if (n.position.dist(pt) <= 12) return n.position.clone();
+      }
+      return pt;
+    };
+    if (handle === "p1") {
+      this.p1.copy(snap(p));
+    } else if (handle === "p2") {
+      this.p2.copy(snap(p));
+    } else {
+      this.p1.copy(Vector2D.add(state.p1, delta));
+      this.p2.copy(Vector2D.add(state.p2, delta));
+    }
+  }
+}
+
+/**
+ * Fracción t ∈ [0,1] sobre el segmento A→B en la que cruza al segmento C→D (null si no se cruzan)
+ */
+function segmentIntersectionFraction(ax, ay, bx, by, cx, cy, dx, dy) {
+  const rX = bx - ax, rY = by - ay;
+  const sX = dx - cx, sY = dy - cy;
+  const denom = rX * sY - rY * sX;
+  if (Math.abs(denom) < 1e-12) return null;
+  const qpX = cx - ax, qpY = cy - ay;
+  const t = (qpX * sY - qpY * sX) / denom;
+  const u = (qpX * rY - qpY * rX) / denom;
+  if (t > 0 && t <= 1 && u >= 0 && u <= 1) return t;
+  return null;
+}
+
+/* ==========================================================================
+   CAMPOS UNIFORMES (REGIONES)
+   ========================================================================== */
+
+/** Región rectangular base, arrastrable por su cuerpo y redimensionable por su esquina inferior derecha */
+class FieldRegion {
+  constructor(prefix, type, options = {}) {
+    this.id = options.id || generateId(prefix);
+    this.type = type;
+    this.x = options.x !== undefined ? options.x : 400;
+    this.y = options.y !== undefined ? options.y : 250;
+    this.width = options.width !== undefined ? options.width : 400;
+    this.height = options.height !== undefined ? options.height : 260;
+    this.isDragging = false;
+  }
+
+  contains(p) {
+    return p.x >= this.x && p.x <= this.x + this.width && p.y >= this.y && p.y <= this.y + this.height;
+  }
+
+  hitTest(p) {
+    const cx = this.x + this.width;
+    const cy = this.y + this.height;
+    if (Math.abs(p.x - cx) <= 9 && Math.abs(p.y - cy) <= 9) return "resize";
+    const nearEdge = (Math.abs(p.x - this.x) <= 6 || Math.abs(p.x - cx) <= 6) && p.y >= this.y - 6 && p.y <= cy + 6;
+    const nearEdgeH = (Math.abs(p.y - this.y) <= 6 || Math.abs(p.y - cy) <= 6) && p.x >= this.x - 6 && p.x <= cx + 6;
+    if (nearEdge || nearEdgeH) return "body";
+    return null;
+  }
+
+  beginDrag() {
+    return { x: this.x, y: this.y, width: this.width, height: this.height };
+  }
+
+  applyDrag(handle, p, delta, state, engine) {
+    const sheet = engine.sheet;
+    const pad = sheet.padding;
+    if (handle === "resize") {
+      this.width = Math.max(80, Math.min(sheet.width - pad - this.x, state.width + delta.x));
+      this.height = Math.max(60, Math.min(sheet.height - pad - this.y, state.height + delta.y));
+    } else {
+      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
+      this.y = Math.max(pad, Math.min(sheet.height - pad - this.height, state.y + delta.y));
+    }
+  }
+}
+
+/** Dirección del campo eléctrico uniforme (ejes de pantalla, y hacia abajo) */
+const FIELD_DIRECTIONS = {
+  down: { x: 0, y: 1, label: "↓" },
+  up: { x: 0, y: -1, label: "↑" },
+  right: { x: 1, y: 0, label: "→" },
+  left: { x: -1, y: 0, label: "←" }
+};
+
+/**
+ * Campo eléctrico uniforme entre placas paralelas (condensador ideal, sin efectos de borde):
+ * F = q·E sobre toda carga cuyo centro esté entre las placas. ΔV = E·d.
+ */
+class UniformEField extends FieldRegion {
+  constructor(options = {}) {
+    super("efield", "efield", options);
+    this.magnitude = options.magnitude !== undefined ? options.magnitude : 20; // N/C (= V/m)
+    this.direction = options.direction || "down";
+  }
+
+  get dir() {
+    return FIELD_DIRECTIONS[this.direction] || FIELD_DIRECTIONS.down;
+  }
+
+  /** Separación entre placas d (px) medida a lo largo del campo */
+  get gapPx() {
+    return this.dir.x !== 0 ? this.width : this.height;
+  }
+}
+
+/**
+ * Campo magnético uniforme perpendicular al plano: B > 0 saliente (⊙), B < 0 entrante (⊗).
+ * Fuerza de Lorentz F = q·v × B (no realiza trabajo: sólo curva la trayectoria).
+ */
+class UniformBField extends FieldRegion {
+  constructor(options = {}) {
+    super("bfield", "bfield", options);
+    this.bz = options.bz !== undefined ? options.bz : 2.0; // T
+  }
+}
+
+
+/* ==========================================================================
+   FILE: js/lab_waves.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * lab_waves.js — Ondas mecánicas
+ *  - Cuerda tensa (onda transversal 1D): ∂²y/∂t² = v²·∂²y/∂x² − γ·∂y/∂t,  v = √(T/μ)
+ *  - Cubeta de ondas (2D): ∂²u/∂t² = c²·∇²u, con fuentes puntuales, onda plana y rendijas
+ * Integración por diferencias finitas centradas (esquema explícito estable con número de Courant < 1).
+ * ============================================================================
+ */
+
+
+
+/* ==========================================================================
+   CUERDA TENSA
+   ========================================================================== */
+class WaveString {
+  constructor(options = {}) {
+    this.id = options.id || generateId("string");
+    this.type = "string";
+    this.label = "Cuerda tensa";
+    this.x0 = options.x0 !== undefined ? options.x0 : 400;   // extremo izquierdo (px)
+    this.y0 = options.y0 !== undefined ? options.y0 : 450;   // línea de equilibrio (px)
+    this.length = options.length !== undefined ? options.length : 600; // px
+    this.segments = options.segments || 150;
+    this.tension = options.tension !== undefined ? options.tension : 5.0;  // T (N)
+    this.mu = options.mu !== undefined ? options.mu : 0.05;                 // μ (kg/m)
+    this.damping = options.damping !== undefined ? options.damping : 0.15;  // γ (1/s)
+    this.leftMode = options.leftMode || "sine";      // "sine" | "pulse" | "fixed"
+    this.rightMode = options.rightMode || "fixed";   // "fixed" | "free" | "absorb"
+    // Por defecto el generador vibra en el 2º armónico (resonancia) con amplitud pequeña, como en el experimento de Melde
+    this.frequency = options.frequency !== undefined ? options.frequency : (2 * Math.sqrt(this.tension / this.mu)) / (2 * this.length / 100);
+    this.amplitude = options.amplitude !== undefined ? options.amplitude : 0.01; // m
+    this.pulseWidth = 0.06; // s
+    this.probe = options.probe !== undefined ? options.probe : 0.5; // fracción de L
+    this.isDragging = false;
+    this.y = new Float64Array(this.segments + 1);
+    this.yPrev = new Float64Array(this.segments + 1);
+    this.envelope = new Float64Array(this.segments + 1);
+    this.time = 0;
+    this.pulseStart = options.leftMode === "pulse" ? 0 : null;
+    this.resetReadings();
+  }
+
+  get speed() {
+    return Math.sqrt(this.tension / this.mu); // m/s
+  }
+
+  /** Frecuencia del armónico n con ambos extremos fijos: f_n = n·v / (2L) */
+  harmonic(n, ppm) {
+    return (n * this.speed) / (2 * this.length / ppm);
+  }
+
+  resetReadings() {
+    this.arrival = { tStart: null, tEnd: null };
+    this.envelope && this.envelope.fill(0);
+    this.maxProbe = 0;
+  }
+
+  /** Lanza un pulso gaussiano desde el extremo izquierdo */
+  sendPulse(t) {
+    this.leftMode = "pulse";
+    this.pulseStart = t;
+    this.arrival = { tStart: null, tEnd: null };
+  }
+
+  leftDisplacement(t) {
+    if (this.leftMode === "sine") return this.amplitude * Math.sin(2 * Math.PI * this.frequency * t);
+    if (this.leftMode === "pulse" && this.pulseStart !== null) {
+      const s = this.pulseWidth;
+      const tc = this.pulseStart + 3 * s;
+      return this.amplitude * Math.exp(-((t - tc) * (t - tc)) / (s * s));
+    }
+    return 0;
+  }
+
+  /**
+   * Coloca la cuerda directamente en el régimen estacionario forzado (sin transitorio) para el generador
+   * senoidal y extremo derecho fijo: solución de y_tt + γ·y_t = v²·y_xx con y(0,t) = A·sen(ωt), y(L,t) = 0,
+   * Y(x) = A·sen(k(L−x))/sen(kL) con k² = (ω² − iγω)/v² (k complejo por el amortiguamiento).
+   */
+  primeSteadyState(ppm) {
+    if (this.leftMode !== "sine" || this.rightMode !== "fixed") return;
+    const N = this.segments;
+    const L = this.length / ppm;
+    const dx = L / N;
+    const v = this.speed;
+    const dt = dx / v;
+    const w = 2 * Math.PI * this.frequency;
+    // k = sqrt((ω² − iγω)/v²)
+    const re2 = (w * w) / (v * v), im2 = -(this.damping * w) / (v * v);
+    const mod = Math.sqrt(Math.hypot(re2, im2));
+    const arg = 0.5 * Math.atan2(im2, re2);
+    const kr = mod * Math.cos(arg), ki = mod * Math.sin(arg);
+    // sen(a + ib) = sen a·cosh b + i·cos a·senh b
+    const csin = (a, b) => [Math.sin(a) * Math.cosh(b), Math.cos(a) * Math.sinh(b)];
+    const [dr, di] = csin(kr * L, ki * L);
+    const dd = dr * dr + di * di;
+    if (dd < 1e-12) return;
+    for (let i = 0; i <= N; i++) {
+      const u = L - i * dx;
+      const [nr, ni] = csin(kr * u, ki * u);
+      // Y = A·(n/d)
+      const Yr = (this.amplitude * (nr * dr + ni * di)) / dd;
+      const Yi = (this.amplitude * (ni * dr - nr * di)) / dd;
+      // y(t) = Im(Y·e^{iωt}) = Yr·sen ωt + Yi·cos ωt
+      this.y[i] = Yi;                                            // t = 0
+      this.yPrev[i] = Yr * Math.sin(-w * dt) + Yi * Math.cos(-w * dt); // t = −Δt
+      this.envelope[i] = Math.hypot(Yr, Yi);
+    }
+    this.y[N] = 0;
+    this.yPrev[N] = 0;
+    this._acc = 0;
+    this._tInt = 0;
+    this._dtInt = dt;
+  }
+
+  saveState() {
+    return { y: Float64Array.from(this.y), yPrev: Float64Array.from(this.yPrev), time: this.time, pulseStart: this.pulseStart, leftMode: this.leftMode, acc: this._acc, tInt: this._tInt };
+  }
+
+  restoreState(st) {
+    if (!st || st.y.length !== this.y.length) return;
+    this.y.set(st.y);
+    this.yPrev.set(st.yPrev);
+    this.time = st.time;
+    this.pulseStart = st.pulseStart;
+    this.leftMode = st.leftMode;
+    this._acc = st.acc;
+    this._tInt = st.tInt;
+  }
+
+  /**
+   * Avance temporal con número de Courant C = v·Δt/Δx = 1 exacto: con esa elección el esquema centrado
+   * de la ecuación de onda reproduce exactamente la solución de d'Alembert en la malla (sin dispersión
+   * ni atenuación numéricas: los pulsos conservan su forma y las resonancias caen en f_n = n·v/2L).
+   * Un acumulador de tiempo desacopla el paso interno Δt = Δx/v del sub-paso del motor.
+   */
+  onSubStep(engine, t, subDt) {
+    const ppm = engine.pixelsPerMeter;
+    this._ppm = ppm;
+    const N = this.segments;
+    const dx = this.length / ppm / N;
+    const dt = dx / this.speed;
+    this._dtInt = dt;
+    // Amortiguamiento viscoso γ·∂y/∂t discretizado de forma centrada (estable para cualquier γ ≥ 0)
+    const h = 0.5 * this.damping * dt;
+    const inv = 1 / (1 + h);
+    const y = this.y;
+    const yp = this.yPrev;
+    const next = this._next || (this._next = new Float64Array(N + 1));
+    if (this._acc === undefined || this._tInt === undefined) {
+      this._acc = 0;
+      this._tInt = t - subDt;
+    }
+    this._acc += subDt;
+    const thr = 0.3 * this.amplitude;
+    let guard = 0;
+    while (this._acc >= dt - 1e-12 && guard++ < 10000) {
+      this._acc -= dt;
+      this._tInt += dt;
+      const tNow = this._tInt;
+      for (let i = 1; i < N; i++) {
+        next[i] = (y[i + 1] + y[i - 1] - (1 - h) * yp[i]) * inv;
+      }
+      // Extremo izquierdo: generador (posición impuesta) o fijo
+      next[0] = this.leftMode === "fixed" ? 0 : this.leftDisplacement(tNow);
+      // Extremo derecho
+      if (this.rightMode === "fixed") {
+        next[N] = 0;
+      } else if (this.rightMode === "free") {
+        // Extremo libre (anillo sin rozamiento en una barra): ∂y/∂x = 0 ⇒ imagen especular
+        next[N] = (2 * y[N - 1] - (1 - h) * yp[N]) * inv;
+      } else {
+        // Extremo absorbente (condición de Mur con C = 1): la onda sale sin reflejarse
+        next[N] = y[N - 1];
+      }
+      yp.set(y);
+      y.set(next);
+      // Llegada del pulso (instantes con la resolución del paso interno)
+      if (this.leftMode === "pulse") {
+        // El cruce del umbral se interpola linealmente dentro del paso interno
+        const cross = (a, b) => tNow - dt * (Math.abs(b) - thr) / Math.max(1e-12, Math.abs(b) - Math.abs(a));
+        if (this.arrival.tStart === null && Math.abs(y[2]) > thr) this.arrival.tStart = cross(yp[2], y[2]);
+        // Detector a 10 celdas del extremo (justo en el extremo fijo la onda incidente y la reflejada se anulan)
+        if (this.arrival.tStart !== null && this.arrival.tEnd === null && Math.abs(y[N - 10]) > thr) this.arrival.tEnd = cross(yp[N - 10], y[N - 10]);
+      }
+    }
+    this.time = t;
+
+    // Envolvente de amplitud (patrón estacionario)
+    const decay = Math.exp(-subDt / 1.5);
+    for (let i = 0; i <= N; i++) {
+      const a = Math.abs(y[i]);
+      this.envelope[i] = a > this.envelope[i] ? a : this.envelope[i] * decay;
+    }
+  }
+
+  /** Elongación mostrada en el punto i, interpolada entre pasos internos (movimiento fluido) */
+  displayY(i) {
+    const dt = this._dtInt || 1;
+    const f = Math.max(0, Math.min(1, (this._acc || 0) / dt));
+    // El estado y corresponde al instante t_int; se muestra t_int + acc extrapolando con la velocidad de malla
+    return this.y[i] + f * (this.y[i] - this.yPrev[i]);
+  }
+
+  /** Velocidad de propagación medida con el pulso entre las celdas 2 y N−10: v = (L − 12Δx) / Δt */
+  measuredSpeed(ppm) {
+    const a = this.arrival;
+    if (a.tStart === null || a.tEnd === null || a.tEnd <= a.tStart) return null;
+    const L = this.length / ppm;
+    return (L * (this.segments - 12)) / this.segments / (a.tEnd - a.tStart);
+  }
+
+  /** Posiciones de los nodos medidos (mínimos locales de la envolvente) en m desde el extremo izquierdo */
+  measuredNodes(ppm) {
+    const env = this.envelope;
+    const N = this.segments;
+    let max = 0;
+    for (let i = 0; i <= N; i++) max = Math.max(max, env[i]);
+    if (max < 1e-4) return [];
+    const nodes = [];
+    for (let i = 2; i < N - 1; i++) {
+      if (env[i] <= env[i - 1] && env[i] <= env[i + 1] && env[i] < 0.25 * max) {
+        if (nodes.length === 0 || i - nodes[nodes.length - 1] > 3) nodes.push(i);
+      }
+    }
+    return nodes.map((i) => (i / N) * this.length / ppm);
+  }
+
+  /** Energía de la onda: cinética ½μΣv²Δx + elástica ½TΣ(Δy)²/Δx */
+  energy(ppm) {
+    const N = this.segments;
+    const dx = this.length / ppm / N;
+    const dt = this._dtInt || dx / this.speed;
+    let ek = 0;
+    let ep = 0;
+    for (let i = 0; i <= N; i++) {
+      const vy = (this.y[i] - this.yPrev[i]) / dt;
+      ek += 0.5 * this.mu * vy * vy * dx;
+      if (i < N) {
+        // Energía discreta que el esquema conserva exactamente: producto de las pendientes en t y t − Δt
+        const d = this.y[i + 1] - this.y[i];
+        const dp = this.yPrev[i + 1] - this.yPrev[i];
+        ep += (0.5 * this.tension * d * dp) / dx;
+      }
+    }
+    return { ek, ep, total: ek + ep };
+  }
+
+  pointAt(i, ppm) {
+    return new Vector2D(this.x0 + (i / this.segments) * this.length, this.y0 - this.displayY(i) * ppm);
+  }
+
+  // --- Tabla / gráfica ---
+  getColumns() {
+    return [
+      { key: "t", label: "t (s)", align: "center" },
+      { key: "yp", label: "y en la sonda (m)", align: "right" },
+      { key: "y0", label: "y en el generador (m)", align: "right" },
+      { key: "ew", label: "E_onda (J)", align: "right" }
+    ];
+  }
+
+  getValues(t, engine) {
+    const ppm = engine.pixelsPerMeter;
+    const i = Math.round(this.probe * this.segments);
+    return {
+      t: t.toFixed(2),
+      yp: this.y[i].toFixed(4),
+      y0: this.y[0].toFixed(4),
+      ew: this.energy(ppm, engine._subDt).total.toFixed(4)
+    };
+  }
+
+  // --- Interacción: arrastrar el cuerpo, o pulsar la cuerda (perfil triangular) ---
+  hitTest(p) {
+    if (p.x < this.x0 - 30 || p.x > this.x0 + this.length + 30) return null;
+    if (Math.abs(p.x - this.x0) <= 22 && Math.abs(p.y - this.y0) <= 30) return "body";
+    if (p.x > this.x0 + 8 && p.x < this.x0 + this.length - 4) {
+      const i = Math.round(((p.x - this.x0) / this.length) * this.segments);
+      const ppm = this._ppm || 100;
+      if (Math.abs(p.y - (this.y0 - this.y[i] * ppm)) <= 10) return "pluck";
+    }
+    if (Math.abs(p.x - (this.x0 + this.length)) <= 16 && Math.abs(p.y - this.y0) <= 30) return "body";
+    return null;
+  }
+
+  beginDrag() {
+    return { x0: this.x0, y0: this.y0 };
+  }
+
+  applyDrag(handle, p, delta, state, engine) {
+    const ppm = engine.pixelsPerMeter;
+    const sheet = engine.sheet;
+    if (handle === "pluck") {
+      // Perfil triangular con vértice en el puntero y extremos en reposo; velocidad inicial nula
+      const N = this.segments;
+      const iPeak = Math.max(1, Math.min(N - 1, Math.round(((p.x - this.x0) / this.length) * N)));
+      const yPeak = Math.max(-1.5, Math.min(1.5, (this.y0 - p.y) / ppm));
+      for (let i = 0; i <= N; i++) {
+        let v;
+        if (i <= iPeak) v = (yPeak * i) / iPeak;
+        else v = this.rightMode === "fixed" ? (yPeak * (N - i)) / (N - iPeak) : yPeak;
+        this.y[i] = v;
+        this.yPrev[i] = v;
+      }
+      if (this.leftMode !== "fixed") this.leftMode = "fixed";
+      this.y[0] = 0;
+      this.yPrev[0] = 0;
+    } else {
+      this.x0 = Math.max(sheet.padding + 20, Math.min(sheet.width - sheet.padding - this.length - 10, state.x0 + delta.x));
+      this.y0 = Math.max(sheet.padding + 60, Math.min(sheet.height - sheet.padding - 60, state.y0 + delta.y));
+    }
+  }
+
+  setRest() {
+    this.y.fill(0);
+    this.yPrev.fill(0);
+    this.envelope.fill(0);
+    this._acc = undefined;
+    this._tInt = undefined;
+  }
+}
+
+/* ==========================================================================
+   CUBETA DE ONDAS (2D)
+   ========================================================================== */
+const RIPPLE_MODES = {
+  two_sources: "Dos fuentes puntuales",
+  one_source: "Una fuente puntual",
+  double_slit: "Onda plana + doble rendija",
+  single_slit: "Onda plana + rendija simple"
+};
+
+class RippleTank {
+  constructor(options = {}) {
+    this.id = options.id || generateId("ripple");
+    this.type = "ripple";
+    this.x = options.x !== undefined ? options.x : 300;
+    this.y = options.y !== undefined ? options.y : 150;
+    this.width = options.width !== undefined ? options.width : 800;
+    this.height = options.height !== undefined ? options.height : 600;
+    this.cell = 4; // px por celda
+    this.speed = options.speed !== undefined ? options.speed : 1.2;       // c (m/s)
+    this.frequency = options.frequency !== undefined ? options.frequency : 3.0; // Hz
+    this.amplitude = 1.0;
+    this.mode = options.mode || "two_sources";
+    this.separation = options.separation !== undefined ? options.separation : 0.8; // d (m)
+    this.slitWidth = options.slitWidth !== undefined ? options.slitWidth : 0.08;   // a (m)
+    this.phase = options.phase !== undefined ? options.phase : 0; // desfase de la 2ª fuente (rad)
+    this.showIntensity = options.showIntensity !== undefined ? options.showIntensity : false;
+    this.showTheory = options.showTheory !== undefined ? options.showTheory : true;
+    this.isDragging = false;
+    this.allocate();
+  }
+
+  allocate() {
+    this.nx = Math.max(20, Math.floor(this.width / this.cell));
+    this.ny = Math.max(20, Math.floor(this.height / this.cell));
+    const n = this.nx * this.ny;
+    this.u = new Float32Array(n);
+    this.uPrev = new Float32Array(n);
+    this.uNext = new Float32Array(n);
+    this.intensity = new Float32Array(n);
+    this.wall = new Uint8Array(n);
+    this.time = 0;
+    this.buildDamping();
+    this.buildWalls();
+  }
+
+  /** Capa absorbente en los bordes (evita reflexiones en las paredes de la cubeta) */
+  buildDamping() {
+    const { nx, ny } = this;
+    const layer = 14;
+    this.damp = new Float32Array(nx * ny);
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const d = Math.min(i, j, nx - 1 - i, ny - 1 - j);
+        const leftSource = this.mode === "double_slit" || this.mode === "single_slit";
+        const dd = leftSource && i < layer ? Math.min(j, nx - 1 - i, ny - 1 - j) : d;
+        this.damp[j * nx + i] = dd < layer ? 0.35 * Math.pow(1 - dd / layer, 2) : 0;
+      }
+    }
+  }
+
+  /** Columna del obstáculo con rendijas (modo onda plana) */
+  get barrierCol() {
+    return Math.round(this.nx * 0.3);
+  }
+
+  buildWalls() {
+    this.wall.fill(0);
+    if (this.mode !== "double_slit" && this.mode !== "single_slit") return;
+    const { nx, ny } = this;
+    const ppmCell = this.cell / 100; // m por celda (escala de 100 px/m)
+    const col = this.barrierCol;
+    const cy = ny / 2;
+    const halfA = Math.max(1, Math.round(this.slitWidth / ppmCell / 2));
+    const halfD = Math.round(this.separation / ppmCell / 2);
+    for (let j = 0; j < ny; j++) {
+      let open = false;
+      if (this.mode === "single_slit") open = Math.abs(j - cy) <= halfA;
+      else open = Math.abs(j - (cy - halfD)) <= halfA || Math.abs(j - (cy + halfD)) <= halfA;
+      if (!open) {
+        this.wall[j * nx + col] = 1;
+        this.wall[j * nx + col + 1] = 1;
+      }
+    }
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.buildDamping();
+    this.buildWalls();
+    this.clear();
+  }
+
+  clear() {
+    this.u.fill(0);
+    this.uPrev.fill(0);
+    this.intensity.fill(0);
+    this.time = 0;
+  }
+
+  resetReadings() {}
+
+  get wavelength() {
+    return this.speed / this.frequency; // m
+  }
+
+  /** Posición de las fuentes puntuales (celdas) */
+  sourceCells() {
+    const ppmCell = this.cell / 100;
+    const cx = Math.round(this.nx * 0.2);
+    const cy = this.ny / 2;
+    const half = this.separation / ppmCell / 2;
+    if (this.mode === "one_source") return [{ i: cx, j: Math.round(cy), phase: 0 }];
+    if (this.mode === "two_sources") {
+      return [
+        { i: cx, j: Math.round(cy - half), phase: 0 },
+        { i: cx, j: Math.round(cy + half), phase: this.phase }
+      ];
+    }
+    return [];
+  }
+
+  /** Avance temporal por fotograma, con sub-pasos que respetan c·Δt/Δx ≤ 0.5 */
+  onFrame(engine, dt) {
+    const dxm = this.cell / engine.pixelsPerMeter;
+    const k = Math.max(1, Math.ceil((this.speed * dt) / (0.5 * dxm)));
+    const h = dt / k;
+    const C2 = (this.speed * h / dxm) * (this.speed * h / dxm);
+    const { nx, ny, u, uPrev, uNext, damp, wall } = this;
+    const sources = this.sourceCells();
+    const plane = this.mode === "double_slit" || this.mode === "single_slit";
+    const w = 2 * Math.PI * this.frequency;
+    for (let s = 0; s < k; s++) {
+      this.time += h;
+      for (let j = 1; j < ny - 1; j++) {
+        const row = j * nx;
+        for (let i = 1; i < nx - 1; i++) {
+          const id = row + i;
+          if (wall[id]) { uNext[id] = 0; continue; }
+          const lap = u[id - 1] + u[id + 1] + u[id - nx] + u[id + nx] - 4 * u[id];
+          const d = damp[id];
+          uNext[id] = (2 * u[id] - (1 - d) * uPrev[id] + C2 * lap) / (1 + d);
+        }
+      }
+      // Fuentes: desplazamiento impuesto u = A·sen(ωt + φ)
+      for (const src of sources) {
+        const id = src.j * nx + src.i;
+        if (id > 0 && id < nx * ny) uNext[id] = this.amplitude * Math.sin(w * this.time + src.phase);
+      }
+      if (plane) {
+        const i0 = 3;
+        for (let j = 1; j < ny - 1; j++) uNext[j * nx + i0] = this.amplitude * Math.sin(w * this.time);
+      }
+      this.uPrev.set(u);
+      u.set(uNext);
+    }
+    // Intensidad media temporal ⟨u²⟩ (media móvil exponencial, τ ≈ 1.5 s)
+    const a = Math.min(1, dt / 1.5);
+    const I = this.intensity;
+    for (let id = 0; id < nx * ny; id++) I[id] += a * (u[id] * u[id] - I[id]);
+  }
+
+  /** Ángulos (rad) de los máximos de interferencia d·senθ = mλ, o mínimos de difracción a·senθ = mλ */
+  theoryAngles() {
+    const lam = this.wavelength;
+    const out = [];
+    if (this.mode === "single_slit") {
+      for (let m = 1; m <= 4; m++) {
+        const s = (m * lam) / this.slitWidth;
+        if (s < 1) { out.push({ m, th: Math.asin(s), kind: "min" }); out.push({ m: -m, th: -Math.asin(s), kind: "min" }); }
+      }
+      return out;
+    }
+    if (this.mode === "one_source") return out;
+    for (let m = 0; m <= 6; m++) {
+      const s = (m * lam - (this.mode === "two_sources" ? (this.phase / (2 * Math.PI)) * lam : 0)) / this.separation;
+      if (Math.abs(s) < 1) {
+        out.push({ m, th: Math.asin(s), kind: "max" });
+        if (m > 0) {
+          const s2 = (-m * lam - (this.mode === "two_sources" ? (this.phase / (2 * Math.PI)) * lam : 0)) / this.separation;
+          if (Math.abs(s2) < 1) out.push({ m: -m, th: Math.asin(s2), kind: "max" });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Punto de origen (px) de las líneas teóricas: punto medio de las fuentes o de las rendijas */
+  theoryOrigin() {
+    const col = this.mode === "two_sources" || this.mode === "one_source" ? Math.round(this.nx * 0.2) : this.barrierCol + 1;
+    return new Vector2D(this.x + col * this.cell, this.y + (this.ny / 2) * this.cell);
+  }
+
+  hitTest(p) {
+    const cx = this.x + this.width;
+    const cy = this.y + this.height;
+    if (Math.abs(p.x - cx) <= 9 && Math.abs(p.y - cy) <= 9) return "resize";
+    if (p.x >= this.x - 6 && p.x <= cx + 6 && p.y >= this.y - 6 && p.y <= cy + 6) {
+      const edge = Math.abs(p.x - this.x) <= 8 || Math.abs(p.x - cx) <= 8 || Math.abs(p.y - this.y) <= 8 || Math.abs(p.y - cy) <= 8;
+      return edge ? "body" : "inside";
+    }
+    return null;
+  }
+
+  beginDrag() {
+    return { x: this.x, y: this.y, width: this.width, height: this.height };
+  }
+
+  applyDrag(handle, p, delta, state, engine) {
+    const sheet = engine.sheet;
+    const pad = sheet.padding;
+    if (handle === "resize") {
+      const w = Math.max(200, Math.min(sheet.width - pad - this.x, state.width + delta.x));
+      const h = Math.max(160, Math.min(sheet.height - pad - this.y, state.height + delta.y));
+      if (Math.abs(w - this.width) >= this.cell || Math.abs(h - this.height) >= this.cell) {
+        this.width = w;
+        this.height = h;
+        this.allocate();
+      }
+    } else if (handle === "body" || handle === "inside") {
+      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
+      this.y = Math.max(pad, Math.min(sheet.height - pad - this.height, state.y + delta.y));
+    }
+  }
+}
+
+/**
+ * Medición: ángulos (°) de los máximos (o mínimos) de la intensidad media ⟨u²⟩ a lo largo de un arco
+ * de radio R centrado en el origen de las líneas teóricas. Ángulo positivo = por encima del eje.
+ */
+RippleTank.prototype.measureAngles = function (Rpx, kind = "max") {
+  const o = this.theoryOrigin();
+  const samples = [];
+  for (let deg = -84; deg <= 84; deg += 0.5) {
+    const th = (deg * Math.PI) / 180;
+    const x = o.x + Rpx * Math.cos(th);
+    const y = o.y - Rpx * Math.sin(th);
+    const i = Math.floor((x - this.x) / this.cell);
+    const j = Math.floor((y - this.y) / this.cell);
+    if (i < 16 || j < 16 || i >= this.nx - 16 || j >= this.ny - 16) { samples.push(null); continue; }
+    samples.push({ deg, I: this.intensity[j * this.nx + i] });
+  }
+  const valid = samples.filter(Boolean);
+  if (valid.length < 5) return [];
+  const maxI = Math.max(...valid.map((s) => s.I));
+  if (!(maxI > 1e-6)) return [];
+  const out = [];
+  for (let k = 2; k < samples.length - 2; k++) {
+    const a = samples[k - 2], b = samples[k - 1], c = samples[k], d = samples[k + 1], e = samples[k + 2];
+    if (!a || !b || !c || !d || !e) continue;
+    if (kind === "max" && c.I >= b.I && c.I >= d.I && c.I >= a.I && c.I >= e.I && c.I > 0.35 * maxI) out.push(c.deg);
+    if (kind === "min" && c.I <= b.I && c.I <= d.I && c.I <= a.I && c.I <= e.I && c.I < 0.3 * maxI) out.push(c.deg);
+  }
+  // Fusiona picos contiguos (meseta discretizada) en su valor medio
+  const merged = [];
+  for (const deg of out) {
+    const last = merged[merged.length - 1];
+    if (last && deg - last.max <= 2.5) { last.max = deg; last.sum += deg; last.n++; } else merged.push({ max: deg, sum: deg, n: 1 });
+  }
+  return merged.map((m) => { const v = m.sum / m.n; return Math.abs(v) < 1 ? 0 : v; });
+};
 
 
 /* ==========================================================================
@@ -1837,6 +3673,584 @@ class ReferenceFrame {
 
 
 /* ==========================================================================
+   FILE: js/lab_physics.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * lab_physics.js — Interacciones físicas del Laboratorio
+ *  - Ley de Coulomb entre cargas puntuales           F = k·q₁·q₂ / r²
+ *  - Gravitación universal con un astro central      F = G·M·m / r²
+ *  - Empuje de Arquímedes y arrastre cuadrático      E = ρ·V·g,  F_d = ½ρ·C_d·A·v²
+ *  - Choques entre masas con coeficiente de restitución e (conservan el momento lineal)
+ *  - Energías potenciales asociadas y desglose de fuerzas (diagrama de cuerpo libre)
+ * Convenciones: posiciones en px, fuerzas internas del motor en "N·ppm" (kg·px/s²).
+ * ============================================================================
+ */
+
+
+
+const MICRO = 1e-6;
+
+function isChargedNode(n) {
+  return (n.type === "body" || n.type === "charge") && n.charge && Math.abs(n.charge) > 0;
+}
+
+/** Distancia efectiva (m) acotada al contacto de las superficies para evitar la singularidad r → 0 */
+function effectiveDistance(a, b, ppm) {
+  const d = a.position.dist(b.position);
+  const rMin = ((a.radius || 10) + (b.radius || 10)) / ppm;
+  return Math.max(d / ppm, rMin);
+}
+
+/**
+ * Aplica las fuerzas de campo (eléctrico, gravitatorio central) y del fluido.
+ * Devuelve la potencia disipada por el arrastre (W) para el balance energético.
+ */
+function applyLabForces(engine) {
+  const ppm = engine.pixelsPerMeter;
+  const nodes = engine.nodes;
+  let dissPower = 0;
+
+  // 1. Ley de Coulomb (pares de cargas, 3ª ley de Newton: fuerzas iguales y opuestas)
+  const charged = nodes.filter(isChargedNode);
+  for (let i = 0; i < charged.length; i++) {
+    for (let j = i + 1; j < charged.length; j++) {
+      const a = charged[i];
+      const b = charged[j];
+      if (a.isStatic && b.isStatic) continue;
+      const delta = Vector2D.sub(b.position, a.position);
+      const dPx = delta.mag();
+      if (dPx < 1e-6) continue;
+      const n = Vector2D.mult(delta, 1 / dPx);
+      const r = effectiveDistance(a, b, ppm);
+      const fN = (K_COULOMB * a.charge * MICRO * b.charge * MICRO) / (r * r); // + repulsión
+      const fSim = fN * ppm;
+      b.applyForce(Vector2D.mult(n, fSim));
+      a.applyForce(Vector2D.mult(n, -fSim));
+    }
+  }
+
+  // 2. Gravitación newtoniana hacia cada astro central
+  const attractors = nodes.filter((n) => n.type === "attractor");
+  if (attractors.length > 0) {
+    for (const node of nodes) {
+      if (node.isStatic || node.type === "slider") continue;
+      for (const at of attractors) {
+        const delta = Vector2D.sub(at.position, node.position);
+        const dPx = delta.mag();
+        if (dPx < 1e-6) continue;
+        const n = Vector2D.mult(delta, 1 / dPx);
+        const r = effectiveDistance(node, at, ppm);
+        const fN = (at.mu * node.mass) / (r * r);
+        node.applyForce(Vector2D.mult(n, fN * ppm));
+      }
+    }
+  }
+
+  // 3. Fluidos: empuje hidrostático y arrastre
+  const tanks = engine.instruments.filter((i) => i.type === "fluid");
+  if (tanks.length > 0) {
+    const g = engine.gravityVal;
+    const subDt = engine._subDt || 1 / 960;
+    for (const node of nodes) {
+      if (node.isStatic || node.isDragging || node.type !== "body") continue;
+      const R = (node.radius || 20) / ppm;
+      for (const tank of tanks) {
+        const h = tank.depthOf(node, ppm);
+        if (h <= 0) continue;
+        const vSub = FluidTank.capVolume(h, R);
+        const vTot = (4 / 3) * Math.PI * R * R * R;
+        // Empuje: E = ρ_f · V_sumergido · g (vertical hacia arriba)
+        const buoyN = tank.density * vSub * g;
+        node.applyForce(new Vector2D(0, -buoyN * ppm));
+
+        // Arrastre cuadrático proporcional a la fracción sumergida
+        const vx = node.velocity.x / ppm;
+        const vy = node.velocity.y / ppm;
+        const speed = Math.hypot(vx, vy);
+        if (speed > 1e-5) {
+          const frac = vSub / vTot;
+          const area = Math.PI * R * R * frac;
+          let fD = 0.5 * tank.density * tank.dragCoeff * area * speed * speed;
+          // El arrastre puede frenar pero nunca invertir el movimiento en un paso de integración
+          const fMax = (node.mass * speed) / subDt;
+          if (fD > fMax) fD = fMax;
+          node.applyForce(new Vector2D((-vx / speed) * fD * ppm, (-vy / speed) * fD * ppm));
+          dissPower += fD * speed;
+        }
+        break;
+      }
+    }
+  }
+
+  // 4. Campos eléctricos uniformes (placas paralelas): F = q·E. Se registra su potencia como trabajo externo
+  let extPower = 0;
+  const eRegions = engine.instruments.filter((i) => i.type === "efield");
+  if (eRegions.length > 0) {
+    for (const node of nodes) {
+      if (node.type !== "body" || node.isStatic || node.isDragging || !node.charge) continue;
+      for (const reg of eRegions) {
+        if (!reg.contains(node.position)) continue;
+        const fN = node.charge * MICRO * reg.magnitude;
+        const fx = reg.dir.x * fN;
+        const fy = reg.dir.y * fN;
+        node.applyForce(new Vector2D(fx * ppm, fy * ppm));
+        extPower += (fx * node.velocity.x + fy * node.velocity.y) / ppm;
+      }
+    }
+  }
+  engine._extPower = extPower;
+
+  return dissPower;
+}
+
+/**
+ * Fuerza de Lorentz magnética F = q·v × B aplicada como rotación exacta de la velocidad
+ * (método de Boris): conserva |v| y la energía cinética, como corresponde a una fuerza que no realiza trabajo.
+ * En ejes de pantalla (y hacia abajo) la velocidad gira con Ω = q·B_z/m.
+ */
+function applyMagneticRotation(engine, dt) {
+  const bRegions = engine.instruments.filter((i) => i.type === "bfield");
+  if (bRegions.length === 0) return;
+  for (const node of engine.nodes) {
+    if (node.type !== "body" || node.isStatic || node.isDragging || !node.charge) continue;
+    let bz = 0;
+    for (const reg of bRegions) if (reg.contains(node.position)) bz += reg.bz;
+    if (bz === 0) continue;
+    const phi = ((node.charge * MICRO * bz) / node.mass) * dt;
+    const c = Math.cos(phi);
+    const sn = Math.sin(phi);
+    const vx = node.velocity.x;
+    const vy = node.velocity.y;
+    node.velocity.x = vx * c - vy * sn;
+    node.velocity.y = vx * sn + vy * c;
+  }
+}
+
+/** Campo magnético total B_z (T) en un punto */
+function magneticFieldAt(engine, point) {
+  let bz = 0;
+  for (const reg of engine.instruments) if (reg.type === "bfield" && reg.contains(point)) bz += reg.bz;
+  return bz;
+}
+
+/**
+ * Energías potenciales adicionales del laboratorio (J)
+ */
+function computeLabPotentials(engine) {
+  const ppm = engine.pixelsPerMeter;
+  const nodes = engine.nodes;
+  let electric = 0;
+  let orbital = 0;
+  let buoyancy = 0;
+
+  const charged = nodes.filter(isChargedNode);
+  for (let i = 0; i < charged.length; i++) {
+    for (let j = i + 1; j < charged.length; j++) {
+      const a = charged[i];
+      const b = charged[j];
+      if (a.isStatic && b.isStatic) continue;
+      const r = effectiveDistance(a, b, ppm);
+      electric += (K_COULOMB * a.charge * MICRO * b.charge * MICRO) / r;
+    }
+  }
+
+  const attractors = nodes.filter((n) => n.type === "attractor");
+  for (const at of attractors) {
+    for (const node of nodes) {
+      if (node.isStatic || node.type === "slider") continue;
+      const r = effectiveDistance(node, at, ppm);
+      orbital += (-at.mu * node.mass) / r;
+    }
+  }
+
+  const tanks = engine.instruments.filter((i) => i.type === "fluid");
+  if (tanks.length > 0) {
+    for (const node of nodes) {
+      if (node.isStatic || node.type !== "body") continue;
+      const R = (node.radius || 20) / ppm;
+      for (const tank of tanks) {
+        const h = tank.depthOf(node, ppm);
+        if (h <= 0) continue;
+        buoyancy += FluidTank.buoyancyPotential(h, R, tank.density, engine.gravityVal);
+        break;
+      }
+    }
+  }
+
+  return { electric, orbital, buoyancy };
+}
+
+/**
+ * Choques entre masas (impulso con restitución e), con astros y cargas fijas (superficies rígidas)
+ * y con las paredes de los tanques. Devuelve la energía cinética disipada (J).
+ */
+function resolveLabCollisions(engine) {
+  const ppm = engine.pixelsPerMeter;
+  const e = engine.restitution;
+  let lost = 0;
+  const nodes = engine.nodes;
+
+  const kinetic = (n) => (n.isStatic || n.isDragging ? 0 : 0.5 * n.mass * n.velocity.magSq() / (ppm * ppm));
+
+  const collidePair = (a, b) => {
+    const delta = Vector2D.sub(b.position, a.position);
+    const dist = delta.mag();
+    const minD = (a.radius || 20) + (b.radius || 20);
+    if (dist >= minD || dist < 1e-6) return;
+    const wa = a.isStatic || a.isDragging ? 0 : a.invMass;
+    const wb = b.isStatic || b.isDragging ? 0 : b.invMass;
+    const wSum = wa + wb;
+    if (wSum === 0) return;
+    const n = Vector2D.mult(delta, 1 / dist);
+    // Corrección de penetración suave (con tolerancia) para no inyectar energía en contactos persistentes
+    const slop = 0.3;
+    const overlap = Math.max(0, minD - dist - slop) * 0.6;
+    if (overlap > 0) {
+      if (wa > 0) a.position.sub(Vector2D.mult(n, overlap * (wa / wSum)));
+      if (wb > 0) b.position.add(Vector2D.mult(n, overlap * (wb / wSum)));
+    }
+
+    const vRel = Vector2D.sub(b.velocity, a.velocity).dot(n);
+    if (vRel < 0) {
+      const before = kinetic(a) + kinetic(b);
+      engine._impulseEvent = true; // choque en este sub-paso (las ligaduras pueden absorber energía)
+      const J = (-(1 + e) * vRel) / wSum;
+      if (wa > 0) a.velocity.sub(Vector2D.mult(n, J * wa));
+      if (wb > 0) b.velocity.add(Vector2D.mult(n, J * wb));
+      lost += Math.max(0, before - (kinetic(a) + kinetic(b)));
+    }
+  };
+
+  // Pares conectados por varilla rígida no chocan entre sí (la varilla fija su distancia)
+  const rodPairs = new Set();
+  for (const c of engine.connectors) {
+    if (c.type === "rod") {
+      rodPairs.add(c.nodeA.id + "|" + c.nodeB.id);
+      rodPairs.add(c.nodeB.id + "|" + c.nodeA.id);
+    }
+  }
+
+  const bodies = nodes.filter((n) => n.type === "body");
+  const solids = nodes.filter((n) => n.type === "attractor" || n.type === "charge");
+
+  if (engine.collisionsEnabled) {
+    for (let iter = 0; iter < 2; iter++) {
+      for (let i = 0; i < bodies.length; i++) {
+        for (let j = i + 1; j < bodies.length; j++) {
+          if (rodPairs.has(bodies[i].id + "|" + bodies[j].id)) continue;
+          collidePair(bodies[i], bodies[j]);
+        }
+      }
+    }
+  }
+  for (const s of solids) {
+    for (const b of bodies) collidePair(s, b);
+  }
+
+  // Paredes laterales de los tanques de fluido (los cuerpos no las atraviesan bajo el borde)
+  const tanks = engine.instruments.filter((i) => i.type === "fluid");
+  for (const tank of tanks) {
+    const rimTop = tank.top - tank.rimHeight;
+    for (const b of bodies) {
+      if (b.isDragging) continue;
+      const r = b.radius || 20;
+      if (b.position.y + r < rimTop) continue;
+      const prevX = b.prevPosition ? b.prevPosition.x : b.position.x;
+      const wasInside = prevX > tank.x && prevX < tank.x + tank.width;
+      const before = kinetic(b);
+      if (wasInside) {
+        if (b.position.x - r < tank.x) {
+          b.position.x = tank.x + r;
+          if (b.velocity.x < 0) b.velocity.x = -b.velocity.x * e;
+        } else if (b.position.x + r > tank.x + tank.width) {
+          b.position.x = tank.x + tank.width - r;
+          if (b.velocity.x > 0) b.velocity.x = -b.velocity.x * e;
+        }
+      } else if (b.position.y > rimTop) {
+        if (b.position.x + r > tank.x && b.position.x < tank.x + tank.width / 2) {
+          b.position.x = tank.x - r;
+          if (b.velocity.x > 0) b.velocity.x = -b.velocity.x * e;
+        } else if (b.position.x - r < tank.x + tank.width && b.position.x >= tank.x + tank.width / 2) {
+          b.position.x = tank.x + tank.width + r;
+          if (b.velocity.x < 0) b.velocity.x = -b.velocity.x * e;
+        }
+      }
+      lost += Math.max(0, before - kinetic(b));
+    }
+  }
+
+  return lost;
+}
+
+/**
+ * Desglose de fuerzas sobre un nodo (diagrama de cuerpo libre), en Newtons y ejes de pantalla (y hacia abajo).
+ * La fuerza de vínculo (tensión / normal) se obtiene por la 2ª ley de Newton: F_vínculo = m·a − ΣF_aplicadas.
+ */
+function computeForceBreakdown(engine, node) {
+  if (!node || node.isStatic || node.type !== "body") return { forces: [], net: null };
+  const ppm = engine.pixelsPerMeter;
+  const forces = [];
+  const add = (label, sym, fx, fy) => {
+    if (Math.hypot(fx, fy) > 1e-7) forces.push({ label, sym, fx, fy });
+  };
+
+  // Peso
+  add("Peso", "P", 0, node.mass * engine.gravityVal);
+
+  // Amortiguamiento viscoso global
+  if (engine.defaultDamping > 0) {
+    add("Rozamiento viscoso", "f_c", -engine.defaultDamping * node.velocity.x / ppm, -engine.defaultDamping * node.velocity.y / ppm);
+  }
+
+  // Resortes y amortiguadores conectados
+  let springSum = new Vector2D();
+  let damperSum = new Vector2D();
+  for (const c of engine.connectors) {
+    if (c.nodeA !== node && c.nodeB !== node) continue;
+    const other = c.nodeA === node ? c.nodeB : c.nodeA;
+    if (c.type === "spring") {
+      let dir;
+      let len;
+      if (c.lockY) {
+        const dx = node.position.x - other.position.x;
+        len = Math.abs(dx);
+        dir = new Vector2D(Math.sign(dx) || 1, 0);
+      } else if (c.lockX) {
+        const dy = node.position.y - other.position.y;
+        len = Math.abs(dy);
+        dir = new Vector2D(0, Math.sign(dy) || 1);
+      } else {
+        const d = Vector2D.sub(node.position, other.position);
+        len = d.mag();
+        if (len < 1e-6) continue;
+        dir = Vector2D.mult(d, 1 / len);
+      }
+      const f = -c.stiffness * (len - c.restLength) / ppm; // + aleja del otro extremo
+      springSum.add(Vector2D.mult(dir, f));
+    } else if (c.type === "damper") {
+      const d = Vector2D.sub(node.position, other.position);
+      const len = d.mag();
+      if (len < 1e-6) continue;
+      const dir = Vector2D.mult(d, 1 / len);
+      const vRel = Vector2D.sub(node.velocity, other.velocity).dot(dir) / ppm;
+      damperSum.add(Vector2D.mult(dir, -c.coefficient * vRel));
+    }
+  }
+  add("Fuerza elástica", "F_e", springSum.x, springSum.y);
+  add("Amortiguador", "F_c", damperSum.x, damperSum.y);
+
+  // Fuerza eléctrica
+  if (isChargedNode(node)) {
+    let fe = new Vector2D();
+    for (const other of engine.nodes) {
+      if (other === node || !isChargedNode(other)) continue;
+      const delta = Vector2D.sub(node.position, other.position);
+      const dPx = delta.mag();
+      if (dPx < 1e-6) continue;
+      const r = effectiveDistance(node, other, ppm);
+      const fN = (K_COULOMB * node.charge * MICRO * other.charge * MICRO) / (r * r);
+      fe.add(Vector2D.mult(delta, fN / dPx));
+    }
+    add("Fuerza eléctrica", "F_q", fe.x, fe.y);
+    // Campo uniforme entre placas y fuerza magnética de Lorentz
+    let fu = new Vector2D();
+    let fb = new Vector2D();
+    for (const reg of engine.instruments) {
+      if (!reg.contains || !reg.contains(node.position)) continue;
+      if (reg.type === "efield") {
+        fu.add(new Vector2D(reg.dir.x * node.charge * MICRO * reg.magnitude, reg.dir.y * node.charge * MICRO * reg.magnitude));
+      } else if (reg.type === "bfield") {
+        // Pantalla: F = q·B_z·(−v_y, v_x)
+        const k = node.charge * MICRO * reg.bz / ppm;
+        fb.add(new Vector2D(-k * node.velocity.y, k * node.velocity.x));
+      }
+    }
+    add("Campo uniforme q·E", "qE", fu.x, fu.y);
+    add("Fuerza magnética q·v×B", "F_B", fb.x, fb.y);
+  }
+
+  // Gravitación central
+  let fg = new Vector2D();
+  for (const at of engine.nodes) {
+    if (at.type !== "attractor") continue;
+    const delta = Vector2D.sub(at.position, node.position);
+    const dPx = delta.mag();
+    if (dPx < 1e-6) continue;
+    const r = effectiveDistance(node, at, ppm);
+    fg.add(Vector2D.mult(delta, (at.mu * node.mass) / (r * r) / dPx));
+  }
+  add("Gravitación", "F_g", fg.x, fg.y);
+
+  // Fluido
+  for (const tank of engine.instruments) {
+    if (tank.type !== "fluid") continue;
+    const h = tank.depthOf(node, ppm);
+    if (h <= 0) continue;
+    const R = (node.radius || 20) / ppm;
+    const vSub = FluidTank.capVolume(h, R);
+    add("Empuje", "E", 0, -tank.density * vSub * engine.gravityVal);
+    const vx = node.velocity.x / ppm;
+    const vy = node.velocity.y / ppm;
+    const speed = Math.hypot(vx, vy);
+    if (speed > 1e-4) {
+      const frac = vSub / ((4 / 3) * Math.PI * R * R * R);
+      const fD = 0.5 * tank.density * tank.dragCoeff * Math.PI * R * R * frac * speed * speed;
+      add("Arrastre", "F_d", (-vx / speed) * fD, (-vy / speed) * fD);
+    }
+    break;
+  }
+
+  // Fuerza de vínculo (tensión, normal, guía) = m·a − ΣF
+  let sumX = 0;
+  let sumY = 0;
+  for (const f of forces) {
+    sumX += f.fx;
+    sumY += f.fy;
+  }
+  // Sin una aceleración medida válida (t = 0, recién arrastrado) no se puede deducir la fuerza de vínculo
+  if (!node.aMeasValid) return { forces, net: null, pending: true };
+  const maX = node.mass * (node.aMeasX || 0) / ppm;
+  const maY = node.mass * (node.aMeasY || 0) / ppm;
+  const cx = maX - sumX;
+  const cy = maY - sumY;
+  if (Math.hypot(cx, cy) > Math.max(0.05 * node.mass, 0.02 * node.mass * engine.gravityVal)) {
+    add("Vínculo (tensión/normal)", "N/T", cx, cy);
+  }
+
+  return { forces, net: { fx: maX, fy: maY }, pending: false };
+}
+
+/**
+ * Campo eléctrico total (N/C) en un punto del mundo, en ejes de pantalla
+ */
+/**
+ * Fuentes que se representan en los mapas de campo (líneas, equipotenciales, vectores):
+ * si hay cargas fijas o placas, se muestra el campo externo que crean (las cargas móviles actúan
+ * como cargas de prueba); si sólo hay cargas móviles, todas son fuentes.
+ */
+function fieldSourceCharges(engine) {
+  const all = engine.nodes.filter(isChargedNode);
+  const hasExternal = all.some((n) => n.isStatic) || engine.instruments.some((i) => i.type === "efield");
+  return hasExternal ? all.filter((n) => n.isStatic) : all;
+}
+
+function electricFieldAt(engine, point, sources = null) {
+  const ppm = engine.pixelsPerMeter;
+  let ex = 0;
+  let ey = 0;
+  for (const n of (sources || engine.nodes)) {
+    if (!isChargedNode(n)) continue;
+    const dx = point.x - n.position.x;
+    const dy = point.y - n.position.y;
+    const dPx = Math.hypot(dx, dy);
+    if (dPx < (n.radius || 10) + 2) return null;
+    const r = dPx / ppm;
+    const E = (K_COULOMB * n.charge * MICRO) / (r * r);
+    ex += (E * dx) / dPx;
+    ey += (E * dy) / dPx;
+  }
+  for (const reg of engine.instruments) {
+    if (reg.type === "efield" && reg.contains(point)) {
+      ex += reg.dir.x * reg.magnitude;
+      ey += reg.dir.y * reg.magnitude;
+    }
+  }
+  return { ex, ey };
+}
+
+/** Potencial eléctrico (V) de las cargas puntuales en un punto: V = Σ k·q / r */
+function potentialAt(engine, point, sources = null) {
+  const ppm = engine.pixelsPerMeter;
+  let V = 0;
+  for (const n of (sources || engine.nodes)) {
+    if (!isChargedNode(n)) continue;
+    const r = Math.max(Math.hypot(point.x - n.position.x, point.y - n.position.y), (n.radius || 10) * 0.6) / ppm;
+    V += (K_COULOMB * n.charge * MICRO) / r;
+  }
+  return V;
+}
+
+/**
+ * Líneas de campo eléctrico: se integran (RK2) desde las cargas positivas en la dirección de E y,
+ * para el flujo que no termina en ellas, desde las negativas en sentido contrario.
+ * El número de líneas por carga es proporcional a |q| (ley de Gauss).
+ */
+function computeFieldLines(engine) {
+  const charges = fieldSourceCharges(engine);
+  if (charges.length === 0) return [];
+  const sheet = engine.sheet;
+  const qMax = Math.max(...charges.map((c) => Math.abs(c.charge)));
+  // Proporcional a |q| (Gauss); una carga de prueba pequeña frente a las demás no emite líneas propias
+  const linesPer = (q) => Math.min(28, Math.round((16 * Math.abs(q)) / qMax));
+  const step = 5;
+  const lines = [];
+  const arrivals = new Map();
+
+  const trace = (start, sign, origin) => {
+    const pts = [{ x: start.x, y: start.y }];
+    let x = start.x;
+    let y = start.y;
+    for (let k = 0; k < 900; k++) {
+      const E1 = electricFieldAt(engine, { x, y }, charges);
+      if (!E1) break;
+      const m1 = Math.hypot(E1.ex, E1.ey);
+      if (m1 < 1e-9) break;
+      const mx = x + (sign * step * 0.5 * E1.ex) / m1;
+      const my = y + (sign * step * 0.5 * E1.ey) / m1;
+      const E2 = electricFieldAt(engine, { x: mx, y: my }, charges);
+      if (!E2) break;
+      const m2 = Math.hypot(E2.ex, E2.ey);
+      if (m2 < 1e-9) break;
+      x += (sign * step * E2.ex) / m2;
+      y += (sign * step * E2.ey) / m2;
+      pts.push({ x, y });
+      if (x < 0 || y < 0 || x > sheet.width || y > sheet.height) break;
+      let hit = null;
+      for (const c of charges) {
+        if (c !== origin && Math.hypot(x - c.position.x, y - c.position.y) < (c.radius || 10) + 3) { hit = c; break; }
+      }
+      if (hit) {
+        pts.push({ x: hit.position.x, y: hit.position.y });
+        arrivals.set(hit, (arrivals.get(hit) || 0) + 1);
+        break;
+      }
+    }
+    return pts;
+  };
+
+  for (const c of charges.filter((c) => c.charge > 0)) {
+    const n = linesPer(c.charge);
+    const r0 = (c.radius || 10) + 2;
+    for (let k = 0; k < n; k++) {
+      const a = (2 * Math.PI * (k + 0.5)) / n;
+      const start = { x: c.position.x + r0 * Math.cos(a), y: c.position.y + r0 * Math.sin(a) };
+      lines.push({ pts: trace(start, 1, c), sign: 1 });
+    }
+  }
+  for (const c of charges.filter((c) => c.charge < 0)) {
+    const n = linesPer(c.charge) - (arrivals.get(c) || 0);
+    if (n <= 0) continue;
+    const r0 = (c.radius || 10) + 2;
+    for (let k = 0; k < n; k++) {
+      const a = (2 * Math.PI * (k + 0.5)) / n + 0.13;
+      const start = { x: c.position.x + r0 * Math.cos(a), y: c.position.y + r0 * Math.sin(a) };
+      lines.push({ pts: trace(start, -1, c), sign: -1 });
+    }
+  }
+  return lines;
+}
+
+function sceneHasCharges(engine) {
+  return engine.nodes.some(isChargedNode) || engine.instruments.some((i) => i.type === "efield");
+}
+
+function sceneHasPointCharges(engine) {
+  return fieldSourceCharges(engine).length > 0;
+}
+
+
+/* ==========================================================================
    FILE: js/physics.js
    ========================================================================== */
 /**
@@ -1844,6 +4258,7 @@ class ReferenceFrame {
  * physics.js — Motor de física, fuerzas y resolución de restricciones
  * ============================================================================
  */
+
 
 
 
@@ -1872,6 +4287,7 @@ class PhysicsEngine {
     // Precisión y estabilidad numérica
     this.subSteps = 16;
     this.rodConstraintIterations = 10;
+    this.velocityIterations = 6;
     this.isPaused = false;
 
     // Control temporal, repetibilidad y retroceso (Rewind)
@@ -1885,8 +4301,55 @@ class PhysicsEngine {
     // Hoja técnica finita de dibujo (delimitada, cómoda para recorrer)
     this.sheet = { width: 1400, height: 900, padding: 20 };
     this.bounds = { width: this.sheet.width, height: this.sheet.height, padding: this.sheet.padding };
-    this.restitution = 0.35;
+    this.restitution = 0.6;        // Coeficiente de restitución e (choques entre masas y con los bordes)
     this.friction = 0.96;
+    this.floorFriction = 0.2;      // Coeficiente de rozamiento cinético con el suelo μ_k
+    this.collisionsEnabled = true; // Choques entre masas
+
+    // Instrumentos y dispositivos (fotopuertas, cintas métricas, lanzadores, tanques de fluido)
+    this.instruments = [];
+
+    // Balance energético: energía disipada por fuerzas no conservativas (J)
+    this.dissipatedEnergy = 0;
+    this._dissPower = 0;
+    // Trabajo realizado por campos externos (placas cargadas): W_ext = ∫ F·v dt
+    this.externalWork = 0;
+    this._extPower = 0;
+    this._subDt = (1 / 60) / this.subSteps;
+
+    // Rastro de trayectorias de los cuerpos (posición y tiempo)
+    this.trails = new Map();
+    this.maxTrailPoints = 900;
+  }
+
+  addInstrument(inst) {
+    this.instruments.push(inst);
+    return inst;
+  }
+
+  removeInstrument(inst) {
+    const idx = this.instruments.indexOf(inst);
+    if (idx !== -1) this.instruments.splice(idx, 1);
+  }
+
+  findInstrumentAt(point) {
+    for (let i = this.instruments.length - 1; i >= 0; i--) {
+      const inst = this.instruments[i];
+      const handle = inst.hitTest ? inst.hitTest(point) : null;
+      if (handle) return { inst, handle };
+    }
+    return null;
+  }
+
+  /** Condiciones iniciales: velocidad v₀ con ángulo θ₀ para las masas que la definen */
+  applyInitialVelocities() {
+    const ppm = this.pixelsPerMeter;
+    for (const node of this.nodes) {
+      if (node.type === "body" && node.v0Speed > 0) {
+        const a = (node.v0Angle || 0) * Math.PI / 180;
+        node.velocity.set(Math.cos(a) * node.v0Speed * ppm, -Math.sin(a) * node.v0Speed * ppm);
+      }
+    }
   }
 
   setTimeScale(scale) {
@@ -1950,15 +4413,19 @@ class PhysicsEngine {
     const hasMasses = this.nodes.some((n) => !n.isStatic);
     const hasSprings = this.connectors.some((c) => c.type === "spring");
     const hasRods = this.connectors.some((c) => c.type === "rod");
-    const hasRopes = this.connectors.some((c) => c.type === "rope");
+    const hasRopes = this.connectors.some((c) => c.type === "rope" || c.type === "pulley_rope");
     const hasAnchors = this.nodes.some((n) => n.isStatic);
+    const hasPulleys = this.nodes.some((n) => n.type === "pulley");
 
+    const hasBodies = this.nodes.some((n) => n.type === "body");
     const canVaryGravity = hasMasses;
     const canVaryDamping = hasMasses || hasSprings || hasRopes || hasRods;
+    const canVaryCollisions = hasBodies;
 
     const activeParamCount =
       (canVaryGravity ? 1 : 0) +
-      (canVaryDamping ? 1 : 0);
+      (canVaryDamping ? 1 : 0) +
+      (canVaryCollisions ? 3 : 0);
 
     return {
       hasMasses,
@@ -1966,8 +4433,10 @@ class PhysicsEngine {
       hasRods,
       hasRopes,
       hasAnchors,
+      hasPulleys,
       canVaryGravity,
       canVaryDamping,
+      canVaryCollisions,
       activeParamCount
     };
   }
@@ -1985,19 +4454,39 @@ class PhysicsEngine {
     if (idx !== -1) {
       this.nodes.splice(idx, 1);
     }
-    // Remover automáticamente todos los conectores vinculados al nodo
-    this.connectors = this.connectors.filter(
-      (c) => c.nodeA !== node && c.nodeB !== node
-    );
+    // Remover automáticamente todos los conectores vinculados al nodo (incluyendo poleas en cuerdas de polea)
+    this.connectors = this.connectors.filter((c) => {
+      if (c.nodes && c.nodes.includes(node)) return false;
+      if (c.pulleyNodes && c.pulleyNodes.includes(node)) return false;
+      return c.nodeA !== node && c.nodeB !== node && c.pulleyNode !== node;
+    });
+    this.trails.delete(node);
   }
 
   addConnector(connector) {
-    // Evitar duplicados entre los mismos dos nodos
-    const exists = this.connectors.some(
-      (c) =>
+    // Evitar duplicados entre los mismos nodos
+    const exists = this.connectors.some((c) => {
+      if (c === connector) return true;
+      if (c.nodes && connector.nodes) {
+        if (c.nodes.length !== connector.nodes.length) return false;
+        const same = c.nodes.every((n, i) => n === connector.nodes[i]);
+        const rev = c.nodes.every((n, i) => n === connector.nodes[connector.nodes.length - 1 - i]);
+        return same || rev;
+      }
+      if (connector.type === "pulley_rope" || c.type === "pulley_rope") {
+        if (c.type !== connector.type) return false;
+        return (
+          c.pulleyNode === connector.pulleyNode &&
+          ((c.nodeA === connector.nodeA && c.nodeB === connector.nodeB) ||
+            (c.nodeA === connector.nodeB && c.nodeB === connector.nodeA))
+        );
+      }
+      if (c.type !== connector.type) return false;
+      return (
         (c.nodeA === connector.nodeA && c.nodeB === connector.nodeB) ||
         (c.nodeA === connector.nodeB && c.nodeB === connector.nodeA)
-    );
+      );
+    });
     if (!exists && connector.nodeA !== connector.nodeB) {
       if (connector.type === "spring") {
         connector.damping = 0; // El amortiguamiento se aplica de forma unificada a todos los cuerpos móviles
@@ -2018,6 +4507,8 @@ class PhysicsEngine {
   clear() {
     this.nodes = [];
     this.connectors = [];
+    this.instruments = [];
+    this.trails = new Map();
     this.snapshot = null;
     this.clearHistory();
   }
@@ -2026,7 +4517,10 @@ class PhysicsEngine {
    * Guarda el estado inicial del montaje para repetibilidad experimental
    */
   saveSnapshot() {
+    this.applyInitialVelocities();
+    for (const n of this.nodes) n.aMeasValid = false;
     this.snapshot = {
+      instStates: this.instruments.filter((i) => i.saveState).map((i) => ({ inst: i, state: i.saveState() })),
       nodes: this.nodes.map((node) => ({
         node,
         x: node.position.x,
@@ -2049,7 +4543,10 @@ class PhysicsEngine {
         motorPhase: node.motorPhase,
         railY: node.railY !== undefined ? node.railY : null,
         hatchWidth: node.hatchWidth,
-        hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null
+        hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null,
+        isStatic: !!node.isStatic,
+        mountAngle: node.mountAngle !== undefined ? node.mountAngle : null,
+        charge: node.charge
       })),
       connectors: this.connectors.map((c) => ({
         connector: c,
@@ -2108,10 +4605,21 @@ class PhysicsEngine {
           if (item.node.updatePositionFromS) item.node.updatePositionFromS();
           item.node.velocity.set(0, 0);
         }
-        if (item.mass !== undefined && !item.node.isStatic) {
+        if (item.charge !== undefined && item.node.charge !== undefined) {
+          item.node.charge = item.charge;
+        }
+        if (item.node.type === "pulley") {
+          item.node.setStatic(item.isStatic);
+          if (item.mass !== undefined && !item.isStatic) item.node.setMass(item.mass);
+          if (item.radius !== undefined) item.node.radius = item.radius;
+          if (item.mountAngle !== null && item.node.mountAngle !== undefined) {
+            item.node.mountAngle = item.mountAngle;
+          }
+        }
+        if (item.mass !== undefined && !item.node.isStatic && item.node.type !== "pulley") {
           item.node.setMass(item.mass);
         }
-        if (item.radius !== undefined && item.node.radius !== undefined) {
+        if (item.radius !== undefined && item.node.radius !== undefined && item.node.type !== "pulley") {
           item.node.radius = item.radius;
         }
         if (item.hatchWidth !== undefined && item.node.hatchWidth !== undefined) {
@@ -2149,6 +4657,18 @@ class PhysicsEngine {
       node.force.set(0, 0);
       node.acceleration.set(0, 0);
       node.isDragging = false;
+      if (node.type === "slider") node.sVel = 0;
+    }
+    // Restituir las condiciones iniciales de velocidad (v₀, θ₀); la aceleración se medirá al avanzar
+    this.applyInitialVelocities();
+    for (const node of this.nodes) node.aMeasValid = false;
+
+    // Medios ondulatorios: estado inicial de la cuerda y cubeta en calma
+    for (const item of (this.snapshot.instStates || [])) {
+      if (this.instruments.includes(item.inst)) item.inst.restoreState(item.state);
+    }
+    for (const inst of this.instruments) {
+      if (inst.type === "ripple") inst.clear();
     }
 
     if (this.snapshot.referenceFrame && this.referenceFrame) {
@@ -2180,8 +4700,27 @@ class PhysicsEngine {
       this.history.length = this.historyIndex + 1;
     }
 
+    const tel = this.calculateTelemetry();
+    const instStates = new Map();
+    const instValues = new Map();
+    for (const inst of this.instruments) {
+      if (inst.saveState) instStates.set(inst, inst.saveState());
+      if (inst.getValues) instValues.set(inst.id, inst.getValues(this.simulationTime, this));
+    }
     const frame = {
       time: this.simulationTime,
+      diss: this.dissipatedEnergy,
+      ext: this.externalWork,
+      instStates,
+      instValues,
+      tel: {
+        ek: tel.kineticEnergy,
+        ep: tel.potentialEnergy,
+        em: tel.totalEnergy,
+        vavg: tel.avgSpeed,
+        px: tel.momentumX,
+        py: tel.momentumY
+      },
       nodes: this.nodes.map((node) => ({
         node,
         x: node.position.x,
@@ -2199,7 +4738,10 @@ class PhysicsEngine {
         railCenterY: node.railCenter ? node.railCenter.y : null,
         railY: node.railY !== undefined ? node.railY : null,
         motorPhase: node.motorPhase !== undefined ? node.motorPhase : null,
-        hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null
+        hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null,
+        ax: node.aMeasX || 0,
+        ay: node.aMeasY || 0,
+        av: !!node.aMeasValid
       })),
       connectors: this.connectors.map((c) => ({
         connector: c,
@@ -2223,12 +4765,26 @@ class PhysicsEngine {
   applyHistoryFrame(frame) {
     if (!frame || !frame.nodes) return;
     this.simulationTime = frame.time;
+    this.dissipatedEnergy = frame.diss || 0;
+    this.externalWork = frame.ext || 0;
+    if (frame.instStates) {
+      for (const [inst, st] of frame.instStates) {
+        if (this.instruments.includes(inst) && inst.restoreState) inst.restoreState(st);
+      }
+    }
+    // Recortar los rastros de trayectoria posteriores al instante restaurado
+    for (const [node, pts] of this.trails) {
+      while (pts.length > 0 && pts[pts.length - 1].t > frame.time + 1e-9) pts.pop();
+    }
 
     for (const item of frame.nodes) {
       if (this.nodes.includes(item.node)) {
         item.node.position.set(item.x, item.y);
         item.node.velocity.set(item.vx, item.vy);
         item.node.force.set(item.fx, item.fy);
+        item.node.aMeasX = item.ax || 0;
+        item.node.aMeasY = item.ay || 0;
+        item.node.aMeasValid = !!item.av;
         item.node.isDragging = false;
         if (item.node.type === "slider") {
           if (item.s !== null && item.node.s !== undefined) {
@@ -2315,6 +4871,15 @@ class PhysicsEngine {
     this.history = [];
     this.historyIndex = -1;
     this.simulationTime = 0;
+    this.dissipatedEnergy = 0;
+    this.externalWork = 0;
+    this.trails = new Map();
+    for (const inst of this.instruments) {
+      if (inst.resetReadings) inst.resetReadings();
+    }
+    for (const node of this.nodes) {
+      if (node.resetReadings) node.resetReadings();
+    }
   }
 
   /**
@@ -2322,6 +4887,8 @@ class PhysicsEngine {
    * correspondientes a las posiciones actuales (Gravedad, Resortes, Amortiguamiento, Tensiones)
    */
   computeForcesAndAccelerations(subDt = (1 / 60) / this.subSteps) {
+    const ppmF = this.pixelsPerMeter;
+    let dissPower = 0;
     // 1. Resetear fuerzas acumuladas y aplicar gravedad / amortiguamiento
     for (let i = 0; i < this.nodes.length; i++) {
       const node = this.nodes[i];
@@ -2348,6 +4915,7 @@ class PhysicsEngine {
           if (cancelsGravityY) fDamp.y = 0;
           if (cancelsForceX) fDamp.x = 0;
           node.applyForce(fDamp);
+          dissPower += -(fDamp.x * node.velocity.x + fDamp.y * node.velocity.y) / (ppmF * ppmF);
         }
       }
     }
@@ -2355,12 +4923,14 @@ class PhysicsEngine {
     // 2. Fuerzas elásticas de resortes y conectores
     for (let i = 0; i < this.connectors.length; i++) {
       const conn = this.connectors[i];
-      if (conn.type === "spring") {
+      if (conn.update) {
         conn.update(subDt, this.pixelsPerMeter);
-      } else if (conn.update) {
-        conn.update(subDt);
       }
+      if (conn.type === "damper") dissPower += conn.power || 0;
     }
+
+    // 2b. Campos y medios del laboratorio: Coulomb, gravitación central, empuje y arrastre
+    dissPower += applyLabForces(this);
 
     // 3. Fuerzas sobre carros en rieles
     for (let i = 0; i < this.nodes.length; i++) {
@@ -2368,6 +4938,7 @@ class PhysicsEngine {
       if (node.type === "slider" && !node.isDragging && (!node.isMotorized || !node.motorEnabled)) {
         if (node.computeForces) {
           node.computeForces(this.gravity, this.defaultDamping);
+          dissPower += (node._dissPower || 0) / (ppmF * ppmF);
         }
       }
     }
@@ -2376,10 +4947,13 @@ class PhysicsEngine {
     // La tensión interna anula la fuerza normal, garantizando conservación estricta de energía
     for (let i = 0; i < this.connectors.length; i++) {
       const conn = this.connectors[i];
-      if (conn.type === "rod" || conn.type === "rope") {
+      if ((conn.type === "rod" && !conn._shake) || (conn.type === "rope" && !conn._shake && (!conn.pulleyNodes || conn.pulleyNodes.length === 0))) {
+        conn._radialForceN = 0;
         const delta = Vector2D.sub(conn.nodeB.position, conn.nodeA.position);
         const r = delta.mag();
-        if (r > 0.0001) {
+        // Una cuerda floja (r < L) no ejerce fuerza: sólo la varilla o la cuerda tensa absorben la carga radial
+        const ropeIsTaut = conn.type !== "rope" || r >= conn.length - 1e-3;
+        if (r > 0.0001 && ropeIsTaut) {
           const normal = Vector2D.mult(delta, 1 / r);
           const aPinned = conn.nodeA.isStatic || conn.nodeA.isDragging || (conn.nodeA.isMotorized && conn.nodeA.motorEnabled);
           const bPinned = conn.nodeB.isStatic || conn.nodeB.isDragging || (conn.nodeB.isMotorized && conn.nodeB.motorEnabled);
@@ -2388,11 +4962,13 @@ class PhysicsEngine {
             const fRad = conn.nodeB.force.dot(normal);
             if (conn.type === "rod" || fRad > 0) {
               conn.nodeB.force.sub(Vector2D.mult(normal, fRad));
+              conn._radialForceN = fRad / ppmF;
             }
           } else if (bPinned && !aPinned) {
             const fRad = conn.nodeA.force.dot(normal);
             if (conn.type === "rod" || fRad < 0) {
               conn.nodeA.force.sub(Vector2D.mult(normal, fRad));
+              conn._radialForceN = -fRad / ppmF;
             }
           }
         }
@@ -2406,6 +4982,8 @@ class PhysicsEngine {
         node.acceleration.copy(node.force).mult(node.invMass);
       }
     }
+
+    this._dissPower = dissPower;
   }
 
   /**
@@ -2428,6 +5006,11 @@ class PhysicsEngine {
     }
 
     const subDt = dt / this.subSteps;
+    this._subDt = subDt;
+    const tStart = this.simulationTime - dt;
+
+    // Velocidades al inicio del paso para medir la aceleración real a = Δv/Δt
+    const vStart = this.nodes.map((n) => ({ n, x: n.velocity.x, y: n.velocity.y }));
 
     // Asegurar que las aceleraciones iniciales estén sincronizadas
     if (!this._initializedAccelerations) {
@@ -2435,7 +5018,26 @@ class PhysicsEngine {
       this._initializedAccelerations = true;
     }
 
+    // Varillas entre masas libres y apoyos fijos/cinemáticos: integración SHAKE/RATTLE (simpléctica)
+    const anyDragging = this.nodes.some((n) => n.isDragging);
+    const isShakeEnd = (n) => n.isStatic || n.type === "body" || (n.type === "slider" && n.isMotorized && n.motorEnabled);
+    // También las cuerdas simples (sin poleas): restricción unilateral, activa sólo cuando están tensas
+    const shakeRods = [];
+    for (const c of this.connectors) {
+      const simpleRope = c.type === "rope" && (!c.pulleyNodes || c.pulleyNodes.length === 0);
+      if (c.type !== "rod" && !simpleRope) continue;
+      c._shake = !anyDragging && isShakeEnd(c.nodeA) && isShakeEnd(c.nodeB);
+      if (c._shake) {
+        shakeRods.push(c);
+        c._radialForceN = 0; // con SHAKE la carga radial la absorbe la propia restricción (no hay cancelación de fuerza)
+      } else c._shakeTensionN = 0;
+    }
+    const oldPos = new Map();
+
     for (let s = 0; s < this.subSteps; s++) {
+      if (shakeRods.length > 0) {
+        for (const n of this.nodes) oldPos.set(n, { x: n.position.x, y: n.position.y });
+      }
       // 1. FASE 1: Kick medio de velocidad y drift de posición (Velocity Verlet)
       for (let i = 0; i < this.nodes.length; i++) {
         const node = this.nodes[i];
@@ -2448,11 +5050,16 @@ class PhysicsEngine {
         }
       }
 
-      // 2. Restricciones geométricas de posición (Position Based Dynamics)
+      // 2a. Varillas SHAKE: proyección a lo largo de la dirección al inicio del sub-paso + impulso de vínculo
+      if (shakeRods.length > 0) {
+        this.solveShakeRods(shakeRods, oldPos, subDt);
+      }
+
+      // 2b. Restricciones geométricas de posición restantes (Position Based Dynamics)
       for (let iter = 0; iter < this.rodConstraintIterations; iter++) {
         for (let i = 0; i < this.connectors.length; i++) {
           const conn = this.connectors[i];
-          if (conn.type === "rod" || conn.type === "rope") {
+          if (((conn.type === "rod" || conn.type === "rope") && !conn._shake) || conn.type === "pulley_rope" || (conn.type === "rope" && conn._shake === undefined)) {
             conn.solvePositionConstraint();
           }
         }
@@ -2490,6 +5097,8 @@ class PhysicsEngine {
 
       // 3. Evaluación de fuerzas y aceleraciones en las nuevas posiciones x(t + dt)
       this.computeForcesAndAccelerations(subDt);
+      this.dissipatedEnergy += this._dissPower * subDt;
+      this.externalWork += (this._extPower || 0) * subDt;
 
       // 4. FASE 2: Kick final de velocidad v(t + dt) en fase con la posición
       for (let i = 0; i < this.nodes.length; i++) {
@@ -2498,14 +5107,44 @@ class PhysicsEngine {
 
         if (node.integratePhase2) {
           node.integratePhase2(subDt);
+          if (node._impactLoss) {
+            this.dissipatedEnergy += node._impactLoss / (this.pixelsPerMeter * this.pixelsPerMeter);
+            node._impactLoss = 0;
+          }
         }
+        // Apoyo en el suelo: la normal también anula el segundo medio impulso del peso (reposo exacto, v = 0)
+        if (node._restingOnFloor && node.velocity.y > 0) node.velocity.y = 0;
       }
 
+      // Fuerza magnética de Lorentz: rotación exacta de la velocidad (no realiza trabajo)
+      applyMagneticRotation(this, subDt);
+
+      // Energía cinética previa a las ligaduras de velocidad (para registrar choques contra topes de cuerda)
+      const ppm2 = this.pixelsPerMeter * this.pixelsPerMeter;
+      let keBeforeConstraints = 0;
+      for (const n of this.nodes) {
+        if (!n.isStatic && isFinite(n.mass)) keBeforeConstraints += 0.5 * n.mass * n.velocity.magSq();
+      }
+      let ropeStopEvent = false;
+
       // 5. Restricciones cinemáticas de velocidad (RATTLE / Varillas / Cuerdas / Rieles)
+      // Varillas acopladas (cadenas): iteraciones de Gauss-Seidel previas para no disipar energía espuria
+      if (this.velocityIterations > 1) {
+        for (let it = 1; it < this.velocityIterations; it++) {
+          for (let i = 0; i < this.connectors.length; i++) {
+            const conn = this.connectors[i];
+            if (conn.type === "rod") conn.solveVelocityConstraint();
+          }
+        }
+      }
       for (let i = 0; i < this.connectors.length; i++) {
         const conn = this.connectors[i];
-        if (conn.type === "rod" || conn.type === "rope") {
-          conn.solveVelocityConstraint();
+        if (conn.type === "rod" || conn.type === "rope" || conn.type === "pulley_rope") {
+          conn.solveVelocityConstraint(subDt, this.pixelsPerMeter);
+          if (conn._stopLoss || conn._stopActive) {
+            ropeStopEvent = true;
+            conn._stopLoss = 0;
+          }
         }
         if (conn.type === "spring") {
           if (conn.lockY) {
@@ -2525,10 +5164,122 @@ class PhysicsEngine {
           if (node.projectVelocityOnRail) node.projectVelocityOnRail();
         }
       }
+
+      // Choque inelástico de una masa contra su polea: la E_k que pierde todo el sistema se disipa
+      // También el tirón impulsivo de cuerdas/varillas tras un choque (ligadura inextensible: absorbe la
+      // componente de velocidad a lo largo del hilo). Se ignora el contacto en reposo, donde la ligadura
+      // sólo anula el impulso del peso de cada sub-paso.
+      const impulsive = this._impulseEvent;
+      this._impulseEvent = false;
+      if ((ropeStopEvent || impulsive) && keBeforeConstraints / ppm2 > 0.1) {
+        let keAfter = 0;
+        for (const n of this.nodes) {
+          if (!n.isStatic && isFinite(n.mass)) keAfter += 0.5 * n.mass * n.velocity.magSq();
+        }
+        if (keAfter < keBeforeConstraints) this.dissipatedEnergy += (keBeforeConstraints - keAfter) / ppm2;
+      }
+
+      // 6. Instrumentos de medición (fotopuertas, lanzadores, astro) con resolución de sub-paso
+      const tSub = tStart + (s + 1) * subDt;
+      for (let i = 0; i < this.instruments.length; i++) {
+        const inst = this.instruments[i];
+        if (inst.onSubStep) inst.onSubStep(this, tSub, subDt);
+      }
+      for (let i = 0; i < this.nodes.length; i++) {
+        const node = this.nodes[i];
+        if (node.onSubStep) node.onSubStep(this, tSub, subDt);
+      }
+    }
+
+    // Aceleración real medida (incluye tensiones, normales y choques)
+    for (const item of vStart) {
+      if (!this.nodes.includes(item.n)) continue;
+      item.n.aMeasX = (item.n.velocity.x - item.x) / dt;
+      item.n.aMeasY = (item.n.velocity.y - item.y) / dt;
+      // Sólo es una medida física si el cuerpo evolucionó libremente durante todo el paso
+      item.n.aMeasValid = !item.n.isDragging && !item.n._wasDragged;
+      item.n._wasDragged = item.n.isDragging;
+    }
+
+    // Medios ondulatorios 2D (cubeta de ondas): avance por fotograma
+    for (const inst of this.instruments) {
+      if (inst.onFrame) inst.onFrame(this, dt);
+    }
+
+    // Rastro de trayectorias
+    for (const node of this.nodes) {
+      if (node.isStatic) continue;
+      let pts = this.trails.get(node);
+      if (!pts) {
+        pts = [];
+        this.trails.set(node, pts);
+      }
+      pts.push({ x: node.position.x, y: node.position.y, t: this.simulationTime });
+      if (pts.length > this.maxTrailPoints) pts.shift();
     }
 
     // Registrar fotograma en el historial de movimiento
     this.recordHistoryState();
+  }
+
+  /**
+   * SHAKE: resuelve |x_B − x_A| = L desplazando los extremos a lo largo de la dirección de la varilla
+   * al inicio del sub-paso (r_old). El desplazamiento de corrección equivale a un impulso de vínculo,
+   * por lo que se suma Δx/Δt a la velocidad (RATTLE). Conserva la energía con error acotado O(Δt²).
+   */
+  solveShakeRods(rods, oldPos, subDt) {
+    const start = new Map();
+    for (const c of rods) {
+      for (const n of [c.nodeA, c.nodeB]) {
+        if (!start.has(n)) start.set(n, { x: n.position.x, y: n.position.y });
+      }
+    }
+    const weight = (n) => (n.isStatic || n.type === "slider" ? 0 : n.invMass);
+    for (const c of rods) c._shakeLambda = 0;
+    for (let iter = 0; iter < 30; iter++) {
+      let maxErr = 0;
+      for (const c of rods) {
+        const A = c.nodeA;
+        const B = c.nodeB;
+        const wA = weight(A);
+        const wB = weight(B);
+        const W = wA + wB;
+        if (W === 0) continue;
+        const oA = oldPos.get(A) || A.position;
+        const oB = oldPos.get(B) || B.position;
+        const rx = oB.x - oA.x;
+        const ry = oB.y - oA.y;
+        const dx = B.position.x - A.position.x;
+        const dy = B.position.y - A.position.y;
+        const cErr = dx * dx + dy * dy - c.length * c.length;
+        // Cuerda: sólo resiste el estiramiento (si está floja no hay restricción ni tensión)
+        if (c.type === "rope" && cErr <= 0) continue;
+        const err = Math.abs(cErr) / Math.max(1, c.length);
+        if (err > maxErr) maxErr = err;
+        const denom = 2 * W * (dx * rx + dy * ry);
+        if (Math.abs(denom) < 1e-9) continue;
+        const lambda = -cErr / denom;
+        c._shakeLambda += lambda;
+        A.position.x -= wA * lambda * rx;
+        A.position.y -= wA * lambda * ry;
+        B.position.x += wB * lambda * rx;
+        B.position.y += wB * lambda * ry;
+      }
+      if (maxErr < 1e-7) break;
+    }
+    for (const [n, p0] of start) {
+      if (n.isStatic || n.type === "slider") continue;
+      n.velocity.x += (n.position.x - p0.x) / subDt;
+      n.velocity.y += (n.position.y - p0.y) / subDt;
+    }
+    // Tensión de las cuerdas a partir del multiplicador: impulso = −λ·|r|/Δt ⇒ T = −λ·|r| / (Δt²·ppm)
+    for (const c of rods) {
+      if (c.type !== "rope") continue;
+      const oA = oldPos.get(c.nodeA) || c.nodeA.position;
+      const oB = oldPos.get(c.nodeB) || c.nodeB.position;
+      const rLen = Math.hypot(oB.x - oA.x, oB.y - oA.y);
+      c._shakeTensionN = Math.max(0, (-c._shakeLambda * rLen) / (subDt * subDt * this.pixelsPerMeter));
+    }
   }
 
   /**
@@ -2537,7 +5288,7 @@ class PhysicsEngine {
    */
   solveConstraints(solveVelocity = true) {
     const rigidConnectors = this.connectors.filter(
-      (c) => c.type === "rod" || c.type === "rope"
+      (c) => c.type === "rod" || c.type === "rope" || c.type === "pulley_rope"
     );
     if (rigidConnectors.length === 0) return;
 
@@ -2548,7 +5299,7 @@ class PhysicsEngine {
     }
     if (solveVelocity) {
       for (let i = 0; i < rigidConnectors.length; i++) {
-        rigidConnectors[i].solveVelocityConstraint();
+        rigidConnectors[i].solveVelocityConstraint(this._subDt, this.pixelsPerMeter);
       }
     }
   }
@@ -2579,24 +5330,34 @@ class PhysicsEngine {
       if (node.isDragging) continue;
 
       const r = node.radius || 20;
+      const ppmB = this.pixelsPerMeter;
+      node._restingOnFloor = false;
+      const keBefore = 0.5 * node.mass * node.velocity.magSq() / (ppmB * ppmB);
 
-      // 1. Límite inferior (borde inferior de la hoja)
+      // 1. Límite inferior (suelo de la hoja)
       if (node.position.y + r >= maxY) {
         node.position.y = maxY - r;
 
-        // Rebote o reposo según umbral cinético
+        // Impulso normal por unidad de masa: rebote (1+e)·|v_y| o, en apoyo, la velocidad anulada (≈ g·Δt)
+        let normalImpulse = 0;
         if (node.velocity.y > 0) {
           if (node.velocity.y < 0.25 * this.pixelsPerMeter) {
+            // En apoyo la normal anula los dos medios impulsos del sub-paso (éste y el de la fase 2): J_n = 2·v_y
+            normalImpulse += 2 * node.velocity.y;
             node.velocity.y = 0;
+            node._restingOnFloor = true;
           } else {
+            normalImpulse += (1 + this.restitution) * node.velocity.y;
             node.velocity.y = -node.velocity.y * this.restitution;
           }
         }
 
-        // Fricción tangencial en la superficie inferior
-        node.velocity.x *= this.friction;
-        if (Math.abs(node.velocity.x) < 0.02) {
+        // Rozamiento cinético de Coulomb con el suelo: |Δv_x| = μ_k · J_n / m (sin invertir el sentido)
+        const dvFric = this.floorFriction * normalImpulse;
+        if (Math.abs(node.velocity.x) <= dvFric) {
           node.velocity.x = 0;
+        } else {
+          node.velocity.x -= Math.sign(node.velocity.x) * dvFric;
         }
       }
 
@@ -2621,6 +5382,69 @@ class PhysicsEngine {
         node.position.x = maxX - r;
         if (node.velocity.x > 0) {
           node.velocity.x = -node.velocity.x * this.restitution;
+        }
+      }
+
+      const keAfter = 0.5 * node.mass * node.velocity.magSq() / (ppmB * ppmB);
+      if (keAfter < keBefore) this.dissipatedEnergy += keBefore - keAfter;
+    }
+
+    // Choques entre masas, con astros/cargas fijas y con las paredes de tanques
+    this.dissipatedEnergy += resolveLabCollisions(this);
+
+    // 5. Colisión física entre masas y poleas para impedir penetración en el disco
+    for (let i = 0; i < this.nodes.length; i++) {
+      const node = this.nodes[i];
+      if (node.type !== "body" || node.isDragging) continue;
+      const nodeR = node.radius || 20;
+
+      for (let j = 0; j < this.nodes.length; j++) {
+        const other = this.nodes[j];
+        if (other.type !== "pulley" || other === node) continue;
+
+        // Si el nodo está conectado a esta polea (vía varilla o cuerda de polea),
+        // el contacto y tope de fin de carrera lo gestiona la restricción del ramal
+        let isConnectedToPulley = false;
+        for (let k = 0; k < this.connectors.length; k++) {
+          const c = this.connectors[k];
+          if ((c.type === "pulley_rope" || c.type === "rope") && (c.pulleyNode === other || (c.pulleyNodes && c.pulleyNodes.includes(other))) && (c.nodeA === node || c.nodeB === node || (c.nodes && c.nodes.includes(node)))) {
+            isConnectedToPulley = true;
+            break;
+          }
+          if (c.type === "rod" && ((c.nodeA === node && c.nodeB === other) || (c.nodeA === other && c.nodeB === node))) {
+            isConnectedToPulley = true;
+            break;
+          }
+        }
+        if (isConnectedToPulley) continue;
+
+        const pulleyR = other.radius || 22;
+        const minDist = nodeR + pulleyR;
+        const delta = Vector2D.sub(node.position, other.position);
+        const dist = delta.mag();
+        if (dist < minDist && dist > 0.0001) {
+          const normal = Vector2D.mult(delta, 1 / dist);
+          const overlap = minDist - dist;
+
+          const wNode = node.isStatic || node.isDragging ? 0 : node.invMass;
+          const wOther = other.isStatic || other.isDragging ? 0 : other.invMass;
+          const wSum = wNode + wOther;
+          if (wSum > 0) {
+            if (wNode > 0) {
+              node.position.add(Vector2D.mult(normal, overlap * (wNode / wSum)));
+            }
+            if (wOther > 0) {
+              other.position.sub(Vector2D.mult(normal, overlap * (wOther / wSum)));
+            }
+
+            const vRel = Vector2D.sub(node.velocity, other.velocity);
+            const vDotN = vRel.dot(normal);
+            if (vDotN < 0) {
+              const imp = -vDotN * (1 + this.restitution) / wSum;
+              if (wNode > 0) node.velocity.add(Vector2D.mult(normal, imp * wNode));
+              if (wOther > 0) other.velocity.sub(Vector2D.mult(normal, imp * wOther));
+            }
+          }
         }
       }
     }
@@ -2696,7 +5520,17 @@ class PhysicsEngine {
 
     if (movingBodies > 0) avgSpeed /= movingBodies;
 
-    const potentialEnergy = elasticEnergy + gravitationalEnergy;
+    // Momento lineal total p = Σ m·v (ejes físicos: +Y hacia arriba)
+    let momentumX = 0;
+    let momentumY = 0;
+    for (const node of this.nodes) {
+      if (node.isStatic || !isFinite(node.mass)) continue;
+      momentumX += node.mass * node.velocity.x / ppm;
+      momentumY += -node.mass * node.velocity.y / ppm;
+    }
+
+    const lab = computeLabPotentials(this);
+    const potentialEnergy = elasticEnergy + gravitationalEnergy + lab.electric + lab.orbital + lab.buoyancy;
     const totalEnergy = kineticEnergy + potentialEnergy;
 
     return {
@@ -2705,8 +5539,15 @@ class PhysicsEngine {
       kineticEnergy,
       elasticEnergy,
       gravitationalEnergy,
+      electricEnergy: lab.electric,
+      orbitalEnergy: lab.orbital,
+      buoyancyEnergy: lab.buoyancy,
       potentialEnergy,
       totalEnergy,
+      dissipatedEnergy: this.dissipatedEnergy,
+      externalWork: this.externalWork,
+      momentumX,
+      momentumY,
       avgSpeed
     };
   }
@@ -3018,11 +5859,24 @@ class Renderer {
     this.strokeColor = "#111111";
     this.accentDeleteColor = "#d32f2f";
 
+    // Capas de visualización didáctica (activables desde el menú 👁 Visualizar)
+    this.viz = {
+      velocity: false,
+      acceleration: false,
+      trails: false,
+      freeBody: false,
+      efield: false,
+      fieldLines: false,
+      equipotentials: false
+    };
+
     this.resize();
     if (typeof window !== "undefined") {
       window.addEventListener("resize", () => {
         this.resize();
-        this.clampCamera();
+        // Si la vista sigue en el encuadre automático (sin zoom manual), se re-centra la hoja
+        if (this._autoFit) this.resetView();
+        else this.clampCamera();
       });
 
       if (typeof ResizeObserver !== "undefined") {
@@ -3088,6 +5942,7 @@ class Renderer {
 
   zoomAt(screenX, screenY, factor) {
     this.validateCamera();
+    this._autoFit = false;
     const worldBefore = this.screenToWorld(screenX, screenY);
     const newZoom = Math.min(this.camera.maxZoom, Math.max(this.camera.minZoom, this.camera.zoom * factor));
     this.camera.zoom = newZoom;
@@ -3110,6 +5965,7 @@ class Renderer {
     this.camera.x = Math.round((w - this.sheet.width * this.camera.zoom) / 2);
     this.camera.y = Math.round((h - this.sheet.height * this.camera.zoom) / 2);
     this.clampCamera();
+    this._autoFit = true;
   }
 
   resize() {
@@ -3232,7 +6088,7 @@ class Renderer {
     ctx.fillStyle = "rgba(17, 17, 17, 0.45)";
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
-    ctx.fillText(`HOJA FINITA: ${sheet.width} × ${sheet.height} mm`, sheet.width - pad - 6, sheet.height - pad - 5);
+    // (sin rótulo de formato: interfaz limpia)
 
     ctx.restore();
   }
@@ -3289,9 +6145,9 @@ class Renderer {
       if (referenceFrame.snapLabel) {
         badgeText = referenceFrame.snapLabel;
       } else if (isHovered && !isDragging) {
-        badgeText = `Ep = 0 (${safeY >= 0 ? '+' : ''}${safeY.toFixed(2)}m) [Doble clic: Cero]`;
+        badgeText = `Ep = 0 (${safeY >= 0 ? '+' : ''}${safeY.toFixed(2)} m)`;
       } else {
-        badgeText = `Ep = 0 (Datum: ${safeY >= 0 ? '+' : ''}${safeY.toFixed(2)}m)`;
+        badgeText = `Ep = 0 (${safeY >= 0 ? '+' : ''}${safeY.toFixed(2)} m)`;
       }
 
       const fontSize = Math.max(9, 10 / zoom);
@@ -3305,8 +6161,11 @@ class Renderer {
       ctx.fillStyle = referenceFrame.isSnappedDatum ? "#c8e6c9" : ((isHovered || isDragging) ? "#e8f5e9" : "#ffffff");
       ctx.strokeStyle = (referenceFrame.isSnappedDatum || isDragging) ? "#1b5e20" : "#2e7d32";
       ctx.lineWidth = 1.0 / zoom;
-      ctx.fillRect(badgeX, badgeY, textW + 10 / zoom, badgeH);
-      ctx.strokeRect(badgeX, badgeY, textW + 10 / zoom, badgeH);
+      // Con la capa de rótulos activa, el recuadro lo dibuja la propia capa (en su posición final)
+      if (!ctx._labelSink) {
+        ctx.fillRect(badgeX, badgeY, textW + 10 / zoom, badgeH);
+        ctx.strokeRect(badgeX, badgeY, textW + 10 / zoom, badgeH);
+      }
 
       ctx.fillStyle = "#1b5e20";
       ctx.textAlign = "left";
@@ -3544,8 +6403,10 @@ class Renderer {
       ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
       ctx.strokeStyle = ctx.strokeStyle;
       ctx.lineWidth = 0.8 / zoom;
-      ctx.fillRect(pillX - origPadX, pillY - origPadY, origTextW + origPadX * 2, origFontSize + origPadY * 2);
-      ctx.strokeRect(pillX - origPadX, pillY - origPadY, origTextW + origPadX * 2, origFontSize + origPadY * 2);
+      if (!ctx._labelSink) {
+        ctx.fillRect(pillX - origPadX, pillY - origPadY, origTextW + origPadX * 2, origFontSize + origPadY * 2);
+        ctx.strokeRect(pillX - origPadX, pillY - origPadY, origTextW + origPadX * 2, origFontSize + origPadY * 2);
+      }
 
       ctx.fillStyle = ctx.strokeStyle;
       ctx.textAlign = "left";
@@ -3754,7 +6615,14 @@ class Renderer {
     ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : "#333333";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`[m = ${body.mass.toFixed(1)} kg]`, pos.x + r + 6, pos.y);
+    const massTxt = body.mass < 0.1 ? `${(body.mass * 1000).toFixed(body.mass < 0.01 ? 1 : 0)} g` : `${body.mass.toFixed(1)} kg`;
+    // Un único rótulo por cuerpo (masa y, si la tiene, carga) para no multiplicar textos que compitan por espacio
+    let qTxt = "";
+    if (body.charge) {
+      const q = Math.abs(body.charge) >= 1000 ? `${(body.charge / 1000).toFixed(2)} mC` : `${body.charge.toFixed(0)} µC`;
+      qTxt = ` · q = ${body.charge > 0 ? "+" : ""}${q}`;
+    }
+    ctx.fillText(`${massTxt}${qTxt ? " · " + qTxt.replace(" · q = ", "") : ""}`, pos.x + r + 6, pos.y);
 
     ctx.restore();
   }
@@ -3915,7 +6783,8 @@ class Renderer {
       ctx.fillStyle = stroke;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("M", 0, blockY - mBoxH / 2 + 0.5);
+      if (this.withExemptText) this.withExemptText(() => ctx.fillText("M", 0, blockY - mBoxH / 2 + 0.5));
+      else ctx.fillText("M", 0, blockY - mBoxH / 2 + 0.5);
       ctx.restore();
     }
 
@@ -3986,8 +6855,8 @@ class Renderer {
     ctx.textBaseline = "middle";
 
     const labelText = slider.isMotorized
-      ? `[MOTOR: ${slider.motorEnabled ? `${(Math.abs(slider.sVel || 0) / 100).toFixed(2)} m/s` : "OFF"}]`
-      : `[M = ${slider.mass.toFixed(1)} kg]`;
+      ? (slider.motorEnabled ? `${(Math.abs(slider.sVel || 0) / 100).toFixed(2)} m/s` : "motor detenido")
+      : `${slider.mass.toFixed(1)} kg`;
     ctx.fillText(labelText, halfW + 6, blockY + blockH / 2);
 
     ctx.restore();
@@ -4089,7 +6958,7 @@ class Renderer {
         ctx.fillStyle = "#111111";
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText("[Guía Resorte 1D: Solo Y]", lx + 8, Math.min(p1.y, p2.y) + 4);
+        // (la guía punteada ya indica la restricción; sin rótulo)
       }
 
       if (options.lockY) {
@@ -4117,7 +6986,7 @@ class Renderer {
         ctx.fillStyle = "#111111";
         ctx.textAlign = "left";
         ctx.textBaseline = "bottom";
-        ctx.fillText("[Guía Resorte 1D: Solo X]", Math.min(p1.x, p2.x) + 4, ly - 8);
+        // (la guía punteada ya indica la restricción; sin rótulo)
       }
 
       ctx.restore();
@@ -4210,6 +7079,270 @@ class Renderer {
   }
 
   /**
+   * Polea (Pulley): Disco acanalado vectorial técnico con buje central y estribo de montaje.
+   * - Polea Fija: Anclada mediante estribo rígido y placa base con rayado a 45° en la dirección de mountAngle.
+   * - Polea Móvil: Suspendida por la cuerda, con estribo en U y gancho/anilla inferior para soportar cargas.
+   */
+  drawPulley(pulley, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const pos = pulley.position;
+    const r = pulley.radius || 22;
+    const isStatic = !!pulley.isStatic;
+
+    ctx.save();
+    ctx.lineWidth = pulley.isDragging || isHovered || isSelected ? 2.4 : 1.8;
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // 1. Estribo / Soporte estructural
+    if (isStatic) {
+      // Soporte rígido de fijación en la dirección de mountAngle (-PI/2 hacia arriba por defecto)
+      const angle = pulley.mountAngle !== undefined ? pulley.mountAngle : -Math.PI / 2;
+      const normX = Math.cos(angle);
+      const normY = Math.sin(angle);
+      const barAngle = angle + Math.PI / 2;
+      const dirX = Math.cos(barAngle);
+      const dirY = Math.sin(barAngle);
+
+      const armDist = r + 14;
+      const baseX = pos.x + normX * armDist;
+      const baseY = pos.y + normY * armDist;
+      const baseW = 36;
+      const halfW = baseW / 2;
+
+      // Brazos en "V" desde el perno hacia la placa base
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(baseX - dirX * 10, baseY - dirY * 10);
+      ctx.lineTo(baseX - dirX * halfW, baseY - dirY * halfW);
+      ctx.lineTo(baseX + dirX * halfW, baseY + dirY * halfW);
+      ctx.lineTo(baseX + dirX * 10, baseY + dirY * 10);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.fill();
+      ctx.stroke();
+
+      // Placa base
+      ctx.beginPath();
+      ctx.moveTo(baseX - dirX * halfW, baseY - dirY * halfW);
+      ctx.lineTo(baseX + dirX * halfW, baseY + dirY * halfW);
+      ctx.stroke();
+
+      // Rayado diagonal a 45° detrás de la placa base
+      ctx.lineWidth = 1.2;
+      const spacing = 6;
+      const hatchLen = 7;
+      const hatchCount = Math.floor(baseW / spacing);
+      const hatchDirX = (normX + dirX) * 0.707;
+      const hatchDirY = (normY + dirY) * 0.707;
+
+      ctx.beginPath();
+      for (let i = 0; i <= hatchCount; i++) {
+        const t = (i * spacing) - halfW;
+        const ox = baseX + dirX * t;
+        const oy = baseY + dirY * t;
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + hatchDirX * hatchLen, oy + hatchDirY * hatchLen);
+      }
+      ctx.stroke();
+    } else {
+      // Polea Móvil: Estribo en "U" con horquilla y gancho/anilla inferior para suspender cargas
+      const uWidth = r * 1.5;
+      const uHalf = uWidth / 2;
+      const hookDist = r + 16;
+      const hookX = pos.x;
+      const hookY = pos.y + hookDist;
+
+      // Horquilla en U
+      ctx.beginPath();
+      ctx.moveTo(pos.x - uHalf, pos.y);
+      ctx.lineTo(pos.x - uHalf * 0.7, hookY - 4);
+      ctx.lineTo(hookX, hookY);
+      ctx.lineTo(pos.x + uHalf * 0.7, hookY - 4);
+      ctx.lineTo(pos.x + uHalf, pos.y);
+      ctx.stroke();
+
+      // Anilla / Gancho de suspensión inferior
+      ctx.beginPath();
+      ctx.arc(hookX, hookY + 4, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(hookX, hookY + 4, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+      ctx.fill();
+    }
+
+    // 2. Rueda de la polea (disco con canaladura)
+    ctx.lineWidth = pulley.isDragging || isHovered || isSelected ? 2.4 : 1.8;
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.stroke();
+
+    // Llanta interior (groove rim / canal del cable)
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, r - 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 radios técnicos (spokes) cruzados en cruz
+    const innerR = r - 5.5;
+    const hubR = 6;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(pos.x - innerR, pos.y);
+    ctx.lineTo(pos.x - hubR, pos.y);
+    ctx.moveTo(pos.x + hubR, pos.y);
+    ctx.lineTo(pos.x + innerR, pos.y);
+    ctx.moveTo(pos.x, pos.y - innerR);
+    ctx.lineTo(pos.x, pos.y - hubR);
+    ctx.moveTo(pos.x, pos.y + hubR);
+    ctx.lineTo(pos.x, pos.y + innerR);
+    ctx.stroke();
+
+    // Buje central
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, hubR, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Perno central / eje
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.fill();
+
+    // 3. Indicador de selección
+    if (pulley.isDragging || isSelected) {
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = this.strokeColor;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Rótulo técnico
+    ctx.font = '10px "SF Mono", monospace';
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : "#333333";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    // Polea fija: sin rótulo (no tiene magnitudes variables); polea móvil: su masa
+    if (!isStatic) ctx.fillText(`${(pulley.mass || 1.0).toFixed(1)} kg`, pos.x + r + 8, pos.y);
+
+    ctx.restore();
+  }
+
+  /**
+   * Cuerda continua de polea (Pulley Rope):
+   * Conecta Node A y Node B pasando tangencialmente por 1 o N poleas intermedias.
+   */
+  drawPulleyRope(nodeA, pulleyNodeOrNodes, nodeB, options = {}, isHovered = false, isDeleteMode = false) {
+    if (!nodeA || !pulleyNodeOrNodes || !nodeB) return;
+    const pulleys = Array.isArray(pulleyNodeOrNodes) ? pulleyNodeOrNodes : [pulleyNodeOrNodes];
+    if (pulleys.length === 0) {
+      const endpoints = this.getConnectionEndpoints(nodeA, nodeB);
+      this.drawRope(endpoints.p1, endpoints.p2, options, isHovered, isDeleteMode);
+      return;
+    }
+
+    const ctx = this.ctx;
+    const pA = nodeA.position ? nodeA.position : nodeA;
+    const pB = nodeB.position ? nodeB.position : nodeB;
+    const k = pulleys.length;
+
+    ctx.save();
+    ctx.lineWidth = isHovered ? 2.6 : 1.8;
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (options.isDashed) {
+      ctx.setLineDash([4, 4]);
+    }
+
+    const pulleyData = [];
+    for (let j = 0; j < k; j++) {
+      const P = pulleys[j];
+      const pP = P.position ? P.position : P;
+      const r = Math.max(1, (P.radius || 22) - 1.5);
+
+      const prevObj = (j === 0) ? pA : pulleys[j - 1];
+      const nextObj = (j === k - 1) ? pB : pulleys[j + 1];
+      const pPrev = prevObj.position ? prevObj.position : prevObj;
+      const pNext = nextObj.position ? nextObj.position : nextObj;
+
+      const vPrev = Vector2D.sub(pPrev, pP);
+      const vNext = Vector2D.sub(pNext, pP);
+      const DPrev = vPrev.mag();
+      const DNext = vNext.mag();
+
+      const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
+      const isClockwise = cross < 0;
+
+      const thetaPrev = Math.atan2(vPrev.y, vPrev.x);
+      const alphaPrev = Math.acos(Math.max(-1, Math.min(1, r / Math.max(0.001, DPrev))));
+      const phiIn = thetaPrev + (isClockwise ? alphaPrev : -alphaPrev);
+      const tanIn = new Vector2D(pP.x + r * Math.cos(phiIn), pP.y + r * Math.sin(phiIn));
+
+      const thetaNext = Math.atan2(vNext.y, vNext.x);
+      const alphaNext = Math.acos(Math.max(-1, Math.min(1, r / Math.max(0.001, DNext))));
+      const phiOut = thetaNext + (isClockwise ? -alphaNext : alphaNext);
+      const tanOut = new Vector2D(pP.x + r * Math.cos(phiOut), pP.y + r * Math.sin(phiOut));
+
+      pulleyData.push({ pP, r, isClockwise, phiIn, phiOut, tanIn, tanOut });
+    }
+
+    // Extremos visuales ajustados en perímetro de masas sin sobrepasar nunca el punto tangente
+    const getEnd = (node, p, tan) => {
+      if (!node || node.type !== "body") return p.clone ? p.clone() : new Vector2D(p.x, p.y);
+      const nodeR = node.radius || 20;
+      const seg = Vector2D.sub(tan, p);
+      const d = seg.mag();
+      if (d <= nodeR + 0.5) {
+        return tan.clone ? tan.clone() : new Vector2D(tan.x, tan.y);
+      }
+      return Vector2D.add(p, Vector2D.mult(seg, nodeR / d));
+    };
+
+    const endA = getEnd(nodeA, pA, pulleyData[0].tanIn);
+    const endB = getEnd(nodeB, pB, pulleyData[k - 1].tanOut);
+
+    ctx.beginPath();
+    ctx.moveTo(endA.x, endA.y);
+
+    for (let j = 0; j < k; j++) {
+      const pd = pulleyData[j];
+      ctx.lineTo(pd.tanIn.x, pd.tanIn.y);
+      ctx.arc(pd.pP.x, pd.pP.y, pd.r, pd.phiIn, pd.phiOut, !pd.isClockwise);
+      if (j < k - 1) {
+        ctx.lineTo(pulleyData[j + 1].tanIn.x, pulleyData[j + 1].tanIn.y);
+      }
+    }
+
+    ctx.lineTo(endB.x, endB.y);
+    ctx.stroke();
+
+    // Gazas en extremos
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.beginPath();
+    ctx.arc(endA.x, endA.y, 2.2, 0, Math.PI * 2);
+    ctx.arc(endB.x, endB.y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
    * Calcula los puntos de anclaje visuales en el perímetro de masas o el perno del soporte
    */
   getConnectionEndpoints(nodeA, nodeB) {
@@ -4239,14 +7372,49 @@ class Renderer {
   }
 
   /**
-   * Previsualización fantasma al conectar dos nodos (resorte, varilla o cuerda en curso)
+   * Previsualización fantasma al conectar nodos (resorte, varilla o cuerda continua)
    */
-  drawConnectingPreview(nodeA, targetPos, type) {
+  drawConnectingPreview(nodeA, targetPos, type, selectedPulleyNode = null, selectedRopeNodes = null) {
     if (!nodeA || !targetPos) return;
+
+    if (type === "rope" && selectedRopeNodes && selectedRopeNodes.length > 0) {
+      const startNode = selectedRopeNodes[0];
+      const intermediatePulleys = selectedRopeNodes.slice(1);
+      if (intermediatePulleys.length > 0) {
+        this.drawPulleyRope(
+          startNode,
+          intermediatePulleys,
+          { position: targetPos, type: "preview" },
+          { isDashed: true }
+        );
+      } else {
+        const endpoints = this.getConnectionEndpoints(startNode, { position: targetPos, type: "preview" });
+        this.drawRope(endpoints.p1, endpoints.p2, { isDashed: true });
+      }
+      return;
+    }
+
+    if (type === "pulley_rope") {
+      if (selectedPulleyNode) {
+        this.drawPulleyRope(
+          nodeA,
+          selectedPulleyNode,
+          { position: targetPos, type: "preview" },
+          { isDashed: true }
+        );
+      } else {
+        const endpoints = this.getConnectionEndpoints(nodeA, { position: targetPos, type: "preview" });
+        this.drawRope(endpoints.p1, endpoints.p2, { isDashed: true });
+      }
+      return;
+    }
+
     const endpoints = this.getConnectionEndpoints(nodeA, { position: targetPos, type: "preview" });
 
     if (type === "spring") {
       this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 10, amplitude: 10 });
+    } else if (type === "damper") {
+      this.drawDamper(endpoints.p1, endpoints.p2, null, false, false);
     } else if (type === "rod") {
       this.drawRod(endpoints.p1, endpoints.p2, { isDashed: true });
     } else if (type === "rope") {
@@ -4263,6 +7431,9 @@ class Renderer {
 
     const ctx = this.ctx;
     ctx.save();
+    // Capa de rótulos: todo texto se encola y se ubica al final, por encima de la escena
+    const useLabels = !!this.beginLabelCapture;
+    if (useLabels) this.beginLabelCapture();
 
     try {
       // Aplicar transformación 2D de la cámara (Pan y Zoom)
@@ -4270,17 +7441,95 @@ class Renderer {
       ctx.translate(this.camera.x, this.camera.y);
       ctx.scale(this.camera.zoom, this.camera.zoom);
 
-      this.drawSheet(engine.referenceFrame);
-      this.drawReferenceFrame(engine.referenceFrame, inputState);
+      const fixedPolicy = { priority: 0, movable: false, droppable: true, refFrame: true };
+      if (useLabels) {
+        this.withLabelPolicy(fixedPolicy, () => {
+          this.drawSheet(engine.referenceFrame);
+          this.drawReferenceFrame(engine.referenceFrame, inputState);
+        });
+      } else {
+        this.drawSheet(engine.referenceFrame);
+        this.drawReferenceFrame(engine.referenceFrame, inputState);
+      }
 
       const isDeleteMode = inputState.activeTool === "delete";
+      const viz = this.viz || {};
+      const instruments = engine.instruments || [];
 
-      // 1. Dibujar conectores (resortes y varillas)
+      // 0a. Medios y regiones de campo (fluidos, cubeta de ondas, placas, campo magnético) por detrás de todo
+      const BACKGROUND = ["fluid", "ripple", "efield", "bfield"];
+      for (const inst of instruments) {
+        if (BACKGROUND.includes(inst.type)) {
+          this.drawBackgroundInstrument(inst, engine, inputState.hoveredInstrument === inst, inputState.selectedEntity === inst, isDeleteMode);
+        }
+      }
+      // 0b. Campo eléctrico (equipotenciales, líneas, vectores) y rastros de trayectoria
+      if (viz.equipotentials) this.drawEquipotentials(engine);
+      if (viz.fieldLines) this.drawFieldLines(engine);
+      if (viz.efield && this.drawElectricField) this.drawElectricField(engine);
+      if (this.drawTrails) this.drawTrails(engine, viz);
+
+      // Pares resorte–amortiguador en paralelo: se dibujan desplazados lateralmente
+      const pairKey = (c) => [c.nodeA.id, c.nodeB.id].sort().join("|");
+      const springPairs = new Set(engine.connectors.filter((c) => c.type === "spring").map(pairKey));
+      const damperPairs = new Set(engine.connectors.filter((c) => c.type === "damper").map(pairKey));
+
+      // 1. Dibujar conectores (resortes, varillas, cuerdas y cuerdas de polea)
       for (const conn of engine.connectors) {
-        if (!conn || !conn.nodeA || !conn.nodeB) continue;
+        if (!conn) continue;
         const isHovered = inputState.hoveredConnector === conn;
         const isSelected = inputState.selectedEntity === conn;
+
+        if (conn.type === "damper") {
+          let { p1, p2 } = this.getConnectionEndpoints(conn.nodeA, conn.nodeB);
+          if (springPairs.has(pairKey(conn))) {
+            const d = Vector2D.sub(p2, p1);
+            const len = d.mag() || 1;
+            const off = new Vector2D((-d.y / len) * 11, (d.x / len) * 11);
+            p1 = Vector2D.add(p1, off);
+            p2 = Vector2D.add(p2, off);
+          }
+          this.drawDamper(p1, p2, conn, isHovered || isSelected, isDeleteMode);
+          continue;
+        }
+
+        if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
+          const pulleys = (conn.pulleyNodes && conn.pulleyNodes.length > 0)
+            ? conn.pulleyNodes
+            : (conn.pulleyNode ? [conn.pulleyNode] : []);
+          this.drawPulleyRope(
+            conn.nodeA,
+            pulleys,
+            conn.nodeB,
+            { isTaut: conn.isTaut },
+            isHovered || isSelected,
+            isDeleteMode
+          );
+          continue;
+        }
+
+        if (!conn.nodeA || !conn.nodeB) continue;
         const endpoints = this.getConnectionEndpoints(conn.nodeA, conn.nodeB);
+
+        if (conn.type === "spring" && damperPairs.has(pairKey(conn))) {
+          const d = Vector2D.sub(endpoints.p2, endpoints.p1);
+          const len = d.mag() || 1;
+          const off = new Vector2D((d.y / len) * 11, (-d.x / len) * 11);
+          // Yugos de unión de los elementos en paralelo
+          const ctxY = this.ctx;
+          ctxY.save();
+          ctxY.strokeStyle = this.strokeColor;
+          ctxY.lineWidth = 1.6;
+          ctxY.beginPath();
+          ctxY.moveTo(endpoints.p1.x + off.x, endpoints.p1.y + off.y);
+          ctxY.lineTo(endpoints.p1.x - off.x, endpoints.p1.y - off.y);
+          ctxY.moveTo(endpoints.p2.x + off.x, endpoints.p2.y + off.y);
+          ctxY.lineTo(endpoints.p2.x - off.x, endpoints.p2.y - off.y);
+          ctxY.stroke();
+          ctxY.restore();
+          endpoints.p1 = Vector2D.add(endpoints.p1, off);
+          endpoints.p2 = Vector2D.add(endpoints.p2, off);
+        }
 
         if (conn.type === "spring") {
           this.drawSpring(
@@ -4322,36 +7571,2116 @@ class Renderer {
         }
       }
 
-      // 2. Previsualización de conexión activa (arrastrando hacia nodo B)
-      if (inputState.selectedNodeA && inputState.currentMousePos) {
+      // 2. Previsualización de conexión activa (arrastrando hacia nodo B o poleas)
+      const hasRopeNodes = inputState.selectedRopeNodes && inputState.selectedRopeNodes.length > 0;
+      const previewStart = hasRopeNodes ? inputState.selectedRopeNodes[0] : inputState.selectedNodeA;
+      if (previewStart && inputState.currentMousePos) {
         this.drawConnectingPreview(
-          inputState.selectedNodeA,
+          previewStart,
           inputState.currentMousePos,
-          inputState.activeTool
+          inputState.activeTool,
+          inputState.selectedPulleyNode || null,
+          inputState.selectedRopeNodes || null
         );
       }
 
-      // 3. Dibujar nodos (soportes fijos y masas)
+      // 3. Dibujar nodos (soportes fijos, masas, rieles y poleas)
       for (const node of engine.nodes) {
         if (!node || !node.position) continue;
         const isHovered = inputState.hoveredNode === node;
-        const isSelected = inputState.selectedNodeA === node || inputState.selectedEntity === node;
+        const isInRopeChain = inputState.selectedRopeNodes && inputState.selectedRopeNodes.includes(node);
+        const isSelected = inputState.selectedNodeA === node || inputState.selectedPulleyNode === node || isInRopeChain || inputState.selectedEntity === node;
 
         if (node.type === "anchor") {
           this.drawAnchor(node, isHovered, isSelected, isDeleteMode);
         } else if (node.type === "body") {
           this.drawBody(node, isHovered, isSelected, isDeleteMode);
+          if (node.charge) this.drawBodyCharge(node);
         } else if (node.type === "slider") {
           this.drawSlider(node, isHovered, isSelected, isDeleteMode);
+        } else if (node.type === "pulley") {
+          this.drawPulley(node, isHovered, isSelected, isDeleteMode);
+        } else if (node.type === "charge") {
+          this.drawPointCharge(node, isHovered, isSelected, isDeleteMode);
+        } else if (node.type === "attractor") {
+          this.drawAttractor(node, isHovered, isSelected, isDeleteMode);
         }
       }
+
+      // 4. Instrumentos de medición y dispositivos
+      for (const inst of instruments) {
+        if (["fluid", "ripple", "efield", "bfield"].includes(inst.type)) continue;
+        this.drawInstrument(inst, engine, inputState.hoveredInstrument === inst, inputState.selectedEntity === inst, isDeleteMode);
+      }
+
+      // 5. Capas didácticas: vectores, condiciones iniciales y diagrama de cuerpo libre
+      this.drawInitialVelocities(engine);
+      if (viz.velocity || viz.acceleration) this.drawMotionVectors(engine, viz, inputState);
+      if (viz.freeBody) this.drawFreeBodyDiagrams(engine, inputState);
     } catch (err) {
       console.error("Renderer error during render loop:", err);
     } finally {
       ctx.restore();
+      if (useLabels) this.endLabelCapture();
+    }
+    // Leyenda de capas en coordenadas de pantalla (independiente del zoom y del desplazamiento)
+    try {
+      this._legendRect = null;
+      if (this.drawVizLegend) this.drawVizLegend(engine, inputState);
+    } catch (err) {
+      console.error("Legend error:", err);
+    }
+    // Rótulos: por encima de todo, legibles y sin obstrucciones
+    try {
+      if (useLabels) this.layoutAndDrawLabels(engine);
+    } catch (err) {
+      console.error("Label layout error:", err);
     }
   }
 }
+
+
+/* ==========================================================================
+   FILE: js/lab_renderer.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * lab_renderer.js — Dibujo esquemático de los objetos e indicadores del Laboratorio
+ * (mismo lenguaje visual de plano técnico: trazo negro, rellenos blancos, rótulos monoespaciados)
+ * ============================================================================
+ */
+
+
+
+
+
+const COLOR_V = "#1565c0";      // velocidad
+const COLOR_A = "#e65100";      // aceleración
+const COLOR_F = "#6a1b9a";      // fuerzas / campo
+const COLOR_FLUID = "21, 101, 192";
+const FONT = '10px "SF Mono", monospace';
+const FONT_SMALL = '9px "SF Mono", monospace';
+
+function arrow(ctx, x1, y1, x2, y2, color, width = 1.8, dashed = false, head = 7) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 2) return;
+  // Los vectores físicos son obstáculos para la capa de rótulos (no deben quedar tapados)
+  if (ctx._labelSink && width >= 1.8) ctx._labelSink.addArrowObstacle(x1, y1, x2, y2, width);
+  const ux = dx / len;
+  const uy = dy / len;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  if (dashed) ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2 - ux * head * 0.6, y2 - uy * head * 0.6);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const h = Math.min(head, len * 0.6);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - ux * h - uy * h * 0.45, y2 - uy * h + ux * h * 0.45);
+  ctx.lineTo(x2 - ux * h + uy * h * 0.45, y2 - uy * h - ux * h * 0.45);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function labelBox(ctx, x, y, lines, opts = {}) {
+  // Con la capa de rótulos activa, el recuadro se ubica y dibuja al final del fotograma
+  if (ctx._labelSink) {
+    ctx._labelSink.queueBox(x, y, lines, opts);
+    return;
+  }
+  ctx.save();
+  ctx.font = opts.font || FONT_SMALL;
+  const lh = 12;
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 10;
+  const h = lines.length * lh + 6;
+  const bx = opts.alignRight ? x - w : x;
+  ctx.fillStyle = "rgba(255,255,255,0.94)";
+  ctx.strokeStyle = opts.color || "#111111";
+  ctx.lineWidth = 1;
+  ctx.fillRect(bx, y, w, h);
+  ctx.strokeRect(bx, y, w, h);
+  ctx.fillStyle = opts.color || "#111111";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  lines.forEach((l, i) => ctx.fillText(l, bx + 5, y + 4 + i * lh));
+  ctx.restore();
+}
+
+function fixed(v, d = 2) {
+  return v === null || v === undefined || !isFinite(v) ? "—" : v.toFixed(d);
+}
+
+Object.assign(Renderer.prototype, {
+  /**
+   * Amortiguador viscoso (dashpot): cilindro con aceite y pistón
+   */
+  drawDamper(p1, p2, damper, isHovered = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const delta = Vector2D.sub(p2, p1);
+    const L = delta.mag();
+    if (L < 4) return;
+    const u = Vector2D.mult(delta, 1 / L);
+    const n = new Vector2D(-u.y, u.x);
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    const ref = damper ? damper.refLength : L;
+    const lead = 10;
+    const cylLen = Math.max(22, Math.min(L * 0.55, ref * 0.5));
+    const rodLen = Math.max(8, ref - lead - cylLen * 0.5);
+    const piston = Math.max(lead + 4, Math.min(lead + cylLen - 3, L - rodLen));
+    const hw = 8;
+    const at = (s, off = 0) => new Vector2D(p1.x + u.x * s + n.x * off, p1.y + u.y * s + n.y * off);
+
+    ctx.save();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isHovered ? 2.4 : 1.7;
+    ctx.lineCap = "round";
+    // Vástago del cilindro
+    let a = at(0), b = at(lead);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    // Cilindro (fondo cerrado en el lado de A, abierto hacia B) con fluido viscoso
+    const c1 = at(lead, -hw), c2 = at(lead, hw), c3 = at(lead + cylLen, hw), c4 = at(lead + cylLen, -hw);
+    ctx.fillStyle = "rgba(17,17,17,0.06)";
+    ctx.beginPath();
+    ctx.moveTo(c1.x, c1.y);
+    ctx.lineTo(c2.x, c2.y);
+    ctx.lineTo(c3.x, c3.y);
+    ctx.lineTo(c4.x, c4.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(c4.x, c4.y);
+    ctx.lineTo(c1.x, c1.y);
+    ctx.lineTo(c2.x, c2.y);
+    ctx.lineTo(c3.x, c3.y);
+    ctx.stroke();
+    // Pistón y vástago hasta B
+    const pA = at(piston, -hw + 2.5), pB = at(piston, hw - 2.5);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(pA.x, pA.y);
+    ctx.lineTo(pB.x, pB.y);
+    ctx.stroke();
+    ctx.lineWidth = isHovered ? 2.4 : 1.7;
+    a = at(piston);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    // Pernos
+    ctx.fillStyle = "#ffffff";
+    ctx.lineWidth = 1.4;
+    [p1, p2].forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    if (damper && isHovered) {
+      ctx.font = FONT_SMALL;
+      ctx.fillStyle = "#333333";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const m = at(lead + cylLen * 0.5, hw + 12);
+      ctx.fillText(`c = ${damper.coefficient.toFixed(1)} N·s/m`, m.x, m.y);
+    }
+    ctx.restore();
+  },
+
+  /**
+   * Carga puntual fija Q
+   */
+  drawPointCharge(q, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const p = q.position;
+    const r = q.radius || 15;
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.save();
+    // Base de anclaje rayada
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 12, p.y + r + 7);
+    ctx.lineTo(p.x + 12, p.y + r + 7);
+    ctx.moveTo(p.x, p.y + r);
+    ctx.lineTo(p.x, p.y + r + 7);
+    ctx.stroke();
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    for (let i = -12; i <= 8; i += 5) {
+      ctx.moveTo(p.x + i, p.y + r + 7);
+      ctx.lineTo(p.x + i + 5, p.y + r + 13);
+    }
+    ctx.stroke();
+    // Esfera con doble aro
+    ctx.lineWidth = isHovered || isSelected ? 2.4 : 1.8;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r - 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+    // Signo
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 6, p.y);
+    ctx.lineTo(p.x + 6, p.y);
+    if (q.charge > 0) {
+      ctx.moveTo(p.x, p.y - 6);
+      ctx.lineTo(p.x, p.y + 6);
+    }
+    ctx.stroke();
+    if (isSelected || q.isDragging) {
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.font = FONT;
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : "#333333";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${q.charge > 0 ? "+" : ""}${q.charge.toFixed(0)} µC`, p.x + r + 6, p.y);
+    ctx.restore();
+  },
+
+  /**
+   * Astro central (fuente de gravitación)
+   */
+  drawAttractor(at, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const p = at.position;
+    const r = at.radius || 26;
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.save();
+    // Halo de influencia
+    ctx.strokeStyle = "rgba(17,17,17,0.25)";
+    ctx.setLineDash([2, 4]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r + 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Disco con rayado (cuerpo masivo)
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isHovered || isSelected ? 2.6 : 2.0;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = "rgba(17,17,17,0.45)";
+    ctx.beginPath();
+    for (let i = -2 * r; i <= 2 * r; i += 6) {
+      ctx.moveTo(p.x + i - r, p.y - r);
+      ctx.lineTo(p.x + i + r, p.y + r);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    // Centro de masa
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (isSelected || at.isDragging) {
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const exp = Math.floor(Math.log10(at.massKg));
+    const mant = at.massKg / Math.pow(10, exp);
+    ctx.font = FONT;
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : "#333333";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${mant.toFixed(1)}×10^${exp} kg`, p.x + r + 12, p.y);
+    ctx.restore();
+  },
+
+  /**
+   * Insignia de carga sobre una masa móvil
+   */
+  drawBodyCharge(body) {
+    if (!body.charge) return;
+    const ctx = this.ctx;
+    const r = body.radius || 20;
+    const cx = body.position.x + r * 0.72;
+    const cy = body.position.y - r * 0.72;
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = COLOR_F;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 3.5, cy);
+    ctx.lineTo(cx + 3.5, cy);
+    if (body.charge > 0) {
+      ctx.moveTo(cx, cy - 3.5);
+      ctx.lineTo(cx, cy + 3.5);
+    }
+    ctx.stroke();
+    // El valor de la carga se muestra en el rótulo único del cuerpo (drawBody)
+    ctx.restore();
+  },
+
+  /**
+   * Tanque de fluido con superficie libre (símbolo ▽)
+   */
+  drawFluid(tank, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const ppm = engine.pixelsPerMeter;
+    const top = tank.top;
+    const rimTop = top - tank.rimHeight;
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.save();
+    // Fluido
+    ctx.fillStyle = `rgba(${COLOR_FLUID}, 0.10)`;
+    ctx.fillRect(tank.x, top, tank.width, tank.bottom - top);
+    // Líneas de ondulación sutiles
+    ctx.strokeStyle = `rgba(${COLOR_FLUID}, 0.25)`;
+    ctx.lineWidth = 1;
+    for (let y = top + 30; y < tank.bottom - 10; y += 40) {
+      ctx.beginPath();
+      for (let x = tank.x + 20; x < tank.x + tank.width - 30; x += 60) {
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + 7, y - 3, x + 14, y);
+        ctx.quadraticCurveTo(x + 21, y + 3, x + 28, y);
+      }
+      ctx.stroke();
+    }
+    // Superficie libre
+    ctx.strokeStyle = `rgba(${COLOR_FLUID}, 0.9)`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(tank.x, top);
+    ctx.lineTo(tank.x + tank.width, top);
+    ctx.stroke();
+    // Símbolo de superficie libre ▽
+    const sx = tank.x + tank.width - 40;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(sx - 6, top - 11);
+    ctx.lineTo(sx + 6, top - 11);
+    ctx.lineTo(sx, top - 1);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx - 8, top + 4);
+    ctx.lineTo(sx + 8, top + 4);
+    ctx.moveTo(sx - 5, top + 8);
+    ctx.lineTo(sx + 5, top + 8);
+    ctx.stroke();
+    // Paredes y fondo
+    ctx.lineWidth = isHovered || isSelected ? 3.0 : 2.4;
+    ctx.beginPath();
+    ctx.moveTo(tank.x, rimTop);
+    ctx.lineTo(tank.x, tank.bottom);
+    ctx.lineTo(tank.x + tank.width, tank.bottom);
+    ctx.lineTo(tank.x + tank.width, rimTop);
+    ctx.stroke();
+    // Escala de profundidad (cada 0.1 m)
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(17,17,17,0.55)";
+    ctx.font = FONT_SMALL;
+    ctx.fillStyle = "#555555";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const step = 0.1 * ppm;
+    for (let i = 1; top + i * step < tank.bottom - 2; i++) {
+      const y = top + i * step;
+      const major = i % 5 === 0;
+      ctx.beginPath();
+      ctx.moveTo(tank.x, y);
+      ctx.lineTo(tank.x + (major ? 9 : 5), y);
+      ctx.stroke();
+      if (major) ctx.fillText(`${(i * 0.1).toFixed(1)} m`, tank.x + 12, y);
+    }
+    ctx.font = FONT;
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : "#333333";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`${tank.fluidName} · ${tank.density.toFixed(0)} kg/m³`, tank.x + 4, rimTop - 4);
+    if (isSelected) {
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = this.strokeColor;
+      ctx.strokeRect(tank.x - 5, rimTop - 5, tank.width + 10, tank.bottom - rimTop + 5);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#ffffff";
+      ctx.lineWidth = 1.4;
+      [[tank.x + tank.width, (top + tank.bottom) / 2], [tank.x + tank.width / 2, top]].forEach(([hx, hy]) => {
+        ctx.fillRect(hx - 4.5, hy - 4.5, 9, 9);
+        ctx.strokeRect(hx - 4.5, hy - 4.5, 9, 9);
+      });
+    }
+    ctx.restore();
+  },
+
+  /**
+   * Fotopuerta: dos postes con haz láser y lecturas
+   */
+  drawPhotogate(gate, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const { p1, p2 } = gate.getEnds();
+    const u = Vector2D.sub(p2, p1);
+    const len = u.mag();
+    if (len < 1) return;
+    u.mult(1 / len);
+    const n = new Vector2D(-u.y, u.x);
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.save();
+    // Haz
+    ctx.strokeStyle = gate.blockedNow ? "rgba(211,47,47,0.95)" : "rgba(211,47,47,0.55)";
+    ctx.lineWidth = gate.blockedNow ? 2.0 : 1.2;
+    ctx.setLineDash(gate.blockedNow ? [] : [5, 3]);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Postes emisor / receptor
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = "#ffffff";
+    ctx.lineWidth = isHovered || isSelected ? 2.2 : 1.6;
+    [[p1, -1], [p2, 1]].forEach(([p, sgn]) => {
+      const c = Vector2D.add(p, Vector2D.mult(u, sgn * 7));
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(Math.atan2(u.y, u.x));
+      ctx.beginPath();
+      ctx.rect(-7, -6, 14, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-sgn * 7, 0, 2, 0, Math.PI * 2);
+      ctx.fillStyle = gate.blockedNow ? "#d32f2f" : "#111111";
+      ctx.fill();
+      ctx.restore();
+    });
+    if (isSelected) {
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = this.strokeColor;
+      ctx.beginPath();
+      ctx.moveTo(p1.x + n.x * 12, p1.y + n.y * 12);
+      ctx.lineTo(p2.x + n.x * 12, p2.y + n.y * 12);
+      ctx.lineTo(p2.x - n.x * 12, p2.y - n.y * 12);
+      ctx.lineTo(p1.x - n.x * 12, p1.y - n.y * 12);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Lecturas
+    const anchorPt = Vector2D.add(p2, Vector2D.mult(u, 16));
+    // Sólo las lecturas disponibles (el detalle completo está en el inspector)
+    const parts = [];
+    if (gate.lastGateSpeed !== null) parts.push(`v = ${fixed(gate.lastGateSpeed)} m/s`);
+    if (gate.period !== null) parts.push(`T = ${fixed(gate.period, 3)} s`);
+    else if (gate.crossings.length) parts.push(`t = ${fixed(gate.crossings[gate.crossings.length - 1].t, 3)} s`);
+    const lines = [parts.length ? parts.join(" · ") : "—"];
+    labelBox(ctx, anchorPt.x + 4, anchorPt.y - 8, lines, { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#111111" });
+    ctx.restore();
+  },
+
+  /**
+   * Cinta métrica con graduación en metros
+   */
+  drawRuler(ruler, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const ppm = engine.pixelsPerMeter;
+    const d = Vector2D.sub(ruler.p2, ruler.p1);
+    const len = d.mag();
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : "#8d6e00";
+    ctx.save();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isHovered || isSelected ? 2.2 : 1.6;
+    ctx.beginPath();
+    ctx.moveTo(ruler.p1.x, ruler.p1.y);
+    ctx.lineTo(ruler.p2.x, ruler.p2.y);
+    ctx.stroke();
+    if (len > 1) {
+      const u = Vector2D.mult(d, 1 / len);
+      const n = new Vector2D(-u.y, u.x);
+      const step = 0.1 * ppm;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i * step <= len + 0.01; i++) {
+        const t = i * step;
+        const s = i % 10 === 0 ? 9 : (i % 5 === 0 ? 6 : 3.5);
+        const px = ruler.p1.x + u.x * t;
+        const py = ruler.p1.y + u.y * t;
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + n.x * s, py + n.y * s);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    [ruler.p1, ruler.p2].forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    const dxM = d.x / ppm;
+    const dyM = -d.y / ppm;
+    const mid = Vector2D.mult(Vector2D.add(ruler.p1, ruler.p2), 0.5);
+    void dxM; void dyM;
+    labelBox(ctx, mid.x + 8, mid.y + 8, [`${(len / ppm).toFixed(3)} m`], { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#5d4600" });
+    ctx.restore();
+  },
+
+  /**
+   * Lanzador de proyectiles con transportador y trayectoria teórica
+   */
+  drawLauncher(L, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const p = L.position;
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    const th = (L.angleDeg * Math.PI) / 180;
+    ctx.save();
+    if (L.showTheory) this.drawLauncherTheory(L, engine);
+    // Transportador
+    ctx.strokeStyle = "rgba(17,17,17,0.4)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x + 70, p.y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 30, 0, -th, th > 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = FONT_SMALL;
+    ctx.fillStyle = "#333333";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`θ = ${L.angleDeg.toFixed(0)}°`, p.x + 34 * Math.cos(th / 2), p.y - 34 * Math.sin(th / 2) - 2);
+    // Cañón
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(-th);
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isHovered || isSelected ? 2.2 : 1.7;
+    ctx.beginPath();
+    ctx.rect(-6, -7, L.barrelLength + 6, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(L.barrelLength - 8, -7);
+    ctx.lineTo(L.barrelLength - 8, 7);
+    ctx.stroke();
+    ctx.restore();
+    // Montura y ruedas
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isHovered || isSelected ? 2.2 : 1.7;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 16, p.y + 14);
+    ctx.lineTo(p.x, p.y);
+    ctx.lineTo(p.x + 16, p.y + 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    [-11, 11].forEach((wx) => {
+      ctx.beginPath();
+      ctx.arc(p.x + wx, p.y + 17, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    // Manija de puntería
+    const m = L.getMuzzle();
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = isSelected ? "#111111" : "#ffffff";
+    ctx.fill();
+    ctx.stroke();
+    if (isSelected) {
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.font = FONT;
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : "#333333";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(`v₀ = ${L.speed.toFixed(1)} m/s`, p.x - 16, p.y + 26);
+    ctx.restore();
+  },
+
+  /**
+   * Parábola ideal (sin rozamiento) desde la boca del lanzador hasta el suelo
+   */
+  drawLauncherTheory(L, engine) {
+    const ctx = this.ctx;
+    const ppm = engine.pixelsPerMeter;
+    const g = engine.gravityVal * ppm;
+    const m0 = L.getMuzzle();
+    const th = (L.angleDeg * Math.PI) / 180;
+    const vx = L.speed * ppm * Math.cos(th);
+    const vy = -L.speed * ppm * Math.sin(th);
+    const floorY = engine.sheet.height - engine.sheet.padding - L.projRadius;
+    const maxX = engine.sheet.width - engine.sheet.padding;
+    ctx.save();
+    ctx.strokeStyle = "rgba(17,17,17,0.45)";
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(m0.x, m0.y);
+    let last = m0;
+    for (let t = 0.02; t < 20; t += 0.02) {
+      const x = m0.x + vx * t;
+      const y = m0.y + vy * t + 0.5 * g * t * t;
+      if (y > floorY || x > maxX || x < 0 || y < -500) {
+        break;
+      }
+      ctx.lineTo(x, y);
+      last = new Vector2D(x, y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Vértice (altura máxima)
+    if (g > 0 && vy < 0) {
+      const tA = -vy / g;
+      const ax = m0.x + vx * tA;
+      const ay = m0.y + vy * tA + 0.5 * g * tA * tA;
+      ctx.strokeStyle = "rgba(17,17,17,0.6)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ax - 4, ay - 4);
+      ctx.lineTo(ax + 4, ay + 4);
+      ctx.moveTo(ax + 4, ay - 4);
+      ctx.lineTo(ax - 4, ay + 4);
+      ctx.stroke();
+      ctx.font = FONT_SMALL;
+      ctx.fillStyle = "#555555";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`h_máx = ${((m0.y - ay) / ppm).toFixed(2)} m`, ax, ay - 6);
+    }
+    // Punto de impacto
+    ctx.strokeStyle = "rgba(17,17,17,0.6)";
+    ctx.beginPath();
+    ctx.moveTo(last.x, last.y + L.projRadius - 6);
+    ctx.lineTo(last.x, last.y + L.projRadius);
+    ctx.stroke();
+    ctx.font = FONT_SMALL;
+    ctx.fillStyle = "#555555";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`R = ${((last.x - m0.x) / ppm).toFixed(2)} m`, last.x, last.y - 4);
+    ctx.restore();
+  },
+
+  /**
+   * Escala automática (px por unidad física) con valores 1-2-5 e histéresis:
+   * sólo cambia cuando el vector más largo queda fuera de [45, 190] px, para que las flechas no "salten".
+   */
+  autoScale(key, maxVal, targetPx = 110) {
+    this._scales = this._scales || {};
+    const cur = this._scales[key];
+    // Por debajo de un umbral físico la magnitud se considera nula (evita escalas absurdas como 10⁻⁶)
+    const minMeaningful = { v: 1e-3, a: 1e-3, f: 1e-6 }[key] || 1e-9;
+    if (!(maxVal > minMeaningful)) {
+      delete this._scales[key];
+      return null;
+    }
+    if (cur && maxVal * cur >= 45 && maxVal * cur <= 190) return cur;
+    const raw = targetPx / maxVal;
+    const e = Math.floor(Math.log10(raw));
+    const m = raw / Math.pow(10, e);
+    const nm = m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10;
+    this._scales[key] = nm * Math.pow(10, e);
+    return this._scales[key];
+  },
+
+  resetVizScales() {
+    this._scales = {};
+  },
+
+  /**
+   * Rastros de trayectoria que se desvanecen con la antigüedad, con marcas estroboscópicas cada 0.1 s
+   */
+  drawTrails(engine, viz) {
+    const ctx = this.ctx;
+    const tNow = engine.simulationTime;
+    const span = 6; // s visibles con intensidad decreciente
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const [node, pts] of engine.trails) {
+      if (!engine.nodes.includes(node) || pts.length < 2) continue;
+      if (!(viz.trails || node.showTrail)) continue;
+      ctx.lineWidth = 1.3;
+      const alphaOf = (t) => Math.max(0.08, 0.6 * (1 - Math.min(1, (tNow - t) / span)));
+      // Segmentos agrupados por tramos de opacidad (eficiente y con degradado temporal)
+      const chunk = 12;
+      for (let i = 1; i < pts.length; i += chunk) {
+        const j0 = i - 1;
+        const j1 = Math.min(pts.length - 1, i + chunk - 1);
+        ctx.strokeStyle = `rgba(21,101,192,${alphaOf(pts[j1].t).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(pts[j0].x, pts[j0].y);
+        for (let k = j0 + 1; k <= j1; k++) ctx.lineTo(pts[k].x, pts[k].y);
+        ctx.stroke();
+      }
+      let nextT = Math.ceil(pts[0].t * 10 - 1e-6) / 10;
+      for (let i = 0; i < pts.length; i++) {
+        if (pts[i].t + 1e-9 >= nextT) {
+          ctx.fillStyle = `rgba(21,101,192,${Math.min(0.9, alphaOf(pts[i].t) + 0.25).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(pts[i].x, pts[i].y, 2, 0, Math.PI * 2);
+          ctx.fill();
+          nextT += 0.1;
+        }
+      }
+    }
+    ctx.restore();
+  },
+
+  /**
+   * Vectores velocidad y aceleración con escala automática común a todos los cuerpos
+   */
+  drawMotionVectors(engine, viz, inputState = {}) {
+    return this.withLabelPolicy({ priority: 1, droppable: true, maxShift: 46 }, () => this._drawMotionVectors(engine, viz, inputState));
+  },
+
+  _drawMotionVectors(engine, viz, inputState = {}) {
+    const ctx = this.ctx;
+    const ppm = engine.pixelsPerMeter;
+    const movers = engine.nodes.filter((n) => !n.isStatic && !n.isDragging);
+    let maxV = 0;
+    let maxA = 0;
+    for (const n of movers) {
+      maxV = Math.max(maxV, n.velocity.mag() / ppm);
+      if (n.aMeasValid) maxA = Math.max(maxA, Math.hypot(n.aMeasX || 0, n.aMeasY || 0) / ppm);
+    }
+    const sv = viz.velocity ? this.autoScale("v", maxV) : null;
+    const sa = viz.acceleration ? this.autoScale("a", maxA) : null;
+    const showLabelsFor = (n) => movers.length <= 3 || inputState.selectedEntity === n || inputState.hoveredNode === n;
+    ctx.save();
+    for (const n of movers) {
+      const p = n.position;
+      if (sv) {
+        const sx = (n.velocity.x / ppm) * sv;
+        const sy = (n.velocity.y / ppm) * sv;
+        const len = Math.hypot(sx, sy);
+        if (len > 3) {
+          const k = len > 240 ? 240 / len : 1;
+          arrow(ctx, p.x, p.y, p.x + sx * k, p.y + sy * k, COLOR_V, 2.2);
+          if (showLabelsFor(n)) {
+            ctx.font = FONT_SMALL;
+            ctx.fillStyle = COLOR_V;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "bottom";
+            ctx.fillText(`v = ${(n.velocity.mag() / ppm).toFixed(2)} m/s`, p.x + sx * k + 4, p.y + sy * k - 2);
+          }
+        }
+      }
+      if (sa && n.aMeasValid) {
+        const ax = ((n.aMeasX || 0) / ppm) * sa;
+        const ay = ((n.aMeasY || 0) / ppm) * sa;
+        const len = Math.hypot(ax, ay);
+        if (len > 3) {
+          const k = len > 240 ? 240 / len : 1;
+          arrow(ctx, p.x, p.y, p.x + ax * k, p.y + ay * k, COLOR_A, 2.2, true);
+          if (showLabelsFor(n)) {
+            ctx.font = FONT_SMALL;
+            ctx.fillStyle = COLOR_A;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "top";
+            ctx.fillText(`a = ${(Math.hypot(n.aMeasX || 0, n.aMeasY || 0) / ppm).toFixed(2)} m/s²`, p.x + ax * k + 4, p.y + ay * k + 2);
+          }
+        }
+      }
+    }
+    ctx.restore();
+  },
+
+  /**
+   * Velocidad inicial v₀ (condición inicial) mientras el montaje está en t = 0, con la misma escala que v
+   */
+  drawInitialVelocities(engine) {
+    if (engine.simulationTime > 1e-9) return;
+    const ctx = this.ctx;
+    const bodies = engine.nodes.filter((n) => n.type === "body" && n.v0Speed > 0);
+    if (bodies.length === 0) return;
+    const sv = this.autoScale("v", Math.max(...bodies.map((n) => n.v0Speed))) || 25;
+    for (const n of bodies) {
+      const a = (n.v0Angle * Math.PI) / 180;
+      const len = Math.min(240, n.v0Speed * sv);
+      const x2 = n.position.x + Math.cos(a) * len;
+      const y2 = n.position.y - Math.sin(a) * len;
+      arrow(ctx, n.position.x, n.position.y, x2, y2, COLOR_V, 1.6, true);
+      ctx.save();
+      ctx.font = FONT_SMALL;
+      ctx.fillStyle = COLOR_V;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`v₀ = ${n.v0Speed.toFixed(2)} m/s`, x2 + 4, y2 - 2);
+      ctx.restore();
+    }
+  },
+
+  /**
+   * Cuerpos a los que se dibuja el DCL: la masa seleccionada, la señalada con el puntero,
+   * o todas si hay pocas (≤ 4) y ninguna está seleccionada.
+   */
+  freeBodyTargets(engine, inputState = {}) {
+    const sel = inputState.selectedEntity;
+    if (sel && sel.type === "body" && engine.nodes.includes(sel)) return [sel];
+    const hov = inputState.hoveredNode;
+    if (hov && hov.type === "body" && !hov.isStatic) return [hov];
+    const bodies = engine.nodes.filter((n) => n.type === "body" && !n.isStatic);
+    return bodies.length <= 4 ? bodies : [];
+  },
+
+  /**
+   * Diagramas de cuerpo libre con una escala de fuerzas común y rótulos sin solapamiento
+   */
+  drawFreeBodyDiagrams(engine, inputState = {}) {
+    const targets = this.freeBodyTargets(engine, inputState);
+    this._fbdInfo = { count: targets.length, pending: false };
+    if (targets.length === 0) return;
+    const sets = targets.map((n) => ({ n, data: computeForceBreakdown(engine, n) })).filter((x) => x.data && x.data.forces.length);
+    let maxF = 0;
+    for (const { data } of sets) {
+      for (const f of data.forces) maxF = Math.max(maxF, Math.hypot(f.fx, f.fy));
+      if (data.pending) this._fbdInfo.pending = true;
+    }
+    const scale = this.autoScale("f", maxF, 95);
+    if (!scale) return;
+    const ctx = this.ctx;
+    ctx.save();
+    for (const { n, data } of sets) {
+      const p = n.position;
+      ctx.strokeStyle = "rgba(106,27,154,0.35)";
+      ctx.setLineDash([2, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, (n.radius || 20) + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = FONT_SMALL;
+      ctx.textBaseline = "top";
+      for (const f of data.forces) {
+        const mag = Math.hypot(f.fx, f.fy);
+        let k = 1;
+        if (mag * scale > 260) k = 260 / (mag * scale);
+        const x2 = p.x + f.fx * scale * k;
+        const y2 = p.y + f.fy * scale * k;
+        arrow(ctx, p.x, p.y, x2, y2, COLOR_F, 2.2);
+        const txt = `${f.sym} = ${mag < 0.01 ? (mag * 1000).toFixed(2) + " mN" : mag.toFixed(2) + " N"}`;
+        ctx.fillStyle = COLOR_F;
+        ctx.textAlign = f.fx >= 0 ? "left" : "right";
+        ctx.textBaseline = f.fy >= 0 ? "top" : "bottom";
+        ctx.fillText(txt, x2 + (f.fx >= 0 ? 4 : -4), y2 + (f.fy >= 0 ? 3 : -3));
+      }
+      if (data.net) {
+        const nx = data.net.fx * scale;
+        const ny = data.net.fy * scale;
+        if (Math.hypot(nx, ny) > 3) {
+          arrow(ctx, p.x, p.y, p.x + nx, p.y + ny, "rgba(17,17,17,0.6)", 1.4, true);
+          const netMag = Math.hypot(data.net.fx, data.net.fy);
+          const txt = `ΣF = m·a = ${netMag < 0.01 ? (netMag * 1000).toFixed(2) + " mN" : netMag.toFixed(2) + " N"}`;
+          ctx.fillStyle = "#444444";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText(txt, p.x + nx + 6, p.y + ny + 4);
+        }
+      }
+    }
+    ctx.restore();
+  },
+
+  /** Compatibilidad: DCL de un único cuerpo */
+  drawFreeBodyDiagram(engine, node) {
+    this.drawFreeBodyDiagrams(engine, { selectedEntity: node });
+  },
+
+  /**
+   * Leyenda en pantalla de las capas activas, con barras de escala en unidades físicas
+   */
+  drawVizLegend(engine, inputState = {}) {
+    // Sin cuerpos móviles no hay magnitudes que escalar: el lienzo queda limpio
+    if (!engine.nodes.some((n) => !n.isStatic)) return;
+    const viz = this.viz || {};
+    const rows = [];
+    const zoom = this.camera.zoom;
+    const scaleBar = (key, unit, color, dashed, label, extra) => {
+      const s = this._scales && this._scales[key];
+      if (!s) { rows.push({ color, label, text: "—" }); return; }
+      // Valor de referencia 1-2-5 cuya barra mida entre 30 y 75 px en pantalla
+      let U = 1;
+      const raw = 50 / (s * zoom);
+      const e = Math.floor(Math.log10(raw));
+      const m = raw / Math.pow(10, e);
+      U = (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * Math.pow(10, e);
+      rows.push({ color, label, bar: U * s * zoom, dashed, text: `${U >= 1 ? U : U.toPrecision(1)} ${unit}` });
+    };
+    // Leyenda mínima: sólo las magnitudes con escala (el resto de capas se explica por sí mismo)
+    if (viz.velocity) scaleBar("v", "m/s", COLOR_V, false, "v");
+    if (viz.acceleration) scaleBar("a", "m/s²", COLOR_A, true, "a", "—");
+    if (viz.freeBody && this._fbdInfo && this._fbdInfo.count > 0) scaleBar("f", "N", COLOR_F, false, "F", "—");
+    if (rows.length === 0) return;
+
+    const ctx = this.ctx;
+    const lh = 15;
+    // Ancho según el contenido (columna de nombre + barra + texto), para que nada se desborde
+    ctx.save();
+    ctx.font = FONT_SMALL;
+    let wText = 0;
+    for (const r of rows) wText = Math.max(wText, ctx.measureText(r.text).width + (r.bar ? Math.max(8, Math.min(90, r.bar)) + 6 : 0));
+    ctx.restore();
+    const w = Math.ceil(30 + wText + 10);
+    const h = rows.length * lh + 8;
+    // Ubicación: la primera esquina/zona libre de objetos y paneles (abajo-izq., abajo-centro, arriba-centro, abajo-der.)
+    const W = this.width;
+    const H = this.height;
+    const spots = [
+      { x: 18, y: H - h - 60 },
+      { x: Math.round(W / 2 - w / 2), y: H - h - 16 },
+      { x: Math.round(W / 2 - w / 2), y: 64 },
+      { x: W - w - 18, y: H - h - 60 }
+    ];
+    let x0 = spots[0].x;
+    let y0 = spots[0].y;
+    if (this._collectObstacles) {
+      const prevLegend = this._legendRect;
+      this._legendRect = null;
+      const obs = this._collectObstacles(engine);
+      let bestScore = Infinity;
+      for (const sp of spots) {
+        const r = { x: sp.x, y: sp.y, w, h };
+        let sc = 0;
+        for (const c of obs.circles) {
+          const cx = Math.max(r.x, Math.min(c.x, r.x + r.w));
+          const cy = Math.max(r.y, Math.min(c.y, r.y + r.h));
+          if ((cx - c.x) ** 2 + (cy - c.y) ** 2 < c.r * c.r) sc += 3;
+        }
+        for (const sg of obs.segs) {
+          const mx = (sg.x1 + sg.x2) / 2, my = (sg.y1 + sg.y2) / 2;
+          for (const [px, py] of [[sg.x1, sg.y1], [sg.x2, sg.y2], [mx, my]]) {
+            if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) sc += 1;
+          }
+        }
+        for (const q of obs.rects) {
+          if (r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y) sc += q.hud ? 5 : 2;
+        }
+        for (const L of (this._labels || [])) {
+          if (L.anchor && L.anchor.x >= r.x && L.anchor.x <= r.x + r.w && L.anchor.y >= r.y && L.anchor.y <= r.y + r.h) sc += L.priority >= 2 ? 2 : 0;
+        }
+        if (sc < bestScore) { bestScore = sc; x0 = sp.x; y0 = sp.y; }
+        if (sc === 0) break;
+      }
+      this._legendRect = prevLegend;
+    }
+    this._legendRect = { x: x0 - 3, y: y0 - 3, w: w + 6, h: h + 6 };
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.93)";
+    ctx.strokeStyle = "#111111";
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(x0, y0, w, h);
+    ctx.strokeRect(x0, y0, w, h);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = 'bold 10px "SF Mono", monospace';
+    rows.forEach((r, i) => {
+      const y = y0 + 5 + i * lh;
+      ctx.fillStyle = r.color;
+      ctx.fillText(r.label, x0 + 8, y);
+      ctx.font = FONT_SMALL;
+      let tx = x0 + 24;
+      if (r.bar) {
+        const L = Math.max(8, Math.min(90, r.bar));
+        arrow(ctx, tx, y + 5, tx + L, y + 5, r.color, 2, r.dashed, 5);
+        tx += L + 6;
+      }
+      ctx.fillStyle = "#333333";
+      ctx.fillText(r.text, tx, y);
+      ctx.font = 'bold 10px "SF Mono", monospace';
+    });
+    ctx.restore();
+  },
+
+  /**
+   * Campo eléctrico: malla de flechas con longitud en escala logarítmica
+   */
+  drawElectricField(engine) {
+    if (!sceneHasCharges(engine)) return;
+    const ctx = this.ctx;
+    const sheet = this.sheet;
+    const step = 44;
+    const sources = fieldSourceCharges(engine);
+    ctx.save();
+    for (let y = sheet.padding + step / 2; y < sheet.height - sheet.padding; y += step) {
+      for (let x = sheet.padding + step / 2; x < sheet.width - sheet.padding; x += step) {
+        const E = electricFieldAt(engine, { x, y }, sources);
+        if (!E) continue;
+        const mag = Math.hypot(E.ex, E.ey);
+        if (mag < 1e-3) continue;
+        const L = Math.max(4, Math.min(19, 5 + 6 * (Math.log10(mag) - 3.5)));
+        const alpha = Math.max(0.15, Math.min(0.85, 0.2 + 0.25 * (Math.log10(mag) - 3.5)));
+        const ux = E.ex / mag;
+        const uy = E.ey / mag;
+        arrow(ctx, x - ux * L / 2, y - uy * L / 2, x + ux * L / 2, y + uy * L / 2, `rgba(106,27,154,${alpha.toFixed(2)})`, 1.1, false, 4);
+      }
+    }
+    ctx.restore();
+  },
+
+  /**
+   * Dibuja un instrumento según su tipo
+   */
+  drawInstrument(inst, engine, isHovered, isSelected, isDeleteMode) {
+    if (inst.hidden) return;
+    if (inst.type === "photogate") this.drawPhotogate(inst, isHovered, isSelected, isDeleteMode);
+    else if (inst.type === "ruler") this.drawRuler(inst, engine, isHovered, isSelected, isDeleteMode);
+    else if (inst.type === "launcher") this.drawLauncher(inst, engine, isHovered, isSelected, isDeleteMode);
+    else if (inst.type === "string") this.drawWaveString(inst, engine, isHovered, isSelected, isDeleteMode);
+  },
+
+  /** Capa de fondo: regiones de campo y cubeta de ondas (por debajo de los cuerpos) */
+  drawBackgroundInstrument(inst, engine, isHovered, isSelected, isDeleteMode) {
+    if (inst.type === "fluid") this.drawFluid(inst, engine, isHovered, isSelected, isDeleteMode);
+    else if (inst.type === "efield") this.drawEFieldRegion(inst, engine, isHovered, isSelected, isDeleteMode);
+    else if (inst.type === "bfield") this.drawBFieldRegion(inst, engine, isHovered, isSelected, isDeleteMode);
+    else if (inst.type === "ripple") this.drawRippleTank(inst, engine, isHovered, isSelected, isDeleteMode);
+  },
+
+  /** Clave del estado de las fuentes de campo (para no recalcular líneas si nada cambió) */
+  fieldKey(engine) {
+    let k = "";
+    for (const n of fieldSourceCharges(engine)) k += `${n.position.x.toFixed(1)},${n.position.y.toFixed(1)},${n.charge};`;
+    for (const r of engine.instruments) if (r.type === "efield") k += `E${r.x},${r.y},${r.width},${r.height},${r.magnitude},${r.direction};`;
+    return k;
+  },
+
+  /**
+   * Líneas de campo eléctrico con flechas de sentido (de + a −)
+   */
+  drawFieldLines(engine) {
+    if (!sceneHasPointCharges(engine)) return;
+    const key = this.fieldKey(engine);
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    // Recalcular cuando cambian las fuentes, como máximo ~14 veces por segundo mientras se mueven
+    if (this._fieldLinesKey !== key && (!this._fieldLines || now - (this._fieldLinesT || 0) > 70)) {
+      this._fieldLines = computeFieldLines(engine);
+      this._fieldLinesKey = key;
+      this._fieldLinesT = now;
+    }
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = "rgba(74, 20, 140, 0.62)";
+    ctx.fillStyle = "rgba(74, 20, 140, 0.8)";
+    ctx.lineWidth = 1.1;
+    for (const line of this._fieldLines) {
+      const pts = line.pts;
+      if (pts.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+      // Flechas de sentido a lo largo de la línea (sentido de E)
+      for (let i = 18; i < pts.length - 2; i += 34) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        const L = Math.hypot(dx, dy) || 1;
+        dx = (dx / L) * line.sign;
+        dy = (dy / L) * line.sign;
+        const h = 5;
+        ctx.beginPath();
+        ctx.moveTo(a.x + dx * h, a.y + dy * h);
+        ctx.lineTo(a.x - dx * h - dy * h * 0.55, a.y - dy * h + dx * h * 0.55);
+        ctx.lineTo(a.x - dx * h + dy * h * 0.55, a.y - dy * h - dx * h * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  },
+
+  /**
+   * Equipotenciales de las cargas puntuales (marching squares sobre una malla de V)
+   * Niveles: V_i = ±k·Q_ref / r_i para radios r_i de referencia, con rótulo en voltios.
+   */
+  drawEquipotentials(engine) {
+    if (!sceneHasPointCharges(engine)) return;
+    const sheet = this.sheet;
+    const key = this.fieldKey(engine) + "|V";
+    const step = 8;
+    const nx = Math.ceil(sheet.width / step) + 1;
+    const ny = Math.ceil(sheet.height / step) + 1;
+    const nowE = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (this._equiKey !== key && (!this._equi || nowE - (this._equiT || 0) > 120)) {
+      this._equiT = nowE;
+      const V = new Float64Array(nx * ny);
+      const sources = fieldSourceCharges(engine);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) V[j * nx + i] = potentialAt(engine, { x: i * step, y: j * step }, sources);
+      const qRef = Math.max(...sources.map((n) => Math.abs(n.charge)));
+      const levels = [];
+      for (const r of [0.25, 0.4, 0.6, 0.9, 1.3, 1.9, 2.8, 4.0]) {
+        const v = (K_COULOMB * qRef * 1e-6) / r;
+        levels.push(v, -v);
+      }
+      levels.push(0);
+      const segs = [];
+      for (const lv of levels) {
+        const list = [];
+        for (let j = 0; j < ny - 1; j++) {
+          for (let i = 0; i < nx - 1; i++) {
+            const v0 = V[j * nx + i], v1 = V[j * nx + i + 1], v2 = V[(j + 1) * nx + i + 1], v3 = V[(j + 1) * nx + i];
+            const c = (v0 > lv ? 1 : 0) | (v1 > lv ? 2 : 0) | (v2 > lv ? 4 : 0) | (v3 > lv ? 8 : 0);
+            if (c === 0 || c === 15) continue;
+            const x = i * step, y = j * step;
+            const lerp = (a, b) => (Math.abs(b - a) < 1e-12 ? 0.5 : (lv - a) / (b - a));
+            const e = [
+              { x: x + lerp(v0, v1) * step, y },
+              { x: x + step, y: y + lerp(v1, v2) * step },
+              { x: x + lerp(v3, v2) * step, y: y + step },
+              { x, y: y + lerp(v0, v3) * step }
+            ];
+            const table = { 1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]], 5: [[3, 2], [0, 1]], 6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[0, 2]], 10: [[0, 3], [1, 2]], 11: [[1, 2]], 12: [[1, 3]], 13: [[0, 1]], 14: [[0, 3]] };
+            for (const [a, b] of table[c]) list.push(e[a], e[b]);
+          }
+        }
+        segs.push({ lv, list });
+      }
+      this._equi = segs;
+      this._equiKey = key;
+    }
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.font = '8px "SF Mono", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const { lv, list } of this._equi) {
+      ctx.strokeStyle = lv > 0 ? "rgba(183, 28, 28, 0.45)" : (lv < 0 ? "rgba(21, 101, 192, 0.5)" : "rgba(17,17,17,0.35)");
+      ctx.beginPath();
+      for (let k = 0; k < list.length; k += 2) {
+        ctx.moveTo(list[k].x, list[k].y);
+        ctx.lineTo(list[k + 1].x, list[k + 1].y);
+      }
+      ctx.stroke();
+      // Rótulo del nivel en un segmento representativo
+      if (list.length > 40) {
+        const p = list[Math.floor(list.length / 2) & ~1];
+        const txt = `${lv >= 0 ? "+" : ""}${Math.abs(lv) >= 1000 ? (lv / 1000).toFixed(0) + " kV" : lv.toFixed(0) + " V"}`;
+        ctx.fillStyle = lv > 0 ? "#b71c1c" : (lv < 0 ? "#0d47a1" : "#333333");
+        this.withLabelPolicy({ priority: 0, droppable: true, maxShift: 14 }, () => ctx.fillText(txt, p.x, p.y));
+      }
+    }
+    ctx.restore();
+  },
+
+  /**
+   * Condensador de placas paralelas: placas con signo, líneas de campo paralelas y ΔV
+   */
+  drawEFieldRegion(reg, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const ppm = engine.pixelsPerMeter;
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    const d = reg.dir;
+    const { x, y, width: w, height: h } = reg;
+    ctx.save();
+    ctx.fillStyle = "rgba(106, 27, 154, 0.04)";
+    ctx.fillRect(x, y, w, h);
+    // Líneas de campo uniformes (de la placa + a la placa −)
+    ctx.strokeStyle = "rgba(106, 27, 154, 0.38)";
+    ctx.fillStyle = "rgba(106, 27, 154, 0.55)";
+    ctx.lineWidth = 1;
+    const spacing = 40;
+    if (d.x === 0) {
+      for (let lx = x + spacing / 2; lx < x + w; lx += spacing) {
+        ctx.beginPath(); ctx.moveTo(lx, y + 6); ctx.lineTo(lx, y + h - 6); ctx.stroke();
+        const my = y + h / 2;
+        ctx.beginPath(); ctx.moveTo(lx, my + d.y * 6); ctx.lineTo(lx - 4, my - d.y * 3); ctx.lineTo(lx + 4, my - d.y * 3); ctx.closePath(); ctx.fill();
+      }
+    } else {
+      for (let ly = y + spacing / 2; ly < y + h; ly += spacing) {
+        ctx.beginPath(); ctx.moveTo(x + 6, ly); ctx.lineTo(x + w - 6, ly); ctx.stroke();
+        const mx = x + w / 2;
+        ctx.beginPath(); ctx.moveTo(mx + d.x * 6, ly); ctx.lineTo(mx - d.x * 3, ly - 4); ctx.lineTo(mx - d.x * 3, ly + 4); ctx.closePath(); ctx.fill();
+      }
+    }
+    // Placas: la positiva es la de origen del campo
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isHovered || isSelected ? 4 : 3.2;
+    const plates = d.x === 0
+      ? [{ a: [x, y], b: [x + w, y], sign: d.y > 0 ? "+" : "−" }, { a: [x, y + h], b: [x + w, y + h], sign: d.y > 0 ? "−" : "+" }]
+      : [{ a: [x, y], b: [x, y + h], sign: d.x > 0 ? "+" : "−" }, { a: [x + w, y], b: [x + w, y + h], sign: d.x > 0 ? "−" : "+" }];
+    ctx.font = 'bold 12px "SF Mono", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const pl of plates) {
+      ctx.beginPath(); ctx.moveTo(pl.a[0], pl.a[1]); ctx.lineTo(pl.b[0], pl.b[1]); ctx.stroke();
+      ctx.fillStyle = pl.sign === "+" ? "#b71c1c" : "#0d47a1";
+      const n = Math.max(2, Math.floor((d.x === 0 ? w : h) / 50));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n;
+        const px = pl.a[0] + (pl.b[0] - pl.a[0]) * t;
+        const py = pl.a[1] + (pl.b[1] - pl.a[1]) * t;
+        const off = d.x === 0 ? [0, (pl.a[1] === y ? -9 : 9)] : [(pl.a[0] === x ? -9 : 9), 0];
+        this.withExemptText(() => ctx.fillText(pl.sign, px + off[0], py + off[1]));
+      }
+    }
+    if (isSelected) {
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = this.strokeColor;
+      ctx.strokeRect(x - 4, y - 4, w + 8, h + 8);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x + w - 5, y + h - 5, 10, 10);
+      ctx.strokeRect(x + w - 5, y + h - 5, 10, 10);
+    }
+    const gap = reg.gapPx / ppm;
+    // Equipotenciales entre placas: planos paralelos a ellas, V = E·(d − s) tomando V = 0 en la placa −
+    if (this.viz && this.viz.equipotentials && reg.magnitude > 0) {
+      const dv = reg.magnitude * gap;
+      const raw = dv / 5;
+      const e10 = Math.pow(10, Math.floor(Math.log10(raw)));
+      const m = raw / e10;
+      const step = (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e10;
+      ctx.save();
+      ctx.strokeStyle = "rgba(183, 28, 28, 0.5)";
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.font = '8px "SF Mono", monospace';
+      ctx.fillStyle = "#b71c1c";
+      for (let V = step; V < dv - 1e-9; V += step) {
+        const sPx = (1 - V / dv) * reg.gapPx; // distancia desde la placa + a lo largo del campo
+        ctx.beginPath();
+        if (d.x === 0) {
+          const ly = d.y > 0 ? y + sPx : y + h - sPx;
+          ctx.moveTo(x, ly); ctx.lineTo(x + w, ly);
+          ctx.stroke();
+          ctx.textAlign = "right";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(`${+V.toPrecision(3)} V`, x + w - 4, ly - 1);
+        } else {
+          const lx = d.x > 0 ? x + sPx : x + w - sPx;
+          ctx.moveTo(lx, y); ctx.lineTo(lx, y + h);
+          ctx.stroke();
+          ctx.textAlign = "left";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(`${+V.toPrecision(3)} V`, lx + 2, y + h - 4);
+        }
+      }
+      ctx.restore();
+    }
+    labelBox(ctx, x + 6, y + 8, [`E = ${reg.magnitude.toFixed(1)} N/C · ΔV = ${(reg.magnitude * gap).toFixed(1)} V`], { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#4a148c" });
+    ctx.restore();
+  },
+
+  /**
+   * Región de campo magnético uniforme: ⊙ saliente / ⊗ entrante
+   */
+  drawBFieldRegion(reg, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const { x, y, width: w, height: h } = reg;
+    const col = isDeleteMode && isHovered ? this.accentDeleteColor : "rgba(0, 96, 100, 0.55)";
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 96, 100, 0.035)";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = isHovered || isSelected ? 2 : 1.3;
+    ctx.setLineDash([7, 4]);
+    ctx.strokeRect(x, y, w, h);
+    ctx.setLineDash([]);
+    const sp = 46;
+    ctx.lineWidth = 1;
+    for (let py = y + sp / 2; py < y + h; py += sp) {
+      for (let px = x + sp / 2; px < x + w; px += sp) {
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+        if (reg.bz >= 0) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(px - 3, py - 3); ctx.lineTo(px + 3, py + 3);
+          ctx.moveTo(px + 3, py - 3); ctx.lineTo(px - 3, py + 3);
+          ctx.stroke();
+        }
+      }
+    }
+    if (isSelected) {
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = this.strokeColor;
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(x + w - 5, y + h - 5, 10, 10);
+      ctx.strokeRect(x + w - 5, y + h - 5, 10, 10);
+    }
+    labelBox(ctx, x + w - 6, y + h - 22, [`B = ${Math.abs(reg.bz).toFixed(2)} T ${reg.bz >= 0 ? "⊙" : "⊗"}`], { alignRight: true, color: isDeleteMode && isHovered ? this.accentDeleteColor : "#004d40" });
+    ctx.restore();
+  },
+
+  /**
+   * Cuerda tensa: generador, perfil de la onda, extremo (fijo / libre / absorbente), sonda y envolvente
+   */
+  drawWaveString(s, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const ppm = engine.pixelsPerMeter;
+    const N = s.segments;
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    const xEnd = s.x0 + s.length;
+    ctx.save();
+    // Línea de equilibrio
+    ctx.strokeStyle = "rgba(17,17,17,0.2)";
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(xEnd, s.y0); ctx.stroke();
+    ctx.setLineDash([]);
+    // Envolvente de amplitud (patrón estacionario)
+    ctx.fillStyle = "rgba(21, 101, 192, 0.08)";
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) ctx.lineTo(s.x0 + (i / N) * s.length, s.y0 - s.envelope[i] * ppm);
+    for (let i = N; i >= 0; i--) ctx.lineTo(s.x0 + (i / N) * s.length, s.y0 + s.envelope[i] * ppm);
+    ctx.closePath();
+    ctx.fill();
+    // Nodos teóricos con extremo fijo (cada λ/2 desde el extremo derecho)
+    if (s.leftMode === "sine" && s.rightMode === "fixed" && s.frequency > 0) {
+      const halfLam = (s.speed / s.frequency / 2) * ppm;
+      ctx.fillStyle = "rgba(183, 28, 28, 0.7)";
+      ctx.font = '8px "SF Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let xn = xEnd; xn >= s.x0 - 1; xn -= halfLam) {
+        ctx.fillRect(xn - 0.75, s.y0 + 4, 1.5, 7);
+        ctx.fillText("N", xn, s.y0 + 12);
+      }
+    }
+    // Cuerda
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isHovered || isSelected ? 2.6 : 2;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const px = s.x0 + (i / N) * s.length;
+      const py = s.y0 - s.y[i] * ppm;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    // Generador (vibrador)
+    const gy = s.y0 - s.y[0] * ppm;
+    ctx.fillStyle = "#ffffff";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.rect(s.x0 - 38, s.y0 - 22, 30, 44);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(s.x0 - 31, s.y0);
+    for (let k = 0; k <= 16; k++) ctx.lineTo(s.x0 - 31 + k, s.y0 - 6 * Math.sin((k / 16) * 2 * Math.PI));
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(s.x0 - 8, gy); ctx.lineTo(s.x0, gy); ctx.stroke();
+    ctx.beginPath(); ctx.arc(s.x0, gy, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Extremo derecho
+    ctx.strokeStyle = stroke;
+    if (s.rightMode === "fixed") {
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(xEnd, s.y0 - 24); ctx.lineTo(xEnd, s.y0 + 24); ctx.stroke();
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      for (let k = -24; k < 24; k += 6) { ctx.moveTo(xEnd, s.y0 + k); ctx.lineTo(xEnd + 7, s.y0 + k + 6); }
+      ctx.stroke();
+    } else if (s.rightMode === "free") {
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(xEnd + 4, s.y0 - 60); ctx.lineTo(xEnd + 4, s.y0 + 60); ctx.stroke();
+      const ey = s.y0 - s.y[N] * ppm;
+      ctx.beginPath(); ctx.arc(xEnd + 4, ey, 5, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill(); ctx.stroke();
+    } else {
+      const grd = ctx.createLinearGradient(xEnd, 0, xEnd + 40, 0);
+      grd.addColorStop(0, "rgba(17,17,17,0.05)");
+      grd.addColorStop(1, "rgba(17,17,17,0.35)");
+      ctx.fillStyle = grd;
+      ctx.fillRect(xEnd, s.y0 - 26, 40, 52);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(xEnd, s.y0 - 26, 40, 52);
+    }
+    // Sonda
+    const ip = Math.round(s.probe * N);
+    const pp = s.pointAt(ip, ppm);
+    ctx.fillStyle = "#e65100";
+    ctx.beginPath(); ctx.arc(pp.x, pp.y, 3.5, 0, Math.PI * 2); ctx.fill();
+    if (isSelected) {
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = this.strokeColor;
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(s.x0 - 44, s.y0 - 70, s.length + 92, 140);
+      ctx.setLineDash([]);
+    }
+    const lam = s.frequency > 0 ? s.speed / s.frequency : null;
+    const vals = [`v = ${s.speed.toFixed(2)} m/s`];
+    if (s.leftMode === "sine") vals.push(`f = ${s.frequency.toFixed(2)} Hz`, `λ = ${lam ? lam.toFixed(2) : "—"} m`);
+    labelBox(ctx, s.x0 - 38, s.y0 + 34, [vals.join(" · ")], { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#111111" });
+    ctx.restore();
+  },
+
+  /**
+   * Cubeta de ondas: mapa de elongación (o intensidad media), obstáculos, fuentes y direcciones teóricas
+   */
+  drawRippleTank(t, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const { nx, ny } = t;
+    if (!this._rippleCanvas) this._rippleCanvas = document.createElement("canvas");
+    const off = this._rippleCanvas;
+    if (off.width !== nx || off.height !== ny) {
+      off.width = nx;
+      off.height = ny;
+      this._rippleImg = null;
+    }
+    const octx = off.getContext("2d");
+    if (!this._rippleImg) this._rippleImg = octx.createImageData(nx, ny);
+    const img = this._rippleImg;
+    const data = img.data;
+    let scale = 1;
+    if (t.showIntensity) {
+      // Normalización con la región de interés: tras las rendijas (la onda incidente es mucho más intensa)
+      const slit = t.mode === "double_slit" || t.mode === "single_slit";
+      const iMin = slit ? t.barrierCol + 6 : 0;
+      let m = 0;
+      for (let k = 0; k < t.intensity.length; k += 3) {
+        if (t.damp[k] || (k % nx) < iMin) continue;
+        if (t.intensity[k] > m) m = t.intensity[k];
+      }
+      scale = m > 0 ? 1 / m : 1;
+    }
+    for (let k = 0; k < nx * ny; k++) {
+      let r, g, b;
+      if (t.wall[k]) { r = 17; g = 17; b = 17; }
+      else if (t.showIntensity) {
+        const v = Math.min(1, Math.sqrt(t.intensity[k] * scale));
+        r = 255 - v * 229; g = 255 - v * 220; b = 255 - v * 129;
+      } else {
+        const v = Math.max(-1, Math.min(1, t.u[k] * 2.2));
+        if (v >= 0) { r = 245 - v * 219; g = 247 - v * 212; b = 250 - v * 124; }
+        else { r = 245 + v * 10; g = 247 + v * 6; b = 250 + v * 2; }
+      }
+      const o = k * 4;
+      data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, t.x, t.y, nx * t.cell, ny * t.cell);
+    // Borde y capa absorbente
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.lineWidth = isHovered || isSelected ? 2.6 : 2;
+    ctx.strokeRect(t.x, t.y, nx * t.cell, ny * t.cell);
+    ctx.strokeStyle = "rgba(17,17,17,0.2)";
+    ctx.setLineDash([2, 4]);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(t.x + 14 * t.cell, t.y + 14 * t.cell, (nx - 28) * t.cell, (ny - 28) * t.cell);
+    ctx.setLineDash([]);
+    // Fuentes
+    for (const src of t.sourceCells()) {
+      const px = t.x + (src.i + 0.5) * t.cell;
+      const py = t.y + (src.j + 0.5) * t.cell;
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#111111";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#e65100";
+      ctx.beginPath(); ctx.arc(px, py, 2, 0, Math.PI * 2); ctx.fill();
+    }
+    // Direcciones teóricas: máximos (d·senθ = mλ) o mínimos de difracción (a·senθ = mλ)
+    if (t.showTheory) {
+      const o = t.theoryOrigin();
+      const R = Math.max(nx, ny) * t.cell;
+      ctx.lineWidth = 1.1;
+      ctx.font = '9px "SF Mono", monospace';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(t.x, t.y, nx * t.cell, ny * t.cell);
+      ctx.clip();
+      for (const a of t.theoryAngles()) {
+        const isMax = a.kind === "max";
+        ctx.strokeStyle = isMax ? "rgba(230, 81, 0, 0.85)" : "rgba(17, 17, 17, 0.7)";
+        ctx.setLineDash(isMax ? [8, 5] : [3, 4]);
+        const ex = o.x + R * Math.cos(a.th);
+        const ey = o.y - R * Math.sin(a.th);
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(ex, ey); ctx.stroke();
+        const lx = o.x + 0.36 * t.width * Math.cos(a.th);
+        const ly = o.y - 0.36 * t.width * Math.sin(a.th);
+        ctx.fillStyle = isMax ? "#bf360c" : "#111111";
+        this.withLabelPolicy({ priority: 1, droppable: true, maxShift: 22 }, () => ctx.fillText(`${(a.th * 180 / Math.PI).toFixed(0)}°`, lx + 6, ly));
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (isSelected) {
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = this.strokeColor;
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(t.x + nx * t.cell - 5, t.y + ny * t.cell - 5, 10, 10);
+      ctx.strokeRect(t.x + nx * t.cell - 5, t.y + ny * t.cell - 5, 10, 10);
+    }
+    labelBox(ctx, t.x + 6, t.y + 6, [
+      `λ = ${t.wavelength.toFixed(2)} m` + (t.mode === "single_slit" ? ` · a = ${t.slitWidth.toFixed(2)} m` : (t.mode === "one_source" ? "" : ` · d = ${t.separation.toFixed(2)} m`))
+    ]);
+    ctx.restore();
+  }
+});
+
+
+/* ==========================================================================
+   FILE: js/lab_labels.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * lab_labels.js — Capa de rótulos legibles y sin obstrucciones
+ *
+ * Durante el dibujo de la escena, todo texto del lienzo se captura en lugar de
+ * pintarse. Al final del fotograma se resuelve su ubicación:
+ *  - se dibuja por encima de todos los objetos, con fondo blanco translúcido;
+ *  - en coordenadas de pantalla y con un tamaño mínimo legible (independiente del zoom);
+ *  - se recoloca alrededor de su punto de anclaje para no solaparse con cuerpos,
+ *    conectores, vectores, paneles flotantes ni con otros rótulos (línea guía si se desplaza);
+ *  - los rótulos secundarios (marcas de ejes, niveles de equipotenciales) se omiten si no caben.
+ * ============================================================================
+ */
+
+
+
+const DEFAULT_POLICY = { priority: 2, movable: true, droppable: false, maxShift: 220 };
+
+function parseFontPx(font) {
+  const m = /(\d+(?:\.\d+)?)px/.exec(font || "");
+  return m ? parseFloat(m[1]) : 10;
+}
+
+function withFontPx(font, px) {
+  return (font || '10px monospace').replace(/(\d+(?:\.\d+)?)px/, `${px.toFixed(2)}px`);
+}
+
+/* ---------------------- geometría de colisiones (pantalla) ---------------------- */
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function rectCircle(r, c) {
+  const cx = Math.max(r.x, Math.min(c.x, r.x + r.w));
+  const cy = Math.max(r.y, Math.min(c.y, r.y + r.h));
+  return (cx - c.x) * (cx - c.x) + (cy - c.y) * (cy - c.y) < c.r * c.r;
+}
+
+function segSegDist(ax, ay, bx, by, cx, cy, dx, dy) {
+  const pd = (px, py, x1, y1, x2, y2) => {
+    const vx = x2 - x1, vy = y2 - y1;
+    const L = vx * vx + vy * vy;
+    const t = L > 0 ? Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / L)) : 0;
+    const qx = x1 + t * vx - px, qy = y1 + t * vy - py;
+    return Math.sqrt(qx * qx + qy * qy);
+  };
+  const cross = (x1, y1, x2, y2, x3, y3) => (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1);
+  const d1 = cross(ax, ay, bx, by, cx, cy), d2 = cross(ax, ay, bx, by, dx, dy);
+  const d3 = cross(cx, cy, dx, dy, ax, ay), d4 = cross(cx, cy, dx, dy, bx, by);
+  if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) return 0;
+  return Math.min(pd(ax, ay, cx, cy, dx, dy), pd(bx, by, cx, cy, dx, dy), pd(cx, cy, ax, ay, bx, by), pd(dx, dy, ax, ay, bx, by));
+}
+
+function rectSegment(r, s) {
+  const inside = (x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  if (inside(s.x1, s.y1) || inside(s.x2, s.y2)) return true;
+  const e = [
+    [r.x, r.y, r.x + r.w, r.y], [r.x + r.w, r.y, r.x + r.w, r.y + r.h],
+    [r.x + r.w, r.y + r.h, r.x, r.y + r.h], [r.x, r.y + r.h, r.x, r.y]
+  ];
+  for (const [x1, y1, x2, y2] of e) {
+    if (segSegDist(s.x1, s.y1, s.x2, s.y2, x1, y1, x2, y2) < s.t) return true;
+  }
+  return false;
+}
+
+Object.assign(Renderer.prototype, {
+  /** Inicia la captura de rótulos: ctx.fillText deja de pintar y encola el texto */
+  beginLabelCapture() {
+    const ctx = this.ctx;
+    this._labels = [];
+    this._arrowObstacles = [];
+    this._labelPolicy = { ...DEFAULT_POLICY };
+    this._labelExempt = false;
+    if (!this._origFillText) this._origFillText = CanvasRenderingContext2D.prototype.fillText;
+    const self = this;
+    ctx._labelSink = this;
+    ctx.fillText = function (text, x, y, maxW) {
+      if (self._labelExempt) return self._origFillText.call(this, text, x, y, maxW);
+      self._captureText(String(text), x, y);
+    };
+  },
+
+  endLabelCapture() {
+    const ctx = this.ctx;
+    delete ctx.fillText;
+    ctx._labelSink = null;
+  },
+
+  /** Ejecuta fn con una política de rótulos concreta */
+  withLabelPolicy(policy, fn) {
+    const prev = this._labelPolicy;
+    this._labelPolicy = { ...DEFAULT_POLICY, ...policy };
+    try {
+      return fn();
+    } finally {
+      this._labelPolicy = prev;
+    }
+  },
+
+  /** Ejecuta fn pintando el texto inmediatamente (glifos internos de un objeto: "M", "+", "−") */
+  withExemptText(fn) {
+    const prev = this._labelExempt;
+    this._labelExempt = true;
+    try {
+      return fn();
+    } finally {
+      this._labelExempt = prev;
+    }
+  },
+
+  _screenFromMatrix(m, x, y) {
+    const d = this.dpr || 1;
+    return { x: (m.a * x + m.c * y + m.e) / d, y: (m.b * x + m.d * y + m.f) / d };
+  },
+
+  _captureText(text, x, y) {
+    if (!text || !text.trim()) return;
+    const ctx = this.ctx;
+    const m = ctx.getTransform();
+    const scale = Math.hypot(m.a, m.b) / (this.dpr || 1);
+    let pol = this._labelPolicy || DEFAULT_POLICY;
+    // Rótulos esenciales del sistema de referencia: el origen y el nivel cero nunca se omiten
+    if (pol.refFrame && (/^Ep/.test(text) || text === "(0, 0)")) {
+      pol = { ...pol, priority: 4, droppable: false, movable: true, maxShift: 150, border: true };
+    }
+    this._labels.push({
+      kind: "text",
+      text,
+      anchor: this._screenFromMatrix(m, x, y),
+      local: { x, y },
+      matrix: m,
+      scale,
+      font: ctx.font,
+      color: typeof ctx.fillStyle === "string" ? ctx.fillStyle : "#111111",
+      align: ctx.textAlign,
+      baseline: ctx.textBaseline,
+      ...pol,
+      seq: this._labels.length
+    });
+  },
+
+  /** Encola un recuadro de varias líneas (lecturas de instrumentos) */
+  queueBox(x, y, lines, opts = {}) {
+    const ctx = this.ctx;
+    const m = ctx.getTransform();
+    const pol = this._labelPolicy || DEFAULT_POLICY;
+    this._labels.push({
+      kind: "box",
+      lines,
+      anchor: this._screenFromMatrix(m, x, y),
+      alignRight: !!opts.alignRight,
+      font: opts.font || '9px "SF Mono", monospace',
+      color: opts.color || "#111111",
+      ...pol,
+      priority: opts.priority !== undefined ? opts.priority : Math.max(3, pol.priority),
+      maxShift: opts.maxShift || 420,
+      seq: this._labels.length
+    });
+  },
+
+  /** Registra un vector dibujado como obstáculo (los rótulos no deben taparlo) */
+  addArrowObstacle(x1, y1, x2, y2, width) {
+    const m = this.ctx.getTransform();
+    const a = this._screenFromMatrix(m, x1, y1);
+    const b = this._screenFromMatrix(m, x2, y2);
+    this._arrowObstacles.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, t: Math.max(2, width * 0.5 + 1.5) });
+  },
+
+  /* ---------------------- obstáculos de la escena ---------------------- */
+  _collectObstacles(engine) {
+    const z = this.camera.zoom;
+    const S = (p) => ({ x: p.x * z + this.camera.x, y: p.y * z + this.camera.y });
+    const circles = [];
+    const segs = [...(this._arrowObstacles || [])];
+    const rects = [];
+    const seg = (a, b, t) => {
+      const A = S(a), B = S(b);
+      segs.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, t });
+    };
+    for (const n of engine.nodes) {
+      const c = S(n.position);
+      if (n.type === "body") circles.push({ x: c.x, y: c.y, r: ((n.radius || 20) + 3) * z });
+      else if (n.type === "pulley") circles.push({ x: c.x, y: c.y, r: ((n.radius || 22) + 5) * z });
+      else if (n.type === "charge" || n.type === "attractor") circles.push({ x: c.x, y: c.y, r: ((n.radius || 15) + 3) * z });
+      else if (n.type === "anchor") circles.push({ x: c.x, y: c.y, r: 16 * z });
+      else if (n.type === "slider") {
+        circles.push({ x: c.x, y: c.y, r: 26 * z });
+        const ends = n.getRailEndpoints ? n.getRailEndpoints() : null;
+        if (ends) seg(ends.p1, ends.p2, 5 * z);
+      }
+    }
+    for (const c of engine.connectors) {
+      if (c.nodes && c.nodes.length > 2) {
+        for (let i = 0; i < c.nodes.length - 1; i++) seg(c.nodes[i].position, c.nodes[i + 1].position, 3 * z);
+      } else if (c.nodeA && c.nodeB) {
+        const t = c.type === "spring" ? 13 : (c.type === "damper" ? 10 : 3);
+        seg(c.nodeA.position, c.nodeB.position, t * z);
+      }
+    }
+    for (const inst of engine.instruments) {
+      if (inst.type === "photogate") {
+        const { p1, p2 } = inst.getEnds();
+        seg(p1, p2, 8 * z);
+      } else if (inst.type === "ruler") {
+        seg(inst.p1, inst.p2, 6 * z);
+      } else if (inst.type === "launcher") {
+        const c = S(inst.position);
+        circles.push({ x: c.x, y: c.y, r: 26 * z });
+        seg(inst.position, inst.getMuzzle(), 9 * z);
+      } else if (inst.type === "string") {
+        const ppm = engine.pixelsPerMeter;
+        const step = Math.max(1, Math.floor(inst.segments / 30));
+        for (let i = 0; i < inst.segments; i += step) {
+          seg(inst.pointAt(i, ppm), inst.pointAt(Math.min(inst.segments, i + step), ppm), 4 * z);
+        }
+        const g = S(new Vector2D(inst.x0 - 23, inst.y0 - 22));
+        rects.push({ x: g.x, y: g.y, w: 30 * z, h: 44 * z });
+      }
+    }
+    // Paneles flotantes visibles, barra de herramientas, zoom y leyenda
+    if (typeof document !== "undefined") {
+      const cr = this.canvas.getBoundingClientRect();
+      document.querySelectorAll(".hud-panel:not(.is-hidden), .toolbar, .zoom-controls, .cursor-coords-pill:not(.is-hidden), .dropdown.is-open .dropdown-menu").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) rects.push({ x: r.left - cr.left - 3, y: r.top - cr.top - 3, w: r.width + 6, h: r.height + 6, hud: true });
+      });
+    }
+    if (this._legendRect) rects.push({ ...this._legendRect, hud: true });
+    // Cajas envolventes para el descarte rápido
+    for (const sg of segs) {
+      sg.bx = Math.min(sg.x1, sg.x2) - sg.t; sg.by = Math.min(sg.y1, sg.y2) - sg.t;
+      sg.bw = Math.abs(sg.x2 - sg.x1) + 2 * sg.t; sg.bh = Math.abs(sg.y2 - sg.y1) + 2 * sg.t;
+    }
+    return { circles, segs, rects };
+  },
+
+  /* ---------------------- medición de los rótulos ---------------------- */
+  _measureLabel(L) {
+    const ctx = this.ctx;
+    const z = this.camera.zoom;
+    if (L.kind === "box") {
+      const base = parseFontPx(L.font);
+      const px = Math.max(9, Math.min(base * 1.15, base * Math.max(z, 1)));
+      L.drawFont = withFontPx(L.font, px);
+      ctx.font = L.drawFont;
+      const lh = px + 3;
+      L.w = Math.max(...L.lines.map((s) => ctx.measureText(s).width)) + 10;
+      L.h = L.lines.length * lh + 6;
+      L.lh = lh;
+      L.px = px;
+      L.ox = L.alignRight ? -L.w : 0;
+      L.oy = 0;
+      return;
+    }
+    const base = parseFontPx(L.font);
+    if (L.movable) {
+      const px = Math.max(9, Math.min(base * 1.2, base * L.scale));
+      L.drawFont = withFontPx(L.font, px);
+      L.px = px;
+    } else {
+      L.drawFont = L.font;
+      L.px = base * L.scale;
+    }
+    ctx.font = withFontPx(L.font, L.movable ? L.px : base);
+    const tw = ctx.measureText(L.text).width * (L.movable ? 1 : L.scale);
+    const pad = 2;
+    L.w = tw + pad * 2;
+    L.h = L.px + pad * 2;
+    // Desplazamiento del rectángulo respecto al punto de anclaje según la alineación original
+    const align = L.align === "center" ? -tw / 2 : (L.align === "right" || L.align === "end" ? -tw : 0);
+    const bl = L.baseline;
+    const vy = bl === "top" || bl === "hanging" ? 0 : bl === "middle" ? -L.px / 2 : (bl === "bottom" || bl === "ideographic" ? -L.px : -L.px * 0.8);
+    L.ox = align - pad;
+    L.oy = vy - pad;
+  },
+
+  /* ---------------------- ubicación y dibujo ---------------------- */
+  layoutAndDrawLabels(engine) {
+    const labels = this._labels || [];
+    if (labels.length === 0) return;
+    const ctx = this.ctx;
+    const W = this.width;
+    const H = this.height;
+    const obs = this._collectObstacles(engine);
+    for (const L of labels) this._measureLabel(L);
+
+    const order = labels.slice().sort((a, b) => b.priority - a.priority || a.seq - b.seq);
+    // Auditoría del fotograma (consultable en renderer.labelAudit): rótulos visibles, omitidos y en conflicto
+    const audit = { total: labels.length, visible: 0, dropped: 0, hidden: 0, colliding: [] };
+    this.labelAudit = audit;
+    const placed = [];
+    // Coste de colisión de un rectángulo; se detiene en cuanto supera "limit" (no puede mejorar)
+    const hits = (r, limit = Infinity) => {
+      let n = 0;
+      if (r.x < 2 || r.y < 2 || r.x + r.w > W - 2 || r.y + r.h > H - 2) n += 4;
+      for (const q of obs.rects) { if (rectsOverlap(r, q)) { n += q.hud ? 4 : 2; if (n >= limit) return n; } }
+      for (const p of placed) { if (rectsOverlap(r, p.rect)) { n += 3; if (n >= limit) return n; } }
+      for (const c of obs.circles) {
+        if (c.x + c.r < r.x || c.x - c.r > r.x + r.w || c.y + c.r < r.y || c.y - c.r > r.y + r.h) continue;
+        if (rectCircle(r, c)) { n += 2; if (n >= limit) return n; }
+      }
+      for (const sg of obs.segs) {
+        if (sg.bx > r.x + r.w || sg.bx + sg.bw < r.x || sg.by > r.y + r.h || sg.by + sg.bh < r.y) continue;
+        if (rectSegment(r, sg)) { n += 1; if (n >= limit) return n; }
+      }
+      return n;
+    };
+    // Identidad estable de cada rótulo entre fotogramas (texto sin cifras + nº de aparición)
+    const prevState = this._labelState || new Map();
+    const nextState = new Map();
+    const seen = new Map();
+    for (const L of labels) {
+      // Se usa el nombre de la magnitud (texto antes de la primera cifra) para que un cambio de unidad
+      // (mN → N) o de formato no se interprete como un rótulo nuevo
+      const raw = L.kind === "box" ? L.lines[0] : L.text;
+      const head = raw.split(/[-+]?\d/)[0].replace(/[=≈\s]+$/, "").trim();
+      const base = (L.kind === "box" ? "B:" : "T:") + (head.length >= 1 ? head : raw.replace(/[-+]?\d+([.,]\d+)?/g, "#").replace(/\s*[a-zA-Zµ°²³/·]+\s*$/, ""));
+      L.baseKey = base;
+      if (!seen.has(base)) seen.set(base, []);
+      seen.get(base).push(L);
+    }
+    // Rótulos homónimos (p. ej. "ΣF" de varios cuerpos): cada uno hereda el estado del rótulo anterior
+    // cuyo anclaje estaba más cerca, así no intercambian posiciones cuando cambia el orden de dibujo
+    for (const [base, group] of seen) {
+      const free = [];
+      for (const [k, v] of prevState) if (k.startsWith(base + "|") && v.anchor) free.push({ k, a: v.anchor });
+      const used = new Set();
+      let next = 1;
+      for (const L of group) {
+        let bestK = null, bestD = 80;
+        for (const f of free) {
+          if (used.has(f.k)) continue;
+          const d = Math.hypot(f.a.x - L.anchor.x, f.a.y - L.anchor.y);
+          if (d < bestD) { bestD = d; bestK = f.k; }
+        }
+        if (bestK) used.add(bestK);
+        else {
+          // Sin antecesor: primer número libre (que no herede el estado de otro rótulo cercano)
+          while (used.has(base + "|" + next) || free.some((f) => f.k === base + "|" + next && !used.has(f.k))) next++;
+          bestK = base + "|" + next++;
+          used.add(bestK);
+        }
+        L.key = bestK;
+      }
+    }
+    // Estabilidad temporal (evita que los rótulos "tiemblen" al animar):
+    //  · histéresis: se conserva la posición del fotograma anterior mientras siga siendo aceptable;
+    //    sólo se cambia si queda claramente tapada, y se vuelve a la natural tras varios fotogramas libre;
+    //  · el desplazamiento mostrado se suaviza exponencialmente hacia el elegido;
+    //  · los rótulos secundarios se ocultan/muestran sólo tras varios fotogramas seguidos en ese estado.
+    const RETURN_FRAMES = 24;
+    const DROP_FRAMES = 12;
+    const SMOOTH = 0.2;
+    const MAX_STEP = 5; // px por fotograma: el rótulo se desliza, nunca salta
+    const MIN_DWELL = 40;
+
+    for (const L of order) {
+      const ax = L.anchor.x + L.ox;
+      const ay = L.anchor.y + L.oy;
+      // Si el punto rotulado está fuera de la vista o tapado por un panel, el objeto no se ve: su rótulo tampoco
+      const A = L.anchor;
+      // (los recuadros de instrumentos grandes —cubeta, placas, cuerda— se reubican en lugar de ocultarse)
+      if (L.kind !== "box") {
+        if (A.x < 0 || A.y < 0 || A.x > W || A.y > H) { audit.hidden++; continue; }
+        if (obs.rects.some((q) => q.hud && A.x >= q.x + 3 && A.x <= q.x + q.w - 3 && A.y >= q.y + 3 && A.y <= q.y + q.h - 3)) { audit.hidden++; continue; }
+      } else if (A.x < -L.w || A.y < -L.h || A.x > W + L.w || A.y > H + L.h) { audit.hidden++; continue; }
+      const st = prevState.get(L.key);
+      const score = (dx, dy, limit) => hits({ x: ax + dx, y: ay + dy, w: L.w, h: L.h }, limit);
+      let target = [0, 0];
+      let n = score(0, 0);
+      let freeNatural = n === 0 ? (st ? st.freeNatural + 1 : RETURN_FRAMES) : 0;
+      if (L.movable) {
+        const keepPrev = st && (st.target[0] !== 0 || st.target[1] !== 0);
+        let nPrev = Infinity;
+        if (keepPrev) nPrev = score(st.target[0], st.target[1]);
+        // Tras cambiar de sitio, el rótulo permanece al menos MIN_DWELL fotogramas salvo que tape otro rótulo o un panel
+        const dwell = st ? st.dwell : 0;
+        const tolerable = nPrev <= Math.max(1, n) || (dwell < MIN_DWELL && nPrev < 3);
+        if (keepPrev && !(n === 0 && freeNatural >= RETURN_FRAMES) && tolerable) {
+          // La posición anterior sigue siendo buena: no se mueve
+          target = st.target;
+          n = nPrev;
+        } else if (n > 0 && st && !keepPrev && (st.dwell || 0) < MIN_DWELL && n < 3) {
+          // Recién vuelto a su sitio natural: un roce leve con una flecha o un cuerpo no lo hace saltar otra vez
+          target = [0, 0];
+        } else if (n > 0) {
+          // Búsqueda en anillos crecientes alrededor del anclaje, 12 direcciones por anillo (primero las más cercanas)
+          let best = { n, dx: 0, dy: 0 };
+          if (keepPrev && nPrev < best.n) best = { n: nPrev, dx: st.target[0], dy: st.target[1] };
+          const steps = [8, 14, 22, 32, 44, 58, 74, 92, 112, 132, 150, 180, 215, 255, 300, 360, 420].filter((d) => d <= L.maxShift);
+          const cand = [];
+          for (const d of steps) {
+            for (let k = 0; k < 12; k++) {
+              const a = (k * Math.PI) / 6 - Math.PI / 2;
+              cand.push([Math.round(d * Math.cos(a)), Math.round(d * Math.sin(a))]);
+            }
+            if (L.kind === "box") cand.push([0, -d - L.h / 2], [-L.w / 2, d], [-L.w, 0]);
+          }
+          // Si ya tenía una posición, se prefieren huecos cercanos a ella (el rótulo se desliza poco en vez de saltar)
+          if (keepPrev) {
+            const [px, py] = st.target;
+            const cost = (c) => Math.hypot(c[0] - px, c[1] - py) + 0.35 * Math.hypot(c[0], c[1]);
+            cand.sort((a, b) => cost(a) - cost(b));
+          }
+          for (const [dx, dy] of cand) {
+            const c = score(dx, dy, best.n);
+            if (c < best.n) best = { n: c, dx, dy };
+            if (best.n === 0) break;
+          }
+          target = [best.dx, best.dy];
+          n = best.n;
+        }
+      }
+      // Desplazamiento mostrado: se acerca suavemente al elegido (salta directo si es el primer fotograma)
+      // Se suaviza el desplazamiento total respecto del anclaje (incluye el lado que elige el dibujo, p. ej. al invertirse una flecha)
+      target = [target[0], target[1]];
+      const total = [L.ox + target[0], L.oy + target[1]];
+      let shown = st && st.shown ? st.shown : total;
+      const goal = total;
+      {
+        let ddx = (goal[0] - shown[0]) * SMOOTH;
+        let ddy = (goal[1] - shown[1]) * SMOOTH;
+        const m = Math.hypot(ddx, ddy);
+        if (m > MAX_STEP) { ddx *= MAX_STEP / m; ddy *= MAX_STEP / m; }
+        shown = [shown[0] + ddx, shown[1] + ddy];
+      }
+      if (Math.abs(shown[0] - goal[0]) < 0.5 && Math.abs(shown[1] - goal[1]) < 0.5) shown = goal;
+      // Visibilidad con histéresis para rótulos secundarios
+      let blocked = st ? st.blocked : 0;
+      let visible = st ? st.visible : n === 0;
+      if (n > 0) blocked = Math.min(DROP_FRAMES, blocked + 1); else blocked = Math.max(0, blocked - 1);
+      if (blocked >= DROP_FRAMES) visible = false; else if (blocked === 0) visible = true;
+      const changed = !st || st.target[0] !== target[0] || st.target[1] !== target[1];
+      nextState.set(L.key, { anchor: { x: L.anchor.x, y: L.anchor.y }, target, shown, freeNatural, blocked, visible, dwell: changed ? 0 : (st.dwell || 0) + 1 });
+      if (L.droppable && !visible) { audit.dropped++; continue; } // rótulo secundario: mejor omitirlo que taparlo
+      if (n > 0) audit.colliding.push({ text: L.kind === "box" ? L.lines[0] : L.text, score: n });
+      audit.visible++;
+      L.rect = { x: Math.round(L.anchor.x + shown[0]), y: Math.round(L.anchor.y + shown[1]), w: L.w, h: L.h };
+      L.moved = Math.hypot(shown[0] - L.ox, shown[1] - L.oy) > 10;
+      placed.push(L);
+    }
+
+    this._labelState = nextState;
+
+    // Dibujo en coordenadas de pantalla (por encima de toda la escena), de menor a mayor prioridad
+    const fill = this._origFillText || CanvasRenderingContext2D.prototype.fillText;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const L of placed.slice().reverse()) {
+      const r = L.rect;
+      if (L.moved) {
+        // Línea guía desde el punto de anclaje hasta el borde más cercano del rótulo
+        const px = Math.max(r.x, Math.min(L.anchor.x, r.x + r.w));
+        const py = Math.max(r.y, Math.min(L.anchor.y, r.y + r.h));
+        ctx.strokeStyle = "rgba(17,17,17,0.35)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(L.anchor.x, L.anchor.y);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(17,17,17,0.45)";
+        ctx.beginPath();
+        ctx.arc(L.anchor.x, L.anchor.y, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (L.kind === "box") {
+        ctx.fillStyle = "rgba(255,255,255,0.95)";
+        ctx.strokeStyle = L.color;
+        ctx.lineWidth = 1;
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+        ctx.font = L.drawFont;
+        ctx.fillStyle = L.color;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        L.lines.forEach((line, i) => fill.call(ctx, line, r.x + 5, r.y + 4 + i * L.lh));
+        continue;
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.86)";
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      if (L.border) {
+        ctx.strokeStyle = L.color;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      }
+      ctx.fillStyle = L.color;
+      if (L.movable) {
+        ctx.font = L.drawFont;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        fill.call(ctx, L.text, r.x + 2, r.y + 2);
+      } else {
+        // Rótulo fijo (ejes, nivel cero): se respeta su transformación y tipografía originales
+        ctx.save();
+        ctx.setTransform(L.matrix);
+        ctx.font = L.font;
+        ctx.textAlign = L.align;
+        ctx.textBaseline = L.baseline;
+        fill.call(ctx, L.text, L.local.x, L.local.y);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+});
 
 
 /* ==========================================================================
@@ -4365,6 +9694,13 @@ class Renderer {
 
 
 
+
+
+/** Herramientas que crean un objeto con un solo clic */
+const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
+/** Herramientas que conectan dos nodos */
+const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper"];
+
 class InputController {
   constructor(canvas, engine, onToolChangeCallback, renderer = null) {
     this.canvas = canvas;
@@ -4374,14 +9710,21 @@ class InputController {
     this.onZoomChange = null;
     this.onSceneModified = null;
 
-    // Herramientas disponibles: 'select', 'anchor', 'mass', 'spring', 'rod', 'rope', 'delete'
+    // Herramientas disponibles: 'select', 'anchor', 'mass', 'slider', 'motorized_slider', 'pulley', 'mobile_pulley', 'spring', 'rod', 'rope', 'pulley_rope', 'delete'
     this.activeTool = "select";
 
     // Estados de interacción
     this.hoveredNode = null;
     this.hoveredConnector = null;
-    this.selectedNodeA = null;    // Para conectar resortes y varillas
+    this.selectedNodeA = null;       // Para conectar resortes y varillas
+    this.selectedPulleyNode = null;  // (Retrocompatibilidad)
+    this.selectedRopeNodes = [];     // Enhebrado de cuerda continua multi-polea
     this.draggedNode = null;
+
+    // Instrumentos (fotopuerta, cinta, lanzador, tanque)
+    this.hoveredInstrument = null;
+    this.draggedInstrument = null;
+    this.onInstrumentCreated = null;
 
     // Selección e inspección contextual de objetos
     this.selectedEntity = null;
@@ -4431,11 +9774,17 @@ class InputController {
     this.rotatingAnchor = null;
     this.isDraggingOrigin = false;
     this.isDraggingDatum = false;
+    if (this.draggedInstrument) {
+      this.draggedInstrument.inst.isDragging = false;
+      this.draggedInstrument = null;
+    }
     if (tool !== "select") {
       this.selectEntity(null);
     }
     this.activeTool = tool;
     this.selectedNodeA = null;
+    this.selectedPulleyNode = null;
+    this.selectedRopeNodes = [];
     this.updateCursor();
     this.onToolChange(this.activeTool);
   }
@@ -4498,7 +9847,7 @@ class InputController {
           c.classList.add("cursor-pointer");
         } else if (this.draggedNode) {
           c.classList.add("cursor-grabbing");
-        } else if (this.hoveredNode) {
+        } else if (this.hoveredNode || this.hoveredInstrument) {
           c.classList.add("cursor-grab");
         } else if (rf && rf.showAxes && rf.containsOriginPoint(this.currentMousePos)) {
           c.classList.add("cursor-grab");
@@ -4510,19 +9859,103 @@ class InputController {
           c.classList.add("cursor-default");
         }
         break;
-      case "anchor":
-      case "mass":
-        c.classList.add("cursor-crosshair");
-        break;
       case "spring":
       case "rod":
       case "rope":
+      case "damper":
+      case "pulley_rope":
         c.classList.add(this.hoveredNode ? "cursor-pointer" : "cursor-crosshair");
         break;
       case "delete":
-        c.classList.add(this.hoveredNode || this.hoveredConnector ? "cursor-delete" : "cursor-default");
+        c.classList.add(this.hoveredNode || this.hoveredConnector || this.hoveredInstrument ? "cursor-delete" : "cursor-default");
+        break;
+      default:
+        if (PLACEMENT_TOOLS.includes(this.activeTool)) c.classList.add("cursor-crosshair");
         break;
     }
+  }
+
+  /**
+   * Crea los objetos del laboratorio que se colocan con un solo clic. Devuelve true si gestionó el clic.
+   */
+  handleLabPlacement(pos, targetNode) {
+    const tool = this.activeTool;
+    const labTools = ["pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
+    if (!labTools.includes(tool)) return false;
+    if (targetNode && tool !== "photogate" && tool !== "ruler") return true;
+
+    const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
+    const pad = sheet.padding;
+    const clampPos = (m) => new Vector2D(
+      Math.max(pad + m, Math.min(sheet.width - pad - m, pos.x)),
+      Math.max(pad + m, Math.min(sheet.height - pad - m, pos.y))
+    );
+    let created = null;
+    let isInstrument = false;
+
+    if (tool === "pulley" || tool === "mobile_pulley") {
+      created = new Pulley({ position: clampPos(40), isStatic: tool === "pulley", mass: 1.0, radius: 24 });
+      this.engine.addNode(created);
+    } else if (tool === "charged_mass") {
+      created = new Body({ position: clampPos(20), mass: 0.5, radius: 14, charge: 10 });
+      this.engine.addNode(created);
+    } else if (tool === "particle") {
+      // Partícula cargada ligera (1 g, +1 mC): ideal para campos uniformes; su peso es despreciable con g = 0
+      created = new Body({ position: clampPos(12), mass: 0.001, radius: 8, charge: 1000, label: "partícula", showTrail: true });
+      this.engine.addNode(created);
+    } else if (tool === "efield" || tool === "bfield") {
+      const w = 400, h = 280;
+      const x = Math.max(pad, Math.min(sheet.width - pad - w, pos.x - w / 2));
+      const y = Math.max(pad, Math.min(sheet.height - pad - h, pos.y - h / 2));
+      created = tool === "efield" ? new UniformEField({ x, y, width: w, height: h }) : new UniformBField({ x, y, width: w, height: h });
+      isInstrument = true;
+    } else if (tool === "string") {
+      const length = 600;
+      const x0 = Math.max(pad + 60, Math.min(sheet.width - pad - length - 50, pos.x - length / 2));
+      const y0 = Math.max(pad + 80, Math.min(sheet.height - pad - 80, pos.y));
+      created = new WaveString({ x0, y0, length });
+      isInstrument = true;
+    } else if (tool === "ripple") {
+      const w = 720, h = 480;
+      const x = Math.max(pad, Math.min(sheet.width - pad - w, pos.x - w / 2));
+      const y = Math.max(pad, Math.min(sheet.height - pad - h, pos.y - h / 2));
+      created = new RippleTank({ x, y, width: w, height: h, separation: 0.6 });
+      isInstrument = true;
+    } else if (tool === "fixed_charge") {
+      created = new PointCharge({ position: clampPos(30), charge: 30 });
+      this.engine.addNode(created);
+    } else if (tool === "attractor") {
+      created = new Attractor({ position: clampPos(50) });
+      this.engine.addNode(created);
+    } else if (tool === "fluid") {
+      const width = 360;
+      const x = Math.max(pad, Math.min(sheet.width - pad - width, pos.x - width / 2));
+      created = new FluidTank({ x, width, height: 240, bottom: sheet.height - pad });
+      isInstrument = true;
+    } else if (tool === "launcher") {
+      created = new Launcher({ position: clampPos(40) });
+      isInstrument = true;
+    } else if (tool === "photogate") {
+      created = new Photogate({ position: clampPos(60), angleDeg: 90 });
+      isInstrument = true;
+    } else if (tool === "ruler") {
+      created = new Ruler({ p1: pos, p2: pos });
+      isInstrument = true;
+    }
+
+    if (!created) return true;
+    if (isInstrument) this.engine.addInstrument(created);
+    this.triggerSceneModified();
+    this.setTool("select");
+    this.selectEntity(created);
+    if (tool === "ruler") {
+      // Clic y arrastre para tender la cinta métrica
+      this.draggedInstrument = { inst: created, handle: "p2", start: pos.clone(), state: created.beginDrag() };
+      created.isDragging = true;
+    }
+    if (this.onInstrumentCreated) this.onInstrumentCreated(created);
+    this.updateCursor();
+    return true;
   }
 
   initEvents() {
@@ -4538,6 +9971,17 @@ class InputController {
         }
         this.updateCursor();
         return;
+      }
+
+      // Clic secundario / derecho cancela conexión en curso
+      if (e.button === 2) {
+        if (this.selectedNodeA || (this.selectedRopeNodes && this.selectedRopeNodes.length > 0)) {
+          this.selectedNodeA = null;
+          this.selectedPulleyNode = null;
+          this.selectedRopeNodes = [];
+          this.updateCursor();
+          return;
+        }
       }
 
       const pos = this.getPointerPos(e);
@@ -4592,6 +10036,21 @@ class InputController {
             }
             target.velocity.set(0, 0);
             this.pointerHistory = [{ pos: pos.clone(), time: performance.now() }];
+            this.updateCursor();
+            return;
+          }
+
+          // Instrumentos: arrastre por cuerpo o por manijas (puntería, extremos, tamaño)
+          const instHit = this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+          if (instHit) {
+            this.selectEntity(instHit.inst);
+            this.draggedInstrument = {
+              inst: instHit.inst,
+              handle: instHit.handle,
+              start: pos.clone(),
+              state: instHit.inst.beginDrag ? instHit.inst.beginDrag() : {}
+            };
+            instHit.inst.isDragging = true;
             this.updateCursor();
             return;
           }
@@ -4719,6 +10178,11 @@ class InputController {
         return;
       }
 
+      // 2d. Herramientas del laboratorio que se colocan con un clic
+      if (this.handleLabPlacement(pos, targetNode)) {
+        return;
+      }
+
       // 3. Herramienta: CREAR MASA LIBRE
       if (this.activeTool === "mass") {
         const r = 20;
@@ -4746,8 +10210,8 @@ class InputController {
         return;
       }
 
-      // 4. Herramienta: CONECTAR RESORTE, VARILLA RÍGIDA O CUERDA
-      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "rope") {
+      // 4. Herramienta: CONECTAR RESORTE O VARILLA RÍGIDA (2 nodos)
+      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper") {
         if (!this.selectedNodeA) {
           // Paso 1: Seleccionar nodo A
           if (targetNode) {
@@ -4791,10 +10255,9 @@ class InputController {
               newConn = new Rod(this.selectedNodeA, targetNode);
               this.engine.addConnector(newConn);
               this.engine.solveConstraints(false);
-            } else if (this.activeTool === "rope") {
-              newConn = new Rope(this.selectedNodeA, targetNode);
-              this.engine.addConnector(newConn);
-              this.engine.solveConstraints(false);
+            } else if (this.activeTool === "damper") {
+              newConn = new Damper(this.selectedNodeA, targetNode, { coefficient: 4.0 });
+              if (!this.engine.addConnector(newConn)) newConn = null;
             }
             this.triggerSceneModified();
             this.selectedNodeA = null;
@@ -4810,8 +10273,55 @@ class InputController {
         return;
       }
 
+      // 4b. Herramienta unificada: CUERDA INELÁSTICA (conectar dos nodos)
+      if (this.activeTool === "rope" || this.activeTool === "pulley_rope") {
+        if (!targetNode) return;
+
+        if (this.selectedRopeNodes.length === 0) {
+          // Primer clic: nodo inicial de la cuerda (soporte, masa o riel)
+          this.selectedRopeNodes.push(targetNode);
+          this.selectedNodeA = targetNode;
+        } else {
+          const lastNode = this.selectedRopeNodes[this.selectedRopeNodes.length - 1];
+
+          // Clic en el mismo nodo previo: deseleccionar
+          if (targetNode === lastNode) {
+            this.selectedRopeNodes = [];
+            this.selectedNodeA = null;
+            return;
+          }
+
+          // Poleas intermedias: la cuerda se enhebra por ellas (Shift+clic termina en la polea)
+          if (targetNode.type === "pulley" && !e.shiftKey && !this.selectedRopeNodes.includes(targetNode)) {
+            this.selectedRopeNodes.push(targetNode);
+            return;
+          }
+
+          // Clic final: nodo extremo de la cuerda
+          this.selectedRopeNodes.push(targetNode);
+          const newConn = new Rope(this.selectedRopeNodes);
+          this.engine.addConnector(newConn);
+          this.engine.solveConstraints(false);
+          this.triggerSceneModified();
+          this.selectedRopeNodes = [];
+          this.selectedNodeA = null;
+          this.setTool("select");
+          this.selectEntity(newConn);
+        }
+        return;
+      }
+
       // 5. Herramienta: ELIMINAR ELEMENTO
       if (this.activeTool === "delete") {
+        const instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+        if (instHit) {
+          if (this.selectedEntity === instHit.inst) this.selectEntity(null);
+          this.engine.removeInstrument(instHit.inst);
+          this.hoveredInstrument = null;
+          this.triggerSceneModified();
+          this.updateCursor();
+          return;
+        }
         if (targetNode) {
           if (this.selectedEntity === targetNode) this.selectEntity(null);
           this.engine.removeNode(targetNode);
@@ -4959,6 +10469,16 @@ class InputController {
         return;
       }
 
+      // Arrastre de instrumentos
+      if (this.draggedInstrument) {
+        const d = this.draggedInstrument;
+        const delta = Vector2D.sub(pos, d.start);
+        if (d.inst.applyDrag) d.inst.applyDrag(d.handle, pos, delta, d.state, this.engine);
+        if (this.onEntityPropertyChange) this.onEntityPropertyChange(d.inst);
+        this.updateCursor();
+        return;
+      }
+
       // 2. Rotación interactiva del soporte mediante su manija en pantalla
       if (this.isRotatingAnchor && this.rotatingAnchor) {
         const center = this.rotatingAnchor.position;
@@ -5062,6 +10582,8 @@ class InputController {
         // Detección de hover en espacio del mundo
         this.hoveredNode = this.engine.findNodeAt(pos);
         this.hoveredConnector = !this.hoveredNode ? this.engine.findConnectorAt(pos) : null;
+        const instHover = !this.hoveredNode && !this.hoveredConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+        this.hoveredInstrument = instHover ? instHover.inst : null;
         if (rf) {
           rf.isHoveredOrigin = rf.showAxes && rf.containsOriginPoint(pos);
           rf.isHoveredDatum = rf.showPotentialZero && rf.containsDatumLine(pos);
@@ -5074,6 +10596,17 @@ class InputController {
     const onPointerUp = () => {
       if (this.isPanning) {
         this.isPanning = false;
+        this.updateCursor();
+      }
+
+      if (this.draggedInstrument) {
+        const inst = this.draggedInstrument.inst;
+        inst.isDragging = false;
+        if (inst.type === "ruler" && inst.p1.dist(inst.p2) < 10) {
+          inst.p2.set(inst.p1.x + 150, inst.p1.y);
+        }
+        this.draggedInstrument = null;
+        this.triggerSceneModified();
         this.updateCursor();
       }
 
@@ -5159,14 +10692,17 @@ class InputController {
         this.updateCursor();
       }
 
-      // Si se movió una masa o soporte, actualizar snapshot
-      if (wasDragging && (this.engine.isPaused || wasStatic)) {
-        this.triggerSceneModified();
-      }
-
       // Seguridad: asegurar que todos los nodos queden libres al soltar el puntero
       for (const node of this.engine.nodes) {
         node.isDragging = false;
+      }
+
+      // Resolver restricciones con todos los nodos libres para asentar la geometría final exacta
+      if (wasDragging) {
+        this.engine.solveConstraints(false);
+        if (this.engine.isPaused || wasStatic) {
+          this.triggerSceneModified();
+        }
       }
     };
 
@@ -5192,13 +10728,18 @@ class InputController {
       if (e.key === "Escape") {
         this.selectEntity(null);
         this.selectedNodeA = null;
+        this.selectedPulleyNode = null;
+        this.selectedRopeNodes = [];
         this.setTool("select");
       } else if (e.key === "Delete") {
-        if (this.selectedEntity) {
+        const tag = document.activeElement ? document.activeElement.tagName : "";
+        if (this.selectedEntity && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") {
           const ent = this.selectedEntity;
           this.selectEntity(null);
           if (this.engine.nodes.includes(ent)) {
             this.engine.removeNode(ent);
+          } else if (this.engine.instruments.includes(ent)) {
+            this.engine.removeInstrument(ent);
           } else {
             this.engine.removeConnector(ent);
           }
@@ -5242,7 +10783,8 @@ class InputController {
 
       const targetNode = this.engine.findNodeAt(pos);
       const targetConnector = !targetNode ? this.engine.findConnectorAt(pos) : null;
-      const target = targetNode || targetConnector;
+      const instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+      const target = targetNode || targetConnector || (instHit ? instHit.inst : null);
 
       if (target) {
         this.selectEntity(target);
@@ -5460,9 +11002,17 @@ class DataTableManager {
       if (node.type === "slider") {
         opt.textContent = `Riel: ${node.label || "Riel"} [m = ${node.mass.toFixed(1)} kg]`;
       } else if (node.type === "body") {
-        opt.textContent = `Masa: ${node.label || "m"} [m = ${node.mass.toFixed(2)} kg]`;
+        opt.textContent = `Masa: ${node.label || "m"} [m = ${node.mass.toFixed(2)} kg${node.charge ? `, q = ${node.charge.toFixed(0)} µC` : ""}]`;
       } else if (node.type === "anchor") {
         opt.textContent = `Soporte Fijo: ${node.label || "Soporte"}`;
+      } else if (node.type === "pulley") {
+        opt.textContent = node.isStatic
+          ? `Polea Fija: ${node.label || "Polea"}`
+          : `Polea Móvil: ${node.label || "Polea"} [m = ${node.mass.toFixed(1)} kg]`;
+      } else if (node.type === "charge") {
+        opt.textContent = `Carga fija [Q = ${node.charge.toFixed(0)} µC]`;
+      } else if (node.type === "attractor") {
+        opt.textContent = `Astro central [M = ${node.massKg.toExponential(1)} kg]`;
       } else {
         opt.textContent = `Nodo: ${node.id}`;
       }
@@ -5481,11 +11031,29 @@ class DataTableManager {
         const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
         opt.textContent = isPendulum ? `Péndulo (Varilla) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Varilla Rígida [L = ${(conn.length / ppm).toFixed(2)} m]`;
       } else if (conn.type === "rope") {
-        const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
-        opt.textContent = isPendulum ? `Péndulo (Cuerda) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Cuerda Inelástica [L = ${(conn.length / ppm).toFixed(2)} m]`;
+        const numP = conn.pulleyNodes ? conn.pulleyNodes.length : (conn.pulleyNode ? 1 : 0);
+        if (numP > 0) {
+          opt.textContent = `Cuerda (${numP} polea${numP !== 1 ? 's' : ''}) [L = ${(conn.length / ppm).toFixed(2)} m]`;
+        } else {
+          const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
+          opt.textContent = isPendulum ? `Péndulo (Cuerda) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Cuerda Inelástica [L = ${(conn.length / ppm).toFixed(2)} m]`;
+        }
+      } else if (conn.type === "pulley_rope") {
+        opt.textContent = `Cuerda de Polea [L = ${(conn.length / ppm).toFixed(2)} m]`;
+      } else if (conn.type === "damper") {
+        opt.textContent = `Amortiguador [c = ${conn.coefficient.toFixed(1)} N·s/m]`;
       } else {
         opt.textContent = `Conector: ${conn.id}`;
       }
+      this.targetSelect.appendChild(opt);
+    }
+
+    // 4. Instrumentos con magnitudes propias (cuerda tensa)
+    for (const inst of (this.engine.instruments || [])) {
+      if (!inst.getValues) continue;
+      const opt = document.createElement("option");
+      opt.value = inst.id;
+      opt.textContent = `${inst.label || inst.type} [${inst.id}]`;
       this.targetSelect.appendChild(opt);
     }
 
@@ -5503,21 +11071,34 @@ class DataTableManager {
   }
 
   updateColumns() {
-    if (this.selectedTargetId === "system") {
-      this.columns = [
+    this.columns = this.getColumnsFor(this.selectedTargetId);
+    this.renderHeader();
+  }
+
+  /** Columnas (magnitudes) disponibles para un objetivo dado */
+  getColumnsFor(targetId) {
+    let columns;
+    const instT = (this.engine.instruments || []).find((i) => i.id === targetId && i.getColumns);
+    if (instT) return instT.getColumns();
+    if (targetId === "system") {
+      columns = [
         { key: "t", label: "t (s)", align: "center" },
         { key: "ek", label: "E_cinética (J)", align: "right" },
         { key: "ep", label: "E_potencial (J)", align: "right" },
         { key: "em", label: "E_mecánica (J)", align: "right" },
+        { key: "ed", label: "E_disipada (J)", align: "right" },
+        { key: "et", label: "E_mec + E_dis (J)", align: "right" },
+        { key: "px", label: "p_x (kg·m/s)", align: "right" },
+        { key: "py", label: "p_y (kg·m/s)", align: "right" },
         { key: "vavg", label: "|v|_media (m/s)", align: "right" }
       ];
     } else {
-      const node = this.engine.nodes.find(n => n.id === this.selectedTargetId);
-      const conn = this.engine.connectors.find(c => c.id === this.selectedTargetId);
+      const node = this.engine.nodes.find(n => n.id === targetId);
+      const conn = this.engine.connectors.find(c => c.id === targetId);
 
       if (node) {
         if (node.type === "slider") {
-          this.columns = [
+          columns = [
             { key: "t", label: "t (s)", align: "center" },
             { key: "s", label: "s (m)", align: "right" },
             { key: "vs", label: "v_s (m/s)", align: "right" },
@@ -5531,7 +11112,7 @@ class DataTableManager {
           ];
         } else {
           // Masa puntual o soporte
-          this.columns = [
+          columns = [
             { key: "t", label: "t (s)", align: "center" },
             { key: "x", label: "X (m)", align: "right" },
             { key: "y", label: "Y (m)", align: "right" },
@@ -5545,8 +11126,16 @@ class DataTableManager {
           ];
         }
       } else if (conn) {
-        if (conn.type === "spring") {
-          this.columns = [
+        if (conn.type === "damper") {
+          columns = [
+            { key: "t", label: "t (s)", align: "center" },
+            { key: "l", label: "Long. L (m)", align: "right" },
+            { key: "vrel", label: "v_rel (m/s)", align: "right" },
+            { key: "f", label: "Fuerza F (N)", align: "right" },
+            { key: "pw", label: "Potencia disipada (W)", align: "right" }
+          ];
+        } else if (conn.type === "spring") {
+          columns = [
             { key: "t", label: "t (s)", align: "center" },
             { key: "l", label: "Long. L (m)", align: "right" },
             { key: "dx", label: "Deform. Δx (m)", align: "right" },
@@ -5555,9 +11144,16 @@ class DataTableManager {
             { key: "ek", label: "E_cinética (J)", align: "right" },
             { key: "em", label: "E_mecánica (J)", align: "right" }
           ];
+        } else if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
+          columns = [
+            { key: "t", label: "t (s)", align: "center" },
+            { key: "l", label: "Longitud L (m)", align: "right" },
+            { key: "tension", label: "Tensión T (N)", align: "right" },
+            { key: "status", label: "Estado", align: "center" }
+          ];
         } else {
           // Péndulo (Cuerda o Varilla Rígida)
-          this.columns = [
+          columns = [
             { key: "t", label: "t (s)", align: "center" },
             { key: "angle", label: "Ángulo θ (°)", align: "right" },
             { key: "h", label: "h (m)", align: "right" },
@@ -5569,14 +11165,13 @@ class DataTableManager {
           ];
         }
       } else {
-        this.columns = [
+        columns = [
           { key: "t", label: "t (s)", align: "center" },
           { key: "em", label: "E_mecánica (J)", align: "right" }
         ];
       }
     }
-
-    this.renderHeader();
+    return columns;
   }
 
   renderHeader() {
@@ -5643,7 +11238,9 @@ class DataTableManager {
     this.updateStatusInfo();
   }
 
-  extractValuesFromEngine(simTime) {
+  extractValuesFromEngine(simTime, targetId = this.selectedTargetId) {
+    const instT = (this.engine.instruments || []).find((i) => i.id === targetId && i.getValues);
+    if (instT) return instT.getValues(simTime, this.engine);
     const ppm = this.engine.pixelsPerMeter;
     const rf = this.engine.referenceFrame;
     const g = this.engine.gravityVal;
@@ -5655,18 +11252,22 @@ class DataTableManager {
       return Math.abs(val) < limit ? (0).toFixed(dec) : val.toFixed(dec);
     };
 
-    if (this.selectedTargetId === "system") {
+    if (targetId === "system") {
       const tel = this.engine.calculateTelemetry();
       return {
         t: safeDec(simTime, 2),
-        ek: safeDec(tel.kineticEnergy, 2),
-        ep: safeDec(tel.potentialEnergy, 2),
-        em: safeDec(tel.totalEnergy, 2),
-        vavg: safeDec(tel.avgSpeed, 2)
+        ek: safeDec(tel.kineticEnergy, 3),
+        ep: safeDec(tel.potentialEnergy, 3),
+        em: safeDec(tel.totalEnergy, 3),
+        ed: safeDec(tel.dissipatedEnergy, 3),
+        et: safeDec(tel.totalEnergy + tel.dissipatedEnergy, 3),
+        px: safeDec(tel.momentumX, 3),
+        py: safeDec(tel.momentumY, 3),
+        vavg: safeDec(tel.avgSpeed, 3)
       };
     }
 
-    const node = this.engine.nodes.find(n => n.id === this.selectedTargetId);
+    const node = this.engine.nodes.find(n => n.id === targetId);
     if (node) {
       const xM = rf ? rf.toPhysicalX(node.position.x) : (node.position.x / ppm);
       const yM = rf ? rf.toPhysicalY(node.position.y) : (node.position.y / ppm);
@@ -5721,8 +11322,17 @@ class DataTableManager {
       }
     }
 
-    const conn = this.engine.connectors.find(c => c.id === this.selectedTargetId);
+    const conn = this.engine.connectors.find(c => c.id === targetId);
     if (conn) {
+      if (conn.type === "damper") {
+        return {
+          t: safeDec(simTime, 2),
+          l: safeDec(conn.currentLength / ppm, 3),
+          vrel: safeDec(conn.relSpeed, 3),
+          f: safeDec(conn.currentForce, 3),
+          pw: safeDec(conn.power, 3)
+        };
+      }
       if (conn.type === "spring") {
         const curL = (conn.currentLength !== undefined ? conn.currentLength : conn.nodeA.position.dist(conn.nodeB.position)) / ppm;
         const restL = conn.restLength / ppm;
@@ -5749,6 +11359,16 @@ class DataTableManager {
           ep: safeDec(ep, 3),
           ek: safeDec(ek, 3),
           em: safeDec(em, 3)
+        };
+      } else if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
+        const lM = (conn.length || 0) / ppm;
+        const tension = conn.tension || 0;
+        const status = conn.isTaut ? "Tensa" : "Floja";
+        return {
+          t: safeDec(simTime, 2),
+          l: safeDec(lM, 3),
+          tension: safeDec(tension, 2),
+          status: status
         };
       } else {
         // Péndulo (Cuerda o Varilla Rígida)
@@ -5831,6 +11451,9 @@ class DataTableManager {
   }
 
   extractValuesFromFrame(frame, displayTime) {
+    if (frame.instValues && frame.instValues.has(this.selectedTargetId)) {
+      return { ...frame.instValues.get(this.selectedTargetId), t: displayTime.toFixed(2) };
+    }
     const ppm = this.engine.pixelsPerMeter;
     const rf = this.engine.referenceFrame;
     const g = this.engine.gravityVal;
@@ -5841,6 +11464,21 @@ class DataTableManager {
       const limit = Math.pow(10, -dec) / 2;
       return Math.abs(val) < limit ? (0).toFixed(dec) : val.toFixed(dec);
     };
+
+    if (this.selectedTargetId === "system" && frame.tel) {
+      const ed = frame.diss || 0;
+      return {
+        t: safeDec(displayTime, 2),
+        ek: safeDec(frame.tel.ek, 3),
+        ep: safeDec(frame.tel.ep, 3),
+        em: safeDec(frame.tel.em, 3),
+        ed: safeDec(ed, 3),
+        et: safeDec(frame.tel.em + ed, 3),
+        px: safeDec(frame.tel.px, 3),
+        py: safeDec(frame.tel.py, 3),
+        vavg: safeDec(frame.tel.vavg, 3)
+      };
+    }
 
     if (this.selectedTargetId === "system") {
       let kineticEnergy = 0;
@@ -5945,11 +11583,35 @@ class DataTableManager {
 
     const conn = this.engine.connectors.find(c => c.id === this.selectedTargetId);
     if (conn) {
+      if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
+        const lM = (conn.length || 0) / ppm;
+        const tension = conn.tension || 0;
+        const status = conn.isTaut ? "Tensa" : "Floja";
+        return {
+          t: safeDec(displayTime, 2),
+          l: safeDec(lM, 3),
+          tension: safeDec(tension, 2),
+          status: status
+        };
+      }
       const nA = frame.nodes.find(n => n.node === conn.nodeA);
       const nB = frame.nodes.find(n => n.node === conn.nodeB);
       if (nA && nB) {
         const dist = Math.hypot(nB.x - nA.x, nB.y - nA.y);
         const curL = dist / ppm;
+
+        if (conn.type === "damper") {
+          const ux = dist > 0 ? (nB.x - nA.x) / dist : 0;
+          const uy = dist > 0 ? (nB.y - nA.y) / dist : 0;
+          const vrel = ((nB.vx - nA.vx) * ux + (nB.vy - nA.vy) * uy) / ppm;
+          return {
+            t: safeDec(displayTime, 2),
+            l: safeDec(curL, 3),
+            vrel: safeDec(vrel, 3),
+            f: safeDec(-conn.coefficient * vrel, 3),
+            pw: safeDec(conn.coefficient * vrel * vrel, 3)
+          };
+        }
 
         if (conn.type === "spring") {
           const restL = conn.restLength / ppm;
@@ -6135,6 +11797,2277 @@ class DataTableManager {
 
 
 /* ==========================================================================
+   FILE: js/graph.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * graph.js — Gráfica en tiempo real de magnitudes físicas frente al tiempo
+ * Reutiliza las magnitudes de la tabla de datos (mismo objeto medido y unidades SI).
+ * ============================================================================
+ */
+
+class GraphPanel {
+  constructor(engine, tableManager) {
+    this.engine = engine;
+    this.table = tableManager;
+    this.isOpen = false;
+    this.targetId = "system";
+    this.key1 = "em";
+    this.key2 = "";
+    this.points = [];
+    this.maxPoints = 3600;
+    this.sampleEvery = 2;
+    this._stepCounter = 0;
+  }
+
+  initDOM() {
+    this.panel = document.getElementById("graph-panel");
+    this.canvas = document.getElementById("graph-canvas");
+    this.targetSelect = document.getElementById("graph-target-select");
+    this.var1Select = document.getElementById("graph-var1-select");
+    this.var2Select = document.getElementById("graph-var2-select");
+    this.readout = document.getElementById("graph-readout");
+    if (!this.panel || !this.canvas) return;
+    this.ctx = this.canvas.getContext("2d");
+
+    const btnTool = document.getElementById("btn-tool-graph");
+    const btnClose = document.getElementById("btn-close-graph");
+    const btnClear = document.getElementById("btn-graph-clear");
+    if (btnTool) btnTool.addEventListener("click", () => (this.isOpen ? this.close() : this.open()));
+    if (btnClose) btnClose.addEventListener("click", () => this.close());
+    if (btnClear) btnClear.addEventListener("click", () => this.clear());
+
+    if (this.targetSelect) {
+      this.targetSelect.addEventListener("change", (e) => {
+        this.targetId = e.target.value;
+        this.updateVarOptions(true);
+        this.clear();
+      });
+    }
+    if (this.var1Select) {
+      this.var1Select.addEventListener("change", (e) => {
+        this.key1 = e.target.value;
+        this.clear();
+      });
+    }
+    if (this.var2Select) {
+      this.var2Select.addEventListener("change", (e) => {
+        this.key2 = e.target.value;
+        this.clear();
+      });
+    }
+    this.updateTargetList();
+  }
+
+  open() {
+    this.isOpen = true;
+    if (this.panel) this.panel.classList.remove("is-hidden");
+    const btn = document.getElementById("btn-tool-graph");
+    if (btn) btn.classList.add("active");
+    this.updateTargetList();
+    this.draw();
+  }
+
+  close() {
+    this.isOpen = false;
+    if (this.panel) this.panel.classList.add("is-hidden");
+    const btn = document.getElementById("btn-tool-graph");
+    if (btn) btn.classList.remove("active");
+  }
+
+  /** Copia la lista de objetos medibles desde la tabla de datos */
+  updateTargetList() {
+    if (!this.targetSelect || !this.table || !this.table.targetSelect) return;
+    this.targetSelect.innerHTML = this.table.targetSelect.innerHTML;
+    const has = Array.from(this.targetSelect.options).some((o) => o.value === this.targetId);
+    if (!has) this.targetId = "system";
+    this.targetSelect.value = this.targetId;
+    this.updateVarOptions(false);
+  }
+
+  /** Selecciona el objetivo y la(s) magnitud(es) de forma programática (experimentos) */
+  setSelection(targetId, key1, key2 = "") {
+    this.targetId = targetId;
+    this.updateTargetList();
+    this.key1 = key1;
+    this.key2 = key2;
+    this.updateVarOptions(false);
+    this.clear();
+  }
+
+  updateVarOptions(resetKeys) {
+    if (!this.var1Select || !this.table) return;
+    const cols = this.table.getColumnsFor(this.targetId).filter((c) => c.key !== "t" && c.key !== "status");
+    const keys = cols.map((c) => c.key);
+    if (resetKeys || !keys.includes(this.key1)) this.key1 = keys.includes("em") ? "em" : (keys[0] || "");
+    if (resetKeys || (this.key2 && !keys.includes(this.key2))) this.key2 = "";
+    const opts = cols.map((c) => `<option value="${c.key}">${c.label}</option>`).join("");
+    this.var1Select.innerHTML = opts;
+    this.var1Select.value = this.key1;
+    if (this.var2Select) {
+      this.var2Select.innerHTML = `<option value="">— ninguna —</option>` + opts;
+      this.var2Select.value = this.key2;
+    }
+    this.labels = {};
+    cols.forEach((c) => (this.labels[c.key] = c.label));
+  }
+
+  clear() {
+    this.points = [];
+    this.draw();
+  }
+
+  /** Muestra una magnitud tras cada paso de simulación */
+  onSimulationStep() {
+    if (!this.isOpen) return;
+    this._stepCounter++;
+    if (this._stepCounter % this.sampleEvery !== 0) return;
+    const t = this.engine.simulationTime;
+    const vals = this.table.extractValuesFromEngine(t, this.targetId);
+    if (!vals) return;
+    const a = parseFloat(vals[this.key1]);
+    const b = this.key2 ? parseFloat(vals[this.key2]) : null;
+    const last = this.points[this.points.length - 1];
+    if (last && t < last.t - 1e-9) this.truncateTo(t);
+    this.points.push({ t, a: isNaN(a) ? null : a, b: b === null || isNaN(b) ? null : b });
+    if (this.points.length > this.maxPoints) this.points.shift();
+  }
+
+  /** Recorta la serie al retroceder en el tiempo (rebobinado o línea de tiempo) */
+  truncateTo(t) {
+    while (this.points.length > 0 && this.points[this.points.length - 1].t > t + 1e-9) this.points.pop();
+  }
+
+  syncWithTime() {
+    const t = this.engine.simulationTime;
+    const last = this.points[this.points.length - 1];
+    if (last && last.t > t + 1e-6) this.truncateTo(t);
+  }
+
+  draw() {
+    if (!this.isOpen || !this.canvas || !this.ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = this.canvas.getBoundingClientRect();
+    const W = Math.max(200, rect.width);
+    const H = Math.max(120, rect.height);
+    if (this.canvas.width !== Math.round(W * dpr) || this.canvas.height !== Math.round(H * dpr)) {
+      this.canvas.width = Math.round(W * dpr);
+      this.canvas.height = Math.round(H * dpr);
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+
+    const m = { l: 50, r: 10, t: 12, b: 26 };
+    const pw = W - m.l - m.r;
+    const ph = H - m.t - m.b;
+    const pts = this.points;
+
+    let tMin = 0, tMax = 1, yMin = -1, yMax = 1;
+    if (pts.length > 1) {
+      tMin = pts[0].t;
+      tMax = Math.max(pts[pts.length - 1].t, tMin + 0.5);
+      yMin = Infinity;
+      yMax = -Infinity;
+      for (const p of pts) {
+        for (const v of [p.a, p.b]) {
+          if (v === null) continue;
+          if (v < yMin) yMin = v;
+          if (v > yMax) yMax = v;
+        }
+      }
+      if (!isFinite(yMin)) { yMin = -1; yMax = 1; }
+      if (yMax - yMin < 1e-6) { yMin -= 0.5; yMax += 0.5; }
+      const pad = (yMax - yMin) * 0.08;
+      yMin -= pad;
+      yMax += pad;
+    }
+    const X = (t) => m.l + ((t - tMin) / (tMax - tMin)) * pw;
+    const Y = (v) => m.t + ph - ((v - yMin) / (yMax - yMin)) * ph;
+
+    // Cuadrícula y ejes
+    ctx.font = '9px "SF Mono", monospace';
+    ctx.strokeStyle = "rgba(17,17,17,0.08)";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#555555";
+    const yTicks = niceTicks(yMin, yMax, 5);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const v of yTicks) {
+      const y = Y(v);
+      ctx.beginPath();
+      ctx.moveTo(m.l, y);
+      ctx.lineTo(m.l + pw, y);
+      ctx.stroke();
+      ctx.fillText(formatTick(v), m.l - 4, y);
+    }
+    const tTicks = niceTicks(tMin, tMax, 6);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (const t of tTicks) {
+      const x = X(t);
+      ctx.beginPath();
+      ctx.moveTo(x, m.t);
+      ctx.lineTo(x, m.t + ph);
+      ctx.stroke();
+      ctx.fillText(formatTick(t), x, m.t + ph + 4);
+    }
+    ctx.strokeStyle = "#111111";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(m.l, m.t, pw, ph);
+    if (yMin < 0 && yMax > 0) {
+      ctx.strokeStyle = "rgba(17,17,17,0.35)";
+      ctx.beginPath();
+      ctx.moveTo(m.l, Y(0));
+      ctx.lineTo(m.l + pw, Y(0));
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#333333";
+    ctx.textAlign = "right";
+    ctx.fillText("t (s)", m.l + pw, m.t + ph + 14);
+
+    // Series
+    const drawSeries = (key, color, dashed) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash(dashed ? [5, 3] : []);
+      ctx.beginPath();
+      let started = false;
+      for (const p of pts) {
+        const v = p[key];
+        if (v === null) { started = false; continue; }
+        const x = X(p.t);
+        const y = Y(v);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    if (pts.length > 1) {
+      drawSeries("a", "#111111", false);
+      if (this.key2) drawSeries("b", "#1565c0", true);
+    } else {
+      ctx.fillStyle = "#888888";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Presiona ▶ para registrar datos", m.l + pw / 2, m.t + ph / 2);
+    }
+
+    if (this.readout) {
+      const last = pts[pts.length - 1];
+      const l1 = this.labels ? this.labels[this.key1] : this.key1;
+      const l2 = this.key2 && this.labels ? this.labels[this.key2] : "";
+      let txt = `━ ${l1}: ${last && last.a !== null ? last.a.toFixed(3) : "—"}`;
+      if (this.key2) txt += `   ┅ ${l2}: ${last && last.b !== null ? last.b.toFixed(3) : "—"}`;
+      this.readout.textContent = txt;
+    }
+  }
+}
+
+function niceTicks(min, max, count) {
+  const span = max - min;
+  if (!(span > 0)) return [min];
+  const raw = span / count;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  const ticks = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) ticks.push(Math.abs(v) < step * 1e-6 ? 0 : v);
+  return ticks;
+}
+
+function formatTick(v) {
+  const a = Math.abs(v);
+  if (a >= 1000 || (a > 0 && a < 0.01)) return v.toExponential(1);
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 10) return v.toFixed(1);
+  return v.toFixed(2);
+}
+
+
+/* ==========================================================================
+   FILE: js/experiments.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * experiments.js — Experimentos guiados del Laboratorio de Física
+ * Cada experimento construye su montaje, fija los parámetros globales y expone
+ * una guía teórica con comparación en vivo entre la predicción y la medición.
+ * ============================================================================
+ */
+
+
+
+
+
+
+const DEG = Math.PI / 180;
+
+/* ---------- utilidades de formato y montaje ---------- */
+function fmt(v, unit = "", dec = 2) {
+  if (v === null || v === undefined || typeof v !== "number" || !isFinite(v)) return "—";
+  return `${v.toFixed(dec)}${unit ? " " + unit : ""}`;
+}
+
+function prepare(engine, opts = {}) {
+  engine.clear();
+  engine.setPixelsPerMeter(100);
+  engine.setGravity(opts.g !== undefined ? opts.g : 9.81, true);
+  engine.setDamping(opts.c !== undefined ? opts.c : 0);
+  engine.restitution = opts.e !== undefined ? opts.e : 0.6;
+  engine.floorFriction = opts.mu !== undefined ? opts.mu : 0.2;
+  engine.collisionsEnabled = opts.collisions !== undefined ? opts.collisions : true;
+  const rf = engine.referenceFrame;
+  if (rf) {
+    const floorY = engine.sheet.height - engine.sheet.padding;
+    rf.setOrigin(opts.originX !== undefined ? opts.originX : 120, opts.originY !== undefined ? opts.originY : floorY);
+    rf.setPotentialZeroY(opts.datumY !== undefined ? opts.datumY : floorY);
+  }
+}
+
+function photogatePeriod(gate) {
+  return gate ? gate.period : null;
+}
+
+/** Resolución numérica de tanθ·(2L·senθ)² = k·q₁q₂/(m·g) por bisección */
+function solveChargedPendulum(L, m, g, q1, q2) {
+  const C = (K_COULOMB * q1 * 1e-6 * q2 * 1e-6) / (m * g);
+  if (C <= 0) return 0;
+  let lo = 1e-6;
+  let hi = Math.PI / 2 - 1e-3;
+  for (let i = 0; i < 80; i++) {
+    const mid = 0.5 * (lo + hi);
+    const f = Math.tan(mid) * Math.pow(2 * L * Math.sin(mid), 2) - C;
+    if (f > 0) hi = mid;
+    else lo = mid;
+  }
+  return 0.5 * (lo + hi);
+}
+
+/** Monitor invisible que registra mediciones con resolución de sub-paso */
+class Monitor {
+  constructor(onSubStep) {
+    this.type = "monitor";
+    this.hidden = true;
+    this._fn = onSubStep;
+    this.resetReadings();
+  }
+  resetReadings() {
+    this.data = {};
+  }
+  onSubStep(engine, t) {
+    this._fn(engine, t, this.data);
+  }
+}
+
+/* ==========================================================================
+   CATÁLOGO DE EXPERIMENTOS
+   ========================================================================== */
+const EXPERIMENTS = [
+  /* ---------------------------- CINEMÁTICA ---------------------------- */
+  {
+    id: "caida_libre",
+    category: "Cinemática",
+    icon: "↓",
+    title: "Caída libre",
+    build(engine) {
+      prepare(engine);
+      const ball = new Body({ position: new Vector2D(520, 160), mass: 1.0, radius: 14, label: "m₁" });
+      const heavy = new Body({ position: new Vector2D(860, 160), mass: 8.0, radius: 22, label: "m₂" });
+      engine.addNode(ball);
+      engine.addNode(heavy);
+      const gate = engine.addInstrument(new Photogate({ position: new Vector2D(520, 560), angleDeg: 0, beamLength: 90 }));
+      const gate2 = engine.addInstrument(new Photogate({ position: new Vector2D(860, 560), angleDeg: 0, beamLength: 100 }));
+      engine.addInstrument(new Ruler({ p1: new Vector2D(400, 160), p2: new Vector2D(400, 560) }));
+      return { ball, heavy, gate, gate2, h: 4.0 };
+    },
+    guide: {
+      objetivo: "Comprobar que, sin rozamiento del aire, todos los cuerpos caen con la misma aceleración g, sin importar su masa.",
+      teoria: "Un cuerpo soltado desde el reposo sólo siente su peso P = m·g. Por la 2ª ley de Newton a = P/m = g: la masa se cancela. La posición y la velocidad crecen con el tiempo de forma cuadrática y lineal respectivamente.",
+      ecuaciones: ["y(t) = y₀ − ½·g·t²", "v(t) = g·t", "t_caída = √(2h/g)", "v = √(2·g·h)"],
+      pasos: [
+        "Presiona ▶ (Espacio): ambas masas (1 kg y 8 kg) llegan a la fotopuerta a la vez.",
+        "La fotopuerta mide el instante de paso y la rapidez v = d/Δt_bloqueo (diámetro / tiempo de bloqueo).",
+        "Cambia g en Parámetros Físicos (p. ej. Luna 1.62 m/s²) y repite.",
+        "Activa 👁 Trayectorias: las marcas (cada 0.1 s) se separan cada vez más, señal de un movimiento acelerado."
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const tTheo = g > 0 ? Math.sqrt(2 * ctx.h / g) : null;
+        const vTheo = Math.sqrt(2 * g * ctx.h);
+        const c1 = ctx.gate.crossings[0];
+        const c2 = ctx.gate2.crossings[0];
+        return [
+          { label: "Tiempo hasta la fotopuerta (m = 1 kg)", theo: fmt(tTheo, "s", 3), meas: fmt(c1 ? c1.t : null, "s", 3) },
+          { label: "Tiempo hasta la fotopuerta (m = 8 kg)", theo: fmt(tTheo, "s", 3), meas: fmt(c2 ? c2.t : null, "s", 3) },
+          { label: "Rapidez al pasar (v = √2gh)", theo: fmt(vTheo, "m/s"), meas: fmt(c1 ? c1.v : null, "m/s") },
+          { label: "Rapidez por bloqueo (d/Δt)", theo: fmt(vTheo, "m/s"), meas: fmt(ctx.gate.lastGateSpeed, "m/s") }
+        ];
+      }
+    }
+  },
+  {
+    id: "tiro_parabolico",
+    category: "Cinemática",
+    icon: "⤴",
+    title: "Tiro parabólico",
+    build(engine) {
+      prepare(engine, { e: 0.4, mu: 0.4 });
+      const launcher = engine.addInstrument(new Launcher({ position: new Vector2D(140, 836), angleDeg: 45, speed: 7.0, projMass: 1.0, projRadius: 12 }));
+      launcher.fire(engine);
+      const rf = engine.referenceFrame;
+      const muzzle = launcher.getMuzzle();
+      rf.setOrigin(muzzle.x, muzzle.y);
+      return { launcher };
+    },
+    guide: {
+      objetivo: "Analizar el movimiento de un proyectil como la composición de un MRU horizontal y un MRUA vertical.",
+      teoria: "Tras el disparo sólo actúa el peso. En X no hay fuerza: v_x = v₀·cosθ constante. En Y la aceleración es −g. La trayectoria es una parábola (línea discontinua = predicción ideal). Desde el mismo nivel, ángulos complementarios (30° y 60°) dan el mismo alcance y 45° da el máximo.",
+      ecuaciones: ["x(t) = v₀·cosθ·t", "y(t) = v₀·senθ·t − ½g·t²", "h_máx = v₀²·sen²θ / (2g)", "R (mismo nivel) = v₀²·sen(2θ) / g"],
+      pasos: [
+        "Presiona ▶ para lanzar. Activa 👁 Vectores para ver que v_x no cambia y a = g siempre apunta hacia abajo.",
+        "Doble clic en el lanzador: cambia θ y v₀ y pulsa 🔥 Disparar (también puedes arrastrar la boca del cañón).",
+        "Compara el alcance medido con el teórico hasta el suelo (el disparo sale 0.8 m por encima).",
+        "Prueba 30° y 60° con la misma v₀."
+      ],
+      live(engine, ctx) {
+        const L = ctx.launcher;
+        const g = engine.gravityVal;
+        const ppm = engine.pixelsPerMeter;
+        const th = L.angleDeg * DEG;
+        const vx = L.speed * Math.cos(th);
+        const vy = L.speed * Math.sin(th);
+        const floorY = engine.sheet.height - engine.sheet.padding;
+        const muzzle = L.getMuzzle();
+        const H = (floorY - L.projRadius - muzzle.y) / ppm;
+        const tF = g > 0 ? (vy + Math.sqrt(vy * vy + 2 * g * H)) / g : null;
+        const shot = L.lastShot;
+        return [
+          { label: "Altura máxima sobre la boca", theo: fmt(g > 0 ? vy * vy / (2 * g) : null, "m"), meas: fmt(shot ? shot.maxH : null, "m") },
+          { label: "Tiempo de vuelo hasta el suelo", theo: fmt(tF, "s"), meas: fmt(shot ? shot.tFlight : null, "s") },
+          { label: "Alcance hasta el suelo", theo: fmt(tF !== null ? vx * tF : null, "m"), meas: fmt(shot ? shot.range : null, "m") },
+          { label: "Alcance a nivel de la boca", theo: fmt(g > 0 ? L.speed * L.speed * Math.sin(2 * th) / g : null, "m"), meas: "—" }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- DINÁMICA ---------------------------- */
+  {
+    id: "plano_inclinado",
+    category: "Dinámica",
+    icon: "◺",
+    title: "Plano inclinado con rozamiento",
+    build(engine) {
+      prepare(engine);
+      const rail = new Slider({ railCenter: new Vector2D(640, 470), railLength: 700, railAngle: 30 * DEG, mass: 2.0, railFriction: 0.2, restitution: 0.3 });
+      rail.s = -rail.sMax + 4;
+      rail.updatePositionFromS();
+      engine.addNode(rail);
+      // Aceleración media durante el deslizamiento: a = Δv / Δt entre dos instantes en movimiento
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        if (d.done) return;
+        const ppm = eng.pixelsPerMeter;
+        const sliding = Math.abs(rail.sVel) > 2 && Math.abs(rail.s) < rail.sMax - 2;
+        if (sliding) {
+          if (!d.first) d.first = { t, v: rail.sVel / ppm };
+          d.last = { t, v: rail.sVel / ppm };
+          if (d.last.t - d.first.t > 0.1) d.a = (d.last.v - d.first.v) / (d.last.t - d.first.t);
+        } else if (d.first) {
+          d.done = true; // primer descenso completo: se congela la medición
+        }
+      }));
+      return { rail, monitor };
+    },
+    guide: {
+      objetivo: "Relacionar la aceleración de un bloque en un plano inclinado con el ángulo θ y el coeficiente de rozamiento μ.",
+      teoria: "El peso se descompone en una componente paralela al plano m·g·senθ (impulsa el bloque) y una perpendicular m·g·cosθ que equilibra la normal N. El rozamiento cinético vale f = μ·N y se opone al movimiento. Si tanθ ≤ μ, el rozamiento estático mantiene el bloque en reposo.",
+      ecuaciones: ["N = m·g·cosθ", "f = μ·N", "a = g·(senθ − μ·cosθ)", "Reposo si tanθ ≤ μ"],
+      pasos: [
+        "Presiona ▶ y compara la aceleración medida con la teórica.",
+        "Doble clic en el riel: cambia la inclinación θ y la fricción μ.",
+        "Busca el ángulo crítico en el que el bloque empieza a deslizar: θ_c = arctan μ.",
+        "Observa en Telemetría cómo la energía disipada compensa la pérdida de energía mecánica."
+      ],
+      live(engine, ctx) {
+        const r = ctx.rail;
+        const g = engine.gravityVal;
+        const th = r.railAngle;
+        const mu = r.railFriction;
+        const aTheo = Math.sin(th) - mu * Math.cos(th) > 0 ? g * (Math.sin(th) - mu * Math.cos(th)) : 0;
+        const aMeas = ctx.monitor.data.a;
+        return [
+          { label: "Inclinación θ / μ", theo: `${fmt(th / DEG, "°", 1)} / ${mu.toFixed(2)}`, meas: "—" },
+          { label: "Aceleración a lo largo del plano (Δv/Δt)", theo: fmt(aTheo, "m/s²"), meas: aMeas !== undefined ? fmt(aMeas, "m/s²") : (Math.abs(r.sVel) < 1 ? "en reposo" : "midiendo…") },
+          { label: "Normal N = m·g·cosθ", theo: fmt(r.mass * g * Math.cos(th), "N"), meas: "—" },
+          { label: "Ángulo crítico θ_c = arctan μ", theo: fmt(Math.atan(mu) / DEG, "°", 1), meas: "—" }
+        ];
+      }
+    }
+  },
+  {
+    id: "atwood",
+    category: "Dinámica",
+    icon: "⊙",
+    title: "Máquina de Atwood",
+    build(engine) {
+      prepare(engine, { datumY: 880 });
+      const cx = 700, cy = 200, r = 24;
+      const pulley = new Pulley({ position: new Vector2D(cx, cy), isStatic: true, radius: r, mountAngle: -Math.PI / 2 });
+      const m1 = new Body({ position: new Vector2D(cx - r, cy + 300), mass: 2.0, radius: 18, label: "m₁" });
+      const m2 = new Body({ position: new Vector2D(cx + r, cy + 200), mass: 3.0, radius: 18, label: "m₂" });
+      const rope = new PulleyRope(m1, pulley, m2);
+      engine.addNode(pulley);
+      engine.addNode(m1);
+      engine.addNode(m2);
+      engine.addConnector(rope);
+      // Aceleración y tensión medias mientras ninguna masa ha tocado el suelo ni la polea
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const ppm = eng.pixelsPerMeter;
+        const floorY = eng.sheet.height - eng.sheet.padding;
+        const free = m2.position.y + m2.radius < floorY - 1 && m1.position.y + m1.radius < floorY - 1 && m1.position.y > pulley.position.y + pulley.radius + m1.radius + 4 && m2.position.y > pulley.position.y + pulley.radius + m2.radius + 4;
+        if (!free) { d.stopped = true; return; }
+        if (d.stopped) return;
+        if (!d.first) d.first = { t, v: m2.velocity.y / ppm };
+        d.last = { t, v: m2.velocity.y / ppm };
+        d.tSum = (d.tSum || 0) + rope.tension;
+        d.n = (d.n || 0) + 1;
+      }));
+      return { m1, m2, rope, monitor };
+    },
+    guide: {
+      objetivo: "Medir la aceleración y la tensión en dos masas unidas por una cuerda que pasa por una polea fija ideal.",
+      teoria: "La cuerda es inextensible y la polea ideal (sin masa ni rozamiento): ambas masas tienen la misma aceleración en módulo y la tensión es igual a ambos lados. Aplicando Newton a cada masa y sumando se elimina T.",
+      ecuaciones: ["m₂g − T = m₂a", "T − m₁g = m₁a", "a = (m₂ − m₁)·g / (m₁ + m₂)", "T = 2·m₁·m₂·g / (m₁ + m₂)"],
+      pasos: [
+        "Presiona ▶. La masa mayor desciende con aceleración constante.",
+        "Doble clic en cada masa y cambia sus valores; con m₁ = m₂ el sistema queda en equilibrio.",
+        "Activa 👁 Diagrama de cuerpo libre y selecciona una masa: verás P y T.",
+        "Con el DCL activo, selecciona la otra masa: la tensión T es la misma a ambos lados de la polea."
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const { m1, m2, rope } = ctx;
+        const M = m1.mass + m2.mass;
+        const aTheo = (m2.mass - m1.mass) * g / M;
+        const TTheo = 2 * m1.mass * m2.mass * g / M;
+        const d = ctx.monitor.data;
+        const aMeas = d.first && d.last && d.last.t - d.first.t > 0.05 ? (d.last.v - d.first.v) / (d.last.t - d.first.t) : null;
+        return [
+          { label: "Aceleración de m₂ (↓ +), Δv/Δt", theo: fmt(aTheo, "m/s²"), meas: aMeas !== null ? fmt(aMeas, "m/s²") : "—" },
+          { label: "Tensión media de la cuerda", theo: fmt(TTheo, "N"), meas: d.n ? fmt(d.tSum / d.n, "N") : fmt(rope.tension, "N") }
+        ];
+      }
+    }
+  },
+  {
+    id: "polea_movil",
+    category: "Dinámica",
+    icon: "⊚",
+    title: "Polea móvil (ventaja mecánica)",
+    build(engine) {
+      prepare(engine);
+      const cx = 640, cy = 150, R = 30, R2 = 24;
+      const ceiling = new Anchor({ position: new Vector2D(cx - R, cy), hatchAngle: -Math.PI / 2 });
+      const pulley = new Pulley({ position: new Vector2D(cx, cy + 260), isStatic: false, mass: 0.5, radius: R });
+      const load = new Body({ position: new Vector2D(cx, cy + 400), mass: 3.5, radius: 22, label: "carga" });
+      const rod = new Rod(pulley, load, { length: 140 });
+      // Polea fija de reenvío: la cuerda sube desde la polea móvil y baja hasta la masa de esfuerzo
+      const fixed = new Pulley({ position: new Vector2D(cx + R + R2, cy), isStatic: true, radius: R2, mountAngle: -Math.PI / 2 });
+      const effort = new Body({ position: new Vector2D(cx + R + 2 * R2, cy + 330), mass: 1.5, radius: 16, label: "esfuerzo" });
+      const rope = new Rope([ceiling, pulley, fixed, effort]);
+      engine.addNode(ceiling);
+      engine.addNode(fixed);
+      engine.addNode(pulley);
+      engine.addNode(load);
+      engine.addNode(effort);
+      engine.addConnector(rod);
+      engine.addConnector(rope);
+      // Mediciones mientras el esfuerzo no ha llegado a la polea fija (movimiento libre)
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        if (d.stopped) return;
+        if (effort.position.y < fixed.position.y + fixed.radius + effort.radius + 8 || load.position.y + load.radius > eng.sheet.height - eng.sheet.padding - 2) { d.stopped = true; return; }
+        const ppm = eng.pixelsPerMeter;
+        if (!d.first) d.first = { t, vp: pulley.velocity.y / ppm, ve: effort.velocity.y / ppm };
+        d.last = { t, vp: pulley.velocity.y / ppm, ve: effort.velocity.y / ppm };
+        d.tSum = (d.tSum || 0) + rope.tension;
+        d.n = (d.n || 0) + 1;
+      }));
+      return { pulley, load, effort, rope, monitor };
+    },
+    guide: {
+      objetivo: "Comprobar que una polea móvil reparte la carga entre dos tramos de cuerda (ventaja mecánica 2:1).",
+      teoria: "La carga M (polea + objeto) cuelga de dos tramos de la misma cuerda, cada uno con tensión T: 2T = M·g en equilibrio. Por la ligadura de la cuerda, si la carga baja una distancia d, el extremo libre sube 2d, por lo que a_esfuerzo = −2·a_carga. La energía se conserva: lo que se gana en fuerza se pierde en recorrido.",
+      ecuaciones: ["Equilibrio: m_esfuerzo = M/2", "a_carga = (M − 2m)·g / (M + 4m)", "T = m·(g + 2·a_carga)", "a_esfuerzo = −2·a_carga"],
+      pasos: [
+        "Presiona ▶: con m = 1.5 kg y M = 4.0 kg la carga baja y el esfuerzo sube.",
+        "Ajusta la masa del esfuerzo a 2.0 kg (M/2): el sistema queda en equilibrio.",
+        "Compara las aceleraciones: el esfuerzo se mueve el doble que la carga."
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const ppm = engine.pixelsPerMeter;
+        const M = ctx.pulley.mass + ctx.load.mass;
+        const m = ctx.effort.mass;
+        const aP = (M - 2 * m) * g / (M + 4 * m);
+        const d = ctx.monitor.data;
+        const dt = d.first && d.last ? d.last.t - d.first.t : 0;
+        const ok = dt > 0.05;
+        void ppm;
+        return [
+          { label: "Masa de equilibrio M/2", theo: fmt(M / 2, "kg"), meas: fmt(m, "kg"), info: true },
+          { label: "Aceleración de la carga (↓ +), Δv/Δt", theo: fmt(aP, "m/s²"), meas: ok ? fmt((d.last.vp - d.first.vp) / dt, "m/s²") : "—" },
+          { label: "Aceleración del esfuerzo (↓ +), Δv/Δt", theo: fmt(-2 * aP, "m/s²"), meas: ok ? fmt((d.last.ve - d.first.ve) / dt, "m/s²") : "—" },
+          { label: "Tensión media de la cuerda", theo: fmt(m * (g + 2 * aP), "N"), meas: d.n ? fmt(d.tSum / d.n, "N") : "—" }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- OSCILACIONES ---------------------------- */
+  {
+    id: "pendulo_simple",
+    category: "Oscilaciones",
+    icon: "◡",
+    title: "Péndulo simple",
+    build(engine) {
+      const px = 700, py = 150, L = 250, th0 = 20 * DEG;
+      prepare(engine, { originX: px, originY: py + L, datumY: py + L });
+      const anchor = new Anchor({ position: new Vector2D(px, py) });
+      const bob = new Body({ position: new Vector2D(px + L * Math.sin(th0), py + L * Math.cos(th0)), mass: 2.0, radius: 16 });
+      const rope = new Rope(anchor, bob, { length: L });
+      engine.addNode(anchor);
+      engine.addNode(bob);
+      engine.addConnector(rope);
+      const gate = engine.addInstrument(new Photogate({ position: new Vector2D(px, py + L), angleDeg: 90, beamLength: 70 }));
+      // Tensión de la cuerda registrada al pasar por el punto más bajo
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const dx = bob.position.x - anchor.position.x;
+        if (d.lastDx !== undefined && Math.sign(dx) !== Math.sign(d.lastDx) && rope.isTaut) d.tBottom = rope.tension;
+        d.lastDx = dx;
+      }));
+      return { anchor, bob, rope, gate, th0, monitor };
+    },
+    guide: {
+      objetivo: "Medir el periodo de un péndulo y verificar que depende de la longitud y de g, pero no de la masa.",
+      teoria: "Para oscilaciones pequeñas la fuerza restauradora −m·g·senθ ≈ −m·g·θ es proporcional al desplazamiento: el movimiento es armónico simple. Para amplitudes mayores el periodo crece ligeramente. La energía mecánica se conserva: E_p máxima en los extremos y E_k máxima en el punto más bajo.",
+      ecuaciones: ["T₀ = 2π·√(L/g)", "T ≈ T₀·(1 + θ₀²/16 + 11θ₀⁴/3072)", "v_máx = √(2gL(1 − cosθ₀))", "T_cuerda(abajo) = m·g·(3 − 2cosθ₀)"],
+      pasos: [
+        "Presiona ▶. La fotopuerta mide el tiempo entre pasos; el periodo es cada 2 pasos.",
+        "Cambia la masa (doble clic en la masa): el periodo no cambia.",
+        "Cambia la longitud de la cuerda: T crece como √L.",
+        "Arrastra la masa a 60° y compara T con la fórmula de amplitud grande."
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const ppm = engine.pixelsPerMeter;
+        const L = ctx.rope.length / ppm;
+        const dx = ctx.bob.position.x - ctx.anchor.position.x;
+        const dy = ctx.bob.position.y - ctx.anchor.position.y;
+        const T0 = g > 0 ? 2 * Math.PI * Math.sqrt(L / g) : null;
+        const th = ctx.th0;
+        const Tc = T0 !== null ? T0 * (1 + th * th / 16 + 11 * Math.pow(th, 4) / 3072) : null;
+        void dx; void dy;
+        return [
+          { label: "Longitud L / amplitud θ₀", theo: `${fmt(L, "m")} / ${fmt(th / DEG, "°", 0)}`, meas: "—" },
+          { label: "Periodo (aprox. pequeñas oscilaciones)", theo: fmt(T0, "s", 3), meas: fmt(photogatePeriod(ctx.gate), "s", 3), info: true },
+          { label: "Periodo (corrección de amplitud)", theo: fmt(Tc, "s", 3), meas: fmt(photogatePeriod(ctx.gate), "s", 3) },
+          { label: "Rapidez en el punto más bajo", theo: fmt(Math.sqrt(2 * g * L * (1 - Math.cos(th))), "m/s"), meas: fmt(ctx.gate.lastCenterSpeed, "m/s") },
+          { label: "Tensión en el punto más bajo", theo: fmt(ctx.bob.mass * g * (3 - 2 * Math.cos(th)), "N"), meas: fmt(ctx.monitor.data.tBottom, "N") }
+        ];
+      }
+    }
+  },
+  {
+    id: "masa_resorte",
+    category: "Oscilaciones",
+    icon: "〰",
+    title: "Oscilador masa-resorte (MAS)",
+    build(engine) {
+      const ax = 700, ay = 140, L0 = 150, k = 40, m = 2.0;
+      const eq = ay + L0 + (m * 9.81 / k) * 100;
+      prepare(engine, { originX: ax, originY: eq, datumY: eq });
+      const anchor = new Anchor({ position: new Vector2D(ax, ay) });
+      const mass = new Body({ position: new Vector2D(ax, eq + 60), mass: m, radius: 18 });
+      const spring = new Spring(anchor, mass, { stiffness: k, restLength: L0 });
+      spring.setLockX(true);
+      engine.addNode(anchor);
+      engine.addNode(mass);
+      engine.addConnector(spring);
+      const gate = engine.addInstrument(new Photogate({ position: new Vector2D(ax, eq), angleDeg: 0, beamLength: 80 }));
+      return { anchor, mass, spring, gate };
+    },
+    guide: {
+      objetivo: "Estudiar el movimiento armónico simple y verificar que el periodo depende sólo de m y k.",
+      teoria: "Ley de Hooke: F = −k·Δx. En vertical, el peso sólo desplaza la posición de equilibrio (Δ = m·g/k); alrededor de ella la fuerza neta es −k·y y el movimiento es armónico con ω = √(k/m). La energía se intercambia entre cinética, elástica y gravitatoria.",
+      ecuaciones: ["F = −k·Δx", "Δ_eq = m·g / k", "ω = √(k/m),  T = 2π·√(m/k)", "y(t) = A·cos(ωt)"],
+      pasos: [
+        "Presiona ▶. La fotopuerta está en la posición de equilibrio (origen Y = 0).",
+        "Doble clic en el resorte: cambia k. Doble clic en la masa: cambia m.",
+        "Activa 👁 Vectores: v es máxima al pasar por el equilibrio y a es máxima en los extremos (a = −ω²·y).",
+        "Cambia g: el periodo no cambia, sólo la posición de equilibrio."
+      ],
+      live(engine, ctx) {
+        const k = ctx.spring.stiffness;
+        const m = ctx.mass.mass;
+        const g = engine.gravityVal;
+        return [
+          { label: "Elongación de equilibrio m·g/k", theo: fmt(m * g / k, "m"), meas: "—" },
+          { label: "Frecuencia angular ω", theo: fmt(Math.sqrt(k / m), "rad/s"), meas: "—" },
+          { label: "Periodo T = 2π√(m/k)", theo: fmt(2 * Math.PI * Math.sqrt(m / k), "s", 3), meas: fmt(photogatePeriod(ctx.gate), "s", 3) },
+          { label: "Fuerza del resorte ahora", theo: "—", meas: fmt(Math.abs(ctx.spring.currentForce || 0), "N") }
+        ];
+      }
+    }
+  },
+  {
+    id: "amortiguado",
+    category: "Oscilaciones",
+    icon: "⫴",
+    title: "Oscilador amortiguado",
+    build(engine) {
+      const ax = 700, ay = 140, L0 = 150, k = 40, m = 2.0;
+      const eq = ay + L0 + (m * 9.81 / k) * 100;
+      prepare(engine, { originX: ax, originY: eq, datumY: eq });
+      const anchor = new Anchor({ position: new Vector2D(ax, ay) });
+      const mass = new Body({ position: new Vector2D(ax, eq + 80), mass: m, radius: 18 });
+      const spring = new Spring(anchor, mass, { stiffness: k, restLength: L0 });
+      spring.setLockX(true);
+      const damper = new Damper(anchor, mass, { coefficient: 2.0 });
+      engine.addNode(anchor);
+      engine.addNode(mass);
+      engine.addConnector(spring);
+      engine.addConnector(damper);
+      const gate = engine.addInstrument(new Photogate({ position: new Vector2D(ax, eq), angleDeg: 0, beamLength: 80 }));
+      return { anchor, mass, spring, damper, gate };
+    },
+    guide: {
+      objetivo: "Observar cómo un amortiguador viscoso (F = −c·v) reduce la amplitud y distinguir los regímenes de amortiguamiento.",
+      teoria: "La ecuación m·ÿ + c·ẏ + k·y = 0 tiene solución y = A·e^(−γt)·cos(ω_d t) con γ = c/2m. Si γ < ω₀ (subamortiguado) oscila con un periodo algo mayor; si γ = ω₀ (crítico) vuelve al equilibrio lo más rápido posible sin oscilar; si γ > ω₀ (sobreamortiguado) regresa lentamente.",
+      ecuaciones: ["γ = c / (2m),  ω₀ = √(k/m)", "ω_d = √(ω₀² − γ²)", "c_crítico = 2·√(k·m)", "Amplitud ∝ e^(−γt)"],
+      pasos: [
+        "Presiona ▶ y observa cómo decae la amplitud de oscilación en cada vaivén.",
+        "Doble clic en el amortiguador: prueba c = c_crítico y c = 3·c_crítico.",
+        "En Telemetría, la energía disipada crece mientras la mecánica disminuye: su suma se conserva."
+      ],
+      live(engine, ctx) {
+        const k = ctx.spring.stiffness;
+        const m = ctx.mass.mass;
+        const c = ctx.damper.coefficient;
+        const w0 = Math.sqrt(k / m);
+        const gam = c / (2 * m);
+        const cc = 2 * Math.sqrt(k * m);
+        const regime = gam < w0 - 1e-6 ? "Subamortiguado" : (Math.abs(gam - w0) < 1e-6 ? "Crítico" : "Sobreamortiguado");
+        const wd = gam < w0 ? Math.sqrt(w0 * w0 - gam * gam) : null;
+        return [
+          { label: "Régimen (γ vs ω₀)", theo: `${regime} (${gam.toFixed(2)} vs ${w0.toFixed(2)})`, meas: "—" },
+          { label: "Coeficiente crítico c_c", theo: fmt(cc, "N·s/m"), meas: fmt(c, "N·s/m"), info: true },
+          { label: "Periodo amortiguado T_d = 2π/ω_d", theo: fmt(wd ? 2 * Math.PI / wd : null, "s", 3), meas: fmt(photogatePeriod(ctx.gate), "s", 3) },
+          { label: "Energía disipada acumulada", theo: "—", meas: fmt(engine.dissipatedEnergy, "J") }
+        ];
+      }
+    }
+  },
+  {
+    id: "pendulo_doble",
+    category: "Oscilaciones",
+    icon: "∞",
+    title: "Péndulo doble (caos)",
+    build(engine) {
+      const px = 700, py = 260;
+      prepare(engine, { originX: px, originY: py, datumY: py + 320 });
+      const anchor = new Anchor({ position: new Vector2D(px, py) });
+      const a1 = 120 * DEG, a2 = 150 * DEG, L1 = 150, L2 = 150;
+      const b1 = new Body({ position: new Vector2D(px + L1 * Math.sin(a1), py + L1 * Math.cos(a1)), mass: 2.0, radius: 15 });
+      const b2 = new Body({ position: new Vector2D(b1.position.x + L2 * Math.sin(a2), b1.position.y + L2 * Math.cos(a2)), mass: 2.0, radius: 15, showTrail: true });
+      engine.addNode(anchor);
+      engine.addNode(b1);
+      engine.addNode(b2);
+      engine.addConnector(new Rod(anchor, b1, { length: L1 }));
+      engine.addConnector(new Rod(b1, b2, { length: L2 }));
+      return { b1, b2 };
+    },
+    guide: {
+      objetivo: "Observar un sistema determinista cuyo movimiento es caótico: pequeñas diferencias iniciales producen trayectorias muy distintas.",
+      teoria: "El péndulo doble tiene dos grados de libertad acoplados no linealmente. Aunque sus ecuaciones son exactas y la energía se conserva, a ángulos grandes su evolución es extremadamente sensible a las condiciones iniciales (caos determinista). A ángulos pequeños, en cambio, oscila en combinaciones de dos modos normales.",
+      ecuaciones: ["E = E_k + E_p = constante", "Sin fricción: E_mecánica se conserva", "Sensibilidad: δ(t) ~ δ₀·e^(λt)"],
+      pasos: [
+        "Presiona ▶ y observa la trayectoria de la segunda masa (rastro).",
+        "Reinicia (↺), mueve la masa inferior apenas 1–2 px y vuelve a ejecutar: compara.",
+        "Verifica en Telemetría que la energía mecánica total permanece constante."
+      ],
+      live(engine) {
+        const tel = engine.calculateTelemetry();
+        return [
+          { label: "Energía mecánica total", theo: "constante", meas: fmt(tel.totalEnergy, "J") },
+          { label: "Energía cinética", theo: "—", meas: fmt(tel.kineticEnergy, "J") }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- CONSERVACIÓN ---------------------------- */
+  {
+    id: "choques",
+    category: "Conservación",
+    icon: "⇄",
+    title: "Choques en mesa de aire",
+    build(engine) {
+      prepare(engine, { g: 0, e: 1.0, mu: 0, originX: 700, originY: 450, datumY: 450 });
+      const A = new Body({ position: new Vector2D(320, 450), mass: 2.0, radius: 24, v0Speed: 3.0, v0Angle: 0, label: "A", showTrail: true });
+      const B = new Body({ position: new Vector2D(820, 450), mass: 4.0, radius: 30, label: "B", showTrail: true });
+      engine.addNode(A);
+      engine.addNode(B);
+      engine.applyInitialVelocities();
+      // Captura las velocidades justo después del primer choque (antes de tocar las paredes)
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        if (d.after) return;
+        const dist = A.position.dist(B.position);
+        if (!d.contact && dist <= A.radius + B.radius + 0.5) d.contact = true;
+        if (d.contact && dist > A.radius + B.radius + 2) {
+          const ppm = eng.pixelsPerMeter;
+          const tel = eng.calculateTelemetry();
+          d.after = { vA: A.velocity.x / ppm, vB: B.velocity.x / ppm, vAy: -A.velocity.y / ppm, vBy: -B.velocity.y / ppm, px: tel.momentumX, py: tel.momentumY, loss: eng.dissipatedEnergy };
+        }
+      }));
+      return { A, B, monitor };
+    },
+    guide: {
+      objetivo: "Verificar la conservación del momento lineal en choques y cómo el coeficiente de restitución e determina la energía cinética perdida.",
+      teoria: "Mesa de aire vista desde arriba (g = 0, sin rozamiento). Durante el choque sólo actúan fuerzas internas: el momento total p = m_A·v_A + m_B·v_B se conserva. e = 1 es elástico (conserva E_k); e = 0 es perfectamente inelástico (los cuerpos quedan unidos en velocidad).",
+      ecuaciones: ["p = m_A·v_A + m_B·v_B = cte", "e = −(v'_B − v'_A)/(v_B − v_A)", "v'_A = [(m_A − e·m_B)·v_A] / (m_A + m_B)", "v'_B = [(1 + e)·m_A·v_A] / (m_A + m_B)"],
+      pasos: [
+        "Presiona ▶ y observa el choque. El momento |p| en Telemetría no cambia.",
+        "Cambia e (Parámetros Físicos) a 0.5 y a 0: compara la energía disipada.",
+        "Iguala las masas con e = 1: A se detiene y B sale con su velocidad.",
+        "Doble clic en A: cambia el ángulo de v₀ para un choque oblicuo."
+      ],
+      live(engine, ctx) {
+        const { A, B } = ctx;
+        const ppm = engine.pixelsPerMeter;
+        const e = engine.restitution;
+        const vA = A.v0Speed * Math.cos(A.v0Angle * DEG);
+        const vAf = ((A.mass - e * B.mass) * vA) / (A.mass + B.mass);
+        const vBf = ((1 + e) * A.mass * vA) / (A.mass + B.mass);
+        const keLoss = 0.5 * (A.mass * B.mass / (A.mass + B.mass)) * (1 - e * e) * vA * vA;
+        const after = ctx.monitor.data.after;
+        const head = Math.abs(Math.sin(A.v0Angle * DEG)) < 1e-6;
+        return [
+          { label: "Momento total p_x (antes → después)", theo: fmt(A.mass * vA, "kg·m/s"), meas: after ? fmt(after.px, "kg·m/s") : "esperando choque" },
+          { label: "v_A después del choque (frontal)", theo: head ? fmt(vAf, "m/s") : "choque oblicuo", meas: after ? fmt(after.vA, "m/s") : "—" },
+          { label: "v_B después del choque (frontal)", theo: head ? fmt(vBf, "m/s") : "choque oblicuo", meas: after ? fmt(after.vB, "m/s") : "—" },
+          { label: "E_k perdida en el choque", theo: head ? fmt(keLoss, "J") : "—", meas: after ? fmt(after.loss, "J") : "—" }
+        ];
+      }
+    }
+  },
+  {
+    id: "cuna_newton",
+    category: "Conservación",
+    icon: "⚬",
+    title: "Péndulo de Newton",
+    build(engine) {
+      const n = 5, r = 18, gap = 1, L = 260, top = 180, x0 = 700 - (n - 1) * (r + gap / 2);
+      prepare(engine, { e: 1.0, originX: 700, originY: top + L, datumY: top + L });
+      const balls = [];
+      for (let i = 0; i < n; i++) {
+        const ax = x0 + i * (2 * r + gap);
+        const anchor = new Anchor({ position: new Vector2D(ax, top), hatchWidth: 30 });
+        let pos = new Vector2D(ax, top + L);
+        if (i === 0) {
+          const th = -40 * DEG;
+          pos = new Vector2D(ax + L * Math.sin(th), top + L * Math.cos(th));
+        }
+        const b = new Body({ position: pos, mass: 1.0, radius: r });
+        engine.addNode(anchor);
+        engine.addNode(b);
+        engine.addConnector(new Rope(anchor, b, { length: L }));
+        balls.push(b);
+      }
+      return { balls };
+    },
+    guide: {
+      objetivo: "Ver la conservación simultánea del momento lineal y de la energía cinética en choques elásticos.",
+      teoria: "Con choques elásticos (e = 1) entre masas iguales, la única solución que conserva a la vez p y E_k es que la bola que golpea se detenga y la siguiente salga con su misma velocidad. El impulso se transmite a lo largo de la fila y sale la última bola.",
+      ecuaciones: ["Σ m·v antes = Σ m·v después", "Σ ½m·v² antes = Σ ½m·v² después", "Masas iguales, e = 1 ⇒ intercambio de velocidades"],
+      pasos: [
+        "Presiona ▶. Sale una sola bola por el otro extremo.",
+        "Reinicia y arrastra dos bolas a la vez (pausa, mueve la 2ª): salen dos.",
+        "Baja e a 0.8: observa cómo el movimiento se reparte y se disipa energía."
+      ],
+      live(engine) {
+        const tel = engine.calculateTelemetry();
+        return [
+          { label: "Energía mecánica total", theo: "constante si e = 1", meas: fmt(tel.totalEnergy, "J") },
+          { label: "Energía disipada (tirón de las cuerdas)", theo: "≈ 0 J", meas: fmt(engine.dissipatedEnergy, "J"), info: true },
+          { label: "Coeficiente de restitución e", theo: "1.00", meas: engine.restitution.toFixed(2) }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- GRAVITACIÓN ---------------------------- */
+  {
+    id: "orbita",
+    category: "Gravitación",
+    icon: "◎",
+    title: "Órbitas y leyes de Kepler",
+    build(engine) {
+      prepare(engine, { g: 0, e: 0.3, originX: 700, originY: 450, datumY: 450 });
+      const star = new Attractor({ position: new Vector2D(700, 450), massKg: 1.0e12, radius: 26 });
+      const r0 = 2.0;
+      const vc = Math.sqrt(star.mu / r0);
+      const planet = new Body({ position: new Vector2D(700, 450 - r0 * 100), mass: 1.0, radius: 10, v0Speed: Number(vc.toFixed(2)), v0Angle: 0, label: "planeta", showTrail: true });
+      engine.addNode(star);
+      engine.addNode(planet);
+      engine.applyInitialVelocities();
+      return { star, planet, r0 };
+    },
+    guide: {
+      objetivo: "Comprobar la ley de gravitación universal y la 3ª ley de Kepler (T² ∝ a³) con órbitas circulares y elípticas.",
+      teoria: "La fuerza gravitatoria F = G·M·m/r² es central: conserva el momento angular (2ª ley de Kepler, áreas iguales en tiempos iguales). Con v = √(GM/r) la órbita es circular; con más velocidad se vuelve elíptica y, si v ≥ √(2GM/r), el cuerpo escapa. El periodo depende sólo del semieje mayor a.",
+      ecuaciones: ["F = G·M·m / r²", "v_circular = √(G·M / r)", "v_escape = √(2·G·M / r)", "T = 2π·√(a³ / (G·M))", "E = ½mv² − G·M·m/r = −G·M·m/(2a)"],
+      pasos: [
+        "Presiona ▶: órbita circular. Compara el periodo medido con el de Kepler.",
+        "Doble clic en el planeta: sube v₀ a 7 m/s para una elipse (a crece, T crece).",
+        "Con v₀ ≥ v_escape el planeta no regresa (E ≥ 0).",
+        "Activa 👁 Vectores: la aceleración siempre apunta al astro."
+      ],
+      live(engine, ctx) {
+        const ppm = engine.pixelsPerMeter;
+        const mu = ctx.star.mu;
+        const p = ctx.planet;
+        const r = p.position.dist(ctx.star.position) / ppm;
+        const v = p.velocity.mag() / ppm;
+        const eps = 0.5 * v * v - mu / r;
+        const a = eps < 0 ? -mu / (2 * eps) : null;
+        const Tk = a ? 2 * Math.PI * Math.sqrt(a * a * a / mu) : null;
+        const Tm = ctx.star.periods.length ? ctx.star.periods[ctx.star.periods.length - 1] : null;
+        const aMeas = isFinite(ctx.star.rMin) && ctx.star.periods.length ? (ctx.star.rMin + ctx.star.rMax) / 2 / ppm : null;
+        return [
+          { label: "v circular / v escape en r actual", theo: `${fmt(Math.sqrt(mu / r), "")} / ${fmt(Math.sqrt(2 * mu / r), "m/s")}`, meas: fmt(v, "m/s"), info: true },
+          { label: "Semieje mayor a", theo: fmt(a, "m"), meas: fmt(aMeas, "m") },
+          { label: "Periodo orbital T (Kepler)", theo: eps < 0 ? fmt(Tk, "s", 3) : "No ligada (escapa)", meas: fmt(Tm, "s", 3) },
+          { label: "Energía específica E/m", theo: eps < 0 ? "< 0 ligada" : "≥ 0 escape", meas: fmt(eps, "J/kg") }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- FLUIDOS ---------------------------- */
+  {
+    id: "arquimedes",
+    disabled: true, // Fluidos: fuera del alcance actual (mecánica, electromagnetismo y ondas)
+    category: "Fluidos",
+    icon: "≋",
+    title: "Principio de Arquímedes",
+    build(engine) {
+      prepare(engine, { e: 0.2 });
+      const floorY = engine.sheet.height - engine.sheet.padding;
+      const tank = engine.addInstrument(new FluidTank({ x: 430, width: 560, height: 300, bottom: floorY, density: 1000, fluidName: "Agua" }));
+      const masses = [6.0, 12.0, 30.0];
+      const balls = masses.map((m, i) => new Body({ position: new Vector2D(530 + i * 170, tank.top - 90), mass: m, radius: 16, label: `esfera ${i + 1}` }));
+      balls.forEach((b) => engine.addNode(b));
+      // Fracción sumergida promediada en el tiempo (media móvil exponencial, τ = 2 s)
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const ppm = eng.pixelsPerMeter;
+        const alpha = (eng._subDt || 1 / 960) / 2.0;
+        d.avg = d.avg || balls.map(() => null);
+        balls.forEach((b, i) => {
+          const R = b.radius / ppm;
+          const f = FluidTank.capVolume(tank.depthOf(b, ppm), R) / ((4 / 3) * Math.PI * R * R * R);
+          d.avg[i] = d.avg[i] === null ? f : d.avg[i] + alpha * (f - d.avg[i]);
+        });
+      }));
+      return { tank, balls, monitor };
+    },
+    guide: {
+      objetivo: "Relacionar la flotación con la densidad: un cuerpo flota si es menos denso que el fluido y se hunde si es más denso.",
+      teoria: "Todo cuerpo sumergido recibe un empuje vertical hacia arriba igual al peso del fluido desalojado. Un cuerpo que flota en equilibrio desaloja un volumen tal que E = P, de modo que la fracción sumergida (en volumen) es ρ_cuerpo/ρ_fluido. Las tres esferas tienen el mismo volumen pero distinta masa.",
+      ecuaciones: ["E = ρ_f · V_sumergido · g", "Flota si ρ_c < ρ_f", "V_sum / V = ρ_c / ρ_f", "Peso aparente = (m − ρ_f·V)·g"],
+      pasos: [
+        "Presiona ▶: las esferas caen al agua; el arrastre amortigua el movimiento.",
+        "Compara la fracción sumergida medida con ρ_c/ρ_f.",
+        "Doble clic en el tanque: cambia el fluido (aceite, glicerina…).",
+        "Activa 👁 Diagrama de cuerpo libre y selecciona una esfera para ver P, E y el arrastre."
+      ],
+      live(engine, ctx) {
+        const ppm = engine.pixelsPerMeter;
+        const rows = [];
+        for (const b of ctx.balls) {
+          const R = b.radius / ppm;
+          const V = (4 / 3) * Math.PI * R * R * R;
+          const rho = b.mass / V;
+          const fracT = rho < ctx.tank.density ? rho / ctx.tank.density : 1;
+          const h = ctx.tank.depthOf(b, ppm);
+          const fracM = FluidTank.capVolume(h, R) / V;
+          const avg = ctx.monitor.data.avg ? ctx.monitor.data.avg[ctx.balls.indexOf(b)] : null;
+          rows.push({ label: `${b.label} (ρ = ${rho.toFixed(0)} kg/m³): V_sum/V, ahora | media`, theo: rho < ctx.tank.density ? fmt(fracT * 100, "%", 0) : "100 % (se hunde)", meas: `${fmt(fracM * 100, "%", 0)} | ${fmt(avg !== null ? avg * 100 : null, "%", 0)}` });
+        }
+        const sunk = ctx.balls[2];
+        const Rs = sunk.radius / ppm;
+        const Vs = (4 / 3) * Math.PI * Rs * Rs * Rs;
+        rows.push({ label: "Peso aparente de la esfera 3 (m − ρV)·g", theo: fmt((sunk.mass - ctx.tank.density * Vs) * engine.gravityVal, "N"), meas: "Normal del fondo (DCL)" });
+        return rows;
+      }
+    }
+  },
+
+  /* ---------------------------- ELECTRICIDAD ---------------------------- */
+  {
+    id: "coulomb",
+    category: "Electrostática",
+    icon: "±",
+    title: "Ley de Coulomb: péndulos cargados",
+    build(engine) {
+      const px = 700, py = 150, L = 200, th = 6 * DEG;
+      prepare(engine, { c: 0.4, collisions: true, originX: px, originY: py, datumY: py + L });
+      const anchor = new Anchor({ position: new Vector2D(px, py) });
+      const q = 10;
+      const left = new Body({ position: new Vector2D(px - L * Math.sin(th), py + L * Math.cos(th)), mass: 0.4, radius: 12, charge: q, label: "q₁" });
+      const right = new Body({ position: new Vector2D(px + L * Math.sin(th), py + L * Math.cos(th)), mass: 0.4, radius: 12, charge: q, label: "q₂" });
+      engine.addNode(anchor);
+      engine.addNode(left);
+      engine.addNode(right);
+      const r1 = new Rope(anchor, left, { length: L });
+      const r2 = new Rope(anchor, right, { length: L });
+      engine.addConnector(r1);
+      engine.addConnector(r2);
+      return { anchor, left, right, L };
+    },
+    guide: {
+      objetivo: "Medir la repulsión entre cargas iguales a partir del ángulo de equilibrio de dos péndulos (electroscopio).",
+      teoria: "En equilibrio, cada esfera está sometida a su peso m·g, a la tensión T y a la fuerza de Coulomb horizontal F = k·q₁·q₂/d², con d = 2L·senθ. Del equilibrio: T·cosθ = m·g y T·senθ = F, luego tanθ = F/(m·g). Un pequeño amortiguamiento (aire) permite alcanzar el equilibrio.",
+      ecuaciones: ["F = k·q₁·q₂ / d²,  k = 8.99·10⁹ N·m²/C²", "d = 2·L·senθ", "tanθ = F / (m·g)"],
+      pasos: [
+        "Presiona ▶ y espera a que las esferas se estabilicen.",
+        "Doble clic en una esfera: cambia su carga (signo opuesto ⇒ se atraen).",
+        "Activa 👁 Campo eléctrico para ver las líneas de fuerza.",
+        "Duplica la carga de una esfera: ¿cómo cambia el ángulo?"
+      ],
+      live(engine, ctx) {
+        const g = engine.gravityVal;
+        const ppm = engine.pixelsPerMeter;
+        const L = ctx.L / ppm;
+        const thTheo = solveChargedPendulum(L, ctx.left.mass, g, ctx.left.charge, ctx.right.charge);
+        const angOf = (b) => Math.abs(Math.atan2(b.position.x - ctx.anchor.position.x, b.position.y - ctx.anchor.position.y));
+        const thMeas = 0.5 * (angOf(ctx.left) + angOf(ctx.right));
+        const d = ctx.left.position.dist(ctx.right.position) / ppm;
+        const F = K_COULOMB * ctx.left.charge * 1e-6 * ctx.right.charge * 1e-6 / (d * d);
+        return [
+          { label: "Ángulo de equilibrio θ", theo: ctx.left.charge * ctx.right.charge > 0 ? fmt(thTheo / DEG, "°", 1) : "se atraen", meas: fmt(thMeas / DEG, "°", 1) },
+          { label: "Separación d", theo: fmt(2 * L * Math.sin(thTheo), "m", 3), meas: fmt(d, "m", 3) },
+          { label: "Fuerza eléctrica F", theo: fmt(ctx.left.mass * g * Math.tan(thTheo), "N", 3), meas: fmt(Math.abs(F), "N", 3) }
+        ];
+      }
+    }
+  },
+  /* ---------------------------- ELECTROMAGNETISMO ---------------------------- */
+  {
+    id: "lineas_campo",
+    category: "Electrostática",
+    icon: "⊕",
+    title: "Líneas de campo y equipotenciales",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, originX: 700, originY: 450, datumY: 450 });
+      const qp = new PointCharge({ position: new Vector2D(520, 450), charge: 30 });
+      const qn = new PointCharge({ position: new Vector2D(880, 450), charge: -30 });
+      const test = new Body({ position: new Vector2D(700, 250), mass: 0.02, radius: 8, charge: 2, label: "q de prueba", showTrail: true });
+      engine.addNode(qp);
+      engine.addNode(qn);
+      engine.addNode(test);
+      return { qp, qn, test };
+    },
+    guide: {
+      objetivo: "Visualizar el campo eléctrico de un dipolo mediante líneas de campo y superficies equipotenciales, y comprobar que F = q·E.",
+      teoria: "Cada carga crea un campo E = k·Q/r² radial (saliente si Q > 0). El campo total es la suma vectorial (superposición). Las líneas de campo salen de las cargas positivas y terminan en las negativas, su densidad indica |E| y nunca se cruzan. Las equipotenciales (V = Σ k·Q/r constante) son siempre perpendiculares a las líneas de campo. Una carga de prueba no sigue las líneas: su aceleración es tangente a ellas, pero su velocidad depende de su historia (inercia).",
+      ecuaciones: ["E = k·Q / r²", "E_total = Σ E_i (superposición)", "V = Σ k·Q_i / r_i", "F = q·E", "E_k + q·V = constante"],
+      pasos: [
+        "Observa las líneas (de + a −) y las equipotenciales punteadas, perpendiculares entre sí.",
+        "Arrastra las cargas fijas: el campo se recalcula al instante.",
+        "Doble clic en la carga negativa y hazla positiva: compara el patrón de dos cargas iguales (punto de campo nulo).",
+        "Presiona ▶: la carga de prueba acelera según F = q·E; compara su trayectoria con las líneas."
+      ],
+      live(engine, ctx) {
+        const ppm = engine.pixelsPerMeter;
+        const t = ctx.test;
+        let ex = 0, ey = 0;
+        for (const c of [ctx.qp, ctx.qn]) {
+          const dx = (t.position.x - c.position.x) / ppm;
+          const dy = (t.position.y - c.position.y) / ppm;
+          const r = Math.max(Math.hypot(dx, dy), (t.radius + c.radius) / ppm);
+          const E = (K_COULOMB * c.charge * 1e-6) / (r * r);
+          ex += (E * dx) / Math.hypot(dx, dy);
+          ey += (E * dy) / Math.hypot(dx, dy);
+        }
+        const Eth = Math.hypot(ex, ey);
+        const aM = Math.hypot(t.aMeasX || 0, t.aMeasY || 0) / ppm;
+        const Emeas = engine.simulationTime > 0 ? (t.mass * aM) / (Math.abs(t.charge) * 1e-6) : null;
+        const V = potentialAt(engine, t.position) - (K_COULOMB * t.charge * 1e-6) / (t.radius * 0.6 / ppm);
+        const v = t.velocity.mag() / ppm;
+        return [
+          { label: "|E| en la carga de prueba (N/C)", theo: fmt(Eth, "", 0), meas: Emeas !== null ? fmt(Emeas, "", 0) + " (m·a/q)" : "▶ para medir" },
+          { label: "Potencial V en la carga de prueba", theo: fmt(V, "V", 0), meas: "—" },
+          { label: "E_k + q·V (se conserva)", theo: "constante", meas: fmt(1000 * (0.5 * t.mass * v * v + t.charge * 1e-6 * V), "mJ", 4) }
+        ];
+      }
+    }
+  },
+  {
+    id: "deflexion_electrica",
+    category: "Campos uniformes",
+    icon: "⇊",
+    title: "Carga en un campo eléctrico uniforme",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, collisions: false, originX: 400, originY: 450, datumY: 450 });
+      const field = engine.addInstrument(new UniformEField({ x: 400, y: 250, width: 500, height: 400, magnitude: 20, direction: "down" }));
+      const p = new Body({ position: new Vector2D(250, 450), mass: 0.001, radius: 8, charge: 100, v0Speed: 5, v0Angle: 0, label: "partícula", showTrail: true });
+      engine.addNode(p);
+      engine.applyInitialVelocities();
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const x = p.position.x;
+        if (d.xIn === undefined && x >= field.x) d.xIn = { t, y: p.position.y };
+        if (d.xIn && !d.out && x >= field.x + field.width) {
+          const ppm = eng.pixelsPerMeter;
+          d.out = { t, dy: (p.position.y - d.xIn.y) / ppm, vx: p.velocity.x / ppm, vy: p.velocity.y / ppm, W: eng.externalWork };
+        }
+      }));
+      return { field, p, monitor };
+    },
+    guide: {
+      objetivo: "Analizar la desviación parabólica de una partícula cargada que entra perpendicularmente a un campo eléctrico uniforme (como en un tubo de rayos catódicos).",
+      teoria: "Entre dos placas paralelas cargadas el campo es uniforme: E = ΔV/d. La fuerza F = q·E es constante, de modo que, como en el tiro parabólico, la componente paralela a las placas es un MRU y la perpendicular un MRUA con a = q·E/m. El campo realiza trabajo W = q·E·Δy, que se convierte en energía cinética (se desprecian el peso y los efectos de borde).",
+      ecuaciones: ["a = q·E / m", "t = L / v₀", "Δy = q·E·L² / (2·m·v₀²)", "tanθ = q·E·L / (m·v₀²)", "ΔE_k = W = q·E·Δy"],
+      pasos: [
+        "Presiona ▶: la partícula (1 g, +100 µC) entra a 5 m/s y se curva hacia la placa negativa.",
+        "Doble clic en las placas: cambia E o su sentido; doble clic en la partícula: cambia el signo de q.",
+        "Duplica v₀: la desviación se reduce a la cuarta parte (Δy ∝ 1/v₀²).",
+        "En Telemetría, ΔE_k coincide con el trabajo de los campos externos."
+      ],
+      live(engine, ctx) {
+        const ppm = engine.pixelsPerMeter;
+        const { field, p } = ctx;
+        const L = field.width / ppm;
+        const q = p.charge * 1e-6;
+        const v0 = p.v0Speed;
+        const a = (q * field.magnitude) / p.mass;
+        const sgn = field.dir.y;
+        const dyTh = sgn * 0.5 * a * (L / v0) * (L / v0);
+        const out = ctx.monitor.data.out;
+        return [
+          { label: "Aceleración transversal a = qE/m", theo: fmt(a, "m/s²"), meas: "—" },
+          { label: "Desviación a la salida Δy (↓ +)", theo: fmt(dyTh, "m", 3), meas: out ? fmt(out.dy, "m", 3) : "esperando salida" },
+          { label: "Ángulo de salida θ", theo: fmt(Math.atan((a * L) / (v0 * v0)) * 180 / Math.PI, "°", 1), meas: out ? fmt(Math.atan2(Math.abs(out.vy), out.vx) * 180 / Math.PI, "°", 1) : "—" },
+          { label: "Trabajo del campo W = q·E·Δy", theo: fmt(q * field.magnitude * Math.abs(dyTh), "J", 5), meas: out ? fmt(out.W, "J", 5) : "—" }
+        ];
+      }
+    }
+  },
+  {
+    id: "ciclotron",
+    category: "Campos uniformes",
+    icon: "⊙",
+    title: "Partícula en un campo magnético",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, collisions: false, originX: 700, originY: 450, datumY: 450 });
+      const field = engine.addInstrument(new UniformBField({ x: 150, y: 60, width: 1100, height: 780, bz: 2.0 }));
+      const p = new Body({ position: new Vector2D(700, 300), mass: 0.001, radius: 8, charge: 1000, v0Speed: 3, v0Angle: 0, label: "partícula", showTrail: true });
+      engine.addNode(p);
+      engine.applyInitialVelocities();
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const ang = Math.atan2(p.velocity.y, p.velocity.x);
+        if (d.last === undefined) { d.last = ang; d.acc = 0; d.t0 = t; d.xmin = p.position.x; d.xmax = p.position.x; return; }
+        let da = ang - d.last;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        d.acc += da;
+        d.last = ang;
+        d.xmin = Math.min(d.xmin, p.position.x);
+        d.xmax = Math.max(d.xmax, p.position.x);
+        if (Math.abs(d.acc) >= 2 * Math.PI) {
+          d.T = t - d.t0;
+          d.r = (d.xmax - d.xmin) / 2 / eng.pixelsPerMeter;
+          d.t0 = t;
+          d.acc -= 2 * Math.PI * Math.sign(d.acc);
+          d.xmin = d.xmax = p.position.x;
+        }
+      }));
+      return { field, p, monitor };
+    },
+    guide: {
+      objetivo: "Comprobar que una carga que se mueve perpendicular a un campo magnético uniforme describe un movimiento circular uniforme.",
+      teoria: "La fuerza de Lorentz F = q·v × B es siempre perpendicular a la velocidad: no realiza trabajo y la rapidez se mantiene, pero curva la trayectoria. Actúa como fuerza centrípeta: q·v·B = m·v²/r. El periodo (y la frecuencia de ciclotrón) no depende de la velocidad: es el principio del acelerador ciclotrón y del espectrómetro de masas.",
+      ecuaciones: ["F = q·v × B", "r = m·v / (|q|·B)", "T = 2π·m / (|q|·B)", "ω = |q|·B / m", "E_k = constante"],
+      pasos: [
+        "Presiona ▶: con B saliente (⊙) una carga positiva gira en sentido horario.",
+        "Duplica v₀ (doble clic en la partícula): el radio se duplica, el periodo no cambia.",
+        "Cambia el signo de q o el sentido de B: el giro se invierte.",
+        "Activa 👁 Diagrama de cuerpo libre: F_B apunta siempre al centro."
+      ],
+      live(engine, ctx) {
+        const { field, p } = ctx;
+        const ppm = engine.pixelsPerMeter;
+        const qB = Math.abs(p.charge * 1e-6 * field.bz);
+        const v = p.velocity.mag() / ppm;
+        const d = ctx.monitor.data;
+        return [
+          { label: "Rapidez |v| (constante)", theo: fmt(p.v0Speed, "m/s", 3), meas: fmt(v, "m/s", 3) },
+          { label: "Radio r = m·v/(|q|·B)", theo: fmt((p.mass * p.v0Speed) / qB, "m", 3), meas: fmt(d.r, "m", 3) },
+          { label: "Periodo T = 2π·m/(|q|·B)", theo: fmt((2 * Math.PI * p.mass) / qB, "s", 3), meas: fmt(d.T, "s", 3) },
+          { label: "Sentido de giro", theo: p.charge * field.bz > 0 ? "horario" : "antihorario", meas: "—" }
+        ];
+      }
+    }
+  },
+  {
+    id: "selector_velocidades",
+    category: "Campos uniformes",
+    icon: "⊗",
+    title: "Selector de velocidades (E × B)",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, collisions: false, originX: 300, originY: 450, datumY: 450 });
+      const ef = engine.addInstrument(new UniformEField({ x: 300, y: 250, width: 800, height: 400, magnitude: 6, direction: "up" }));
+      const bf = engine.addInstrument(new UniformBField({ x: 300, y: 250, width: 800, height: 400, bz: 2.0 }));
+      const p = new Body({ position: new Vector2D(180, 450), mass: 0.001, radius: 8, charge: 1000, v0Speed: 3, v0Angle: 0, label: "partícula", showTrail: true });
+      engine.addNode(p);
+      engine.applyInitialVelocities();
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        if (!d.out && p.position.x >= ef.x + ef.width) d.out = { dy: (p.position.y - 450) / eng.pixelsPerMeter };
+      }));
+      return { ef, bf, p, monitor };
+    },
+    guide: {
+      objetivo: "Usar campos eléctrico y magnético cruzados para dejar pasar sin desviarse sólo las partículas con una velocidad concreta.",
+      teoria: "En la región actúan a la vez la fuerza eléctrica q·E (hacia arriba) y la magnética q·v·B (hacia abajo para v hacia la derecha y B saliente). Sólo cuando ambas se equilibran, q·E = q·v·B, la partícula sigue en línea recta: v = E/B, independientemente de su carga y su masa. Las más rápidas se desvían hacia la fuerza magnética y las más lentas hacia la eléctrica.",
+      ecuaciones: ["F_E = q·E", "F_B = q·v·B", "q·E = q·v·B ⇒ v = E / B"],
+      pasos: [
+        "Presiona ▶: con v₀ = 3 m/s = E/B la partícula atraviesa recta.",
+        "Doble clic en la partícula: prueba v₀ = 2 m/s y v₀ = 4 m/s y observa hacia dónde se desvía.",
+        "Cambia la masa o la carga: la velocidad seleccionada no cambia."
+      ],
+      live(engine, ctx) {
+        const vSel = ctx.ef.magnitude / Math.abs(ctx.bf.bz);
+        const out = ctx.monitor.data.out;
+        return [
+          { label: "Velocidad seleccionada v = E/B", theo: fmt(vSel, "m/s", 3), meas: fmt(ctx.p.v0Speed, "m/s", 3) + " (v₀)" },
+          { label: "Desviación a la salida (↓ +)", theo: Math.abs(ctx.p.v0Speed - vSel) < 1e-3 ? fmt(0, "m", 3) : (ctx.p.v0Speed > vSel ? "hacia F_B (↓)" : "hacia F_E (↑)"), meas: out ? fmt(out.dy, "m", 3) : "—" }
+        ];
+      }
+    }
+  },
+
+  /* ---------------------------- ONDAS ---------------------------- */
+  {
+    id: "ondas_estacionarias",
+    category: "Ondas",
+    icon: "∿",
+    title: "Ondas estacionarias en una cuerda",
+    build(engine) {
+      prepare(engine, { originX: 350, originY: 700, datumY: 880 });
+      // Generador de amplitud pequeña (≈ nodo) y poco amortiguamiento: vientres ≈ 36 veces mayores que el movimiento del generador
+      const s = new WaveString({ x0: 350, y0: 450, length: 700, segments: 160, tension: 5, mu: 0.05, damping: 0.08, frequency: 0, amplitude: 0.008, rightMode: "fixed", probe: 0.875 });
+      s.frequency = s.harmonic(4, 100);
+      s.primeSteadyState(100);
+      engine.addInstrument(s);
+      return { s };
+    },
+    guide: {
+      objetivo: "Producir ondas estacionarias en una cuerda fija por sus extremos y relacionar los armónicos con la tensión, la densidad y la longitud.",
+      teoria: "La onda que envía el generador se refleja en el extremo fijo y se superpone con la incidente. Sólo para ciertas frecuencias (resonancia) la superposición forma un patrón estable con nodos (amplitud nula) separados λ/2 y vientres entre ellos. La rapidez de la onda depende sólo del medio: v = √(T/μ).",
+      ecuaciones: ["v = √(T / μ)", "λ = v / f", "f_n = n·v / (2L)", "Distancia entre nodos = λ/2"],
+      pasos: [
+        "Presiona ▶: la cuerda vibra en el 4º armónico (4 vientres) con los nodos quietos.",
+        "Doble clic en la cuerda: usa los botones f₁…f₅ o mueve la frecuencia fuera de resonancia.",
+        "Aumenta la tensión: crece v y con ella todas las frecuencias de resonancia.",
+        "Compara λ medido (2 × distancia entre nodos) con λ = v/f."
+      ],
+      live(engine, ctx) {
+        const s = ctx.s;
+        const ppm = engine.pixelsPerMeter;
+        const L = s.length / ppm;
+        const v = s.speed;
+        const lam = v / s.frequency;
+        const n = (2 * L * s.frequency) / v;
+        const nodes = s.measuredNodes(ppm);
+        let lamMeas = null;
+        if (nodes.length >= 2) {
+          let sum = 0;
+          for (let k = 1; k < nodes.length; k++) sum += nodes[k] - nodes[k - 1];
+          lamMeas = (2 * sum) / (nodes.length - 1);
+        }
+        return [
+          { label: "Rapidez de la onda v = √(T/μ)", theo: fmt(v, "m/s"), meas: lamMeas ? fmt(lamMeas * s.frequency, "m/s") + " (λ·f)" : "—" },
+          { label: "Longitud de onda λ", theo: fmt(lam, "m", 3), meas: fmt(lamMeas, "m", 3) },
+          { label: "Armónico n = 2L·f/v", theo: Math.abs(n - Math.round(n)) < 0.03 ? `n = ${Math.round(n)} → ${Math.round(n) - 1} nodos internos` : `${n.toFixed(2)} (no resonante)`, meas: `${nodes.length} nodos internos`, info: true },
+          { label: "Frecuencia fundamental f₁ = v/2L", theo: fmt(s.harmonic(1, ppm), "Hz", 3), meas: fmt(s.frequency, "Hz", 3) + " (generador)", info: true }
+        ];
+      }
+    }
+  },
+  {
+    id: "pulso_reflexion",
+    category: "Ondas",
+    icon: "⌒",
+    title: "Pulso: rapidez y reflexión",
+    build(engine) {
+      prepare(engine, { originX: 350, originY: 700, datumY: 880 });
+      const s = new WaveString({ x0: 350, y0: 450, length: 700, tension: 5, mu: 0.05, damping: 0.02, amplitude: 0.25, leftMode: "pulse", rightMode: "fixed", probe: 0.5 });
+      engine.addInstrument(s);
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        // Polaridad del pulso reflejado: extremo de y en el centro de la cuerda tras la llegada al extremo derecho
+        // Primer paso del pulso reflejado por el centro: se registra su signo
+        if (s.arrival.tEnd === null || d.pol !== undefined) return;
+        const yMid = s.y[Math.round(s.segments / 2)];
+        if (t > s.arrival.tEnd + 0.05) {
+          d.peak = Math.abs(yMid) > Math.abs(d.peak || 0) ? yMid : (d.peak || 0);
+          if (t > s.arrival.tEnd + 0.05 + (s.length / 100 / 2) / s.speed + 4 * s.pulseWidth) d.pol = d.peak;
+        }
+      }));
+      return { s, monitor };
+    },
+    guide: {
+      objetivo: "Medir la rapidez de propagación de un pulso y observar cómo se refleja según el tipo de extremo.",
+      teoria: "Un pulso transversal viaja sin deformarse con rapidez v = √(T/μ), determinada sólo por la tensión y la densidad lineal de la cuerda. En un extremo fijo la cuerda no puede moverse: el pulso se refleja invertido (cambio de fase de 180°). En un extremo libre se refleja sin invertirse, y en un extremo absorbente (impedancia adaptada) no se refleja.",
+      ecuaciones: ["v = √(T / μ)", "t = L / v", "Extremo fijo: pulso invertido", "Extremo libre: pulso no invertido"],
+      pasos: [
+        "Presiona ▶: el generador emite un pulso; compara la rapidez medida con √(T/μ).",
+        "Observa que regresa invertido. Doble clic en la cuerda: cambia el extremo a «libre» y reinicia (↺).",
+        "Prueba el extremo «absorbente»: el pulso desaparece al llegar.",
+        "Cuadruplica la tensión: el pulso viaja el doble de rápido."
+      ],
+      live(engine, ctx) {
+        const s = ctx.s;
+        const ppm = engine.pixelsPerMeter;
+        const vm = s.measuredSpeed(ppm);
+        const d = ctx.monitor.data;
+        let pol = "—";
+        if (d.pol !== undefined) {
+          pol = Math.abs(d.pol) < 0.2 * s.amplitude ? "sin reflexión" : (d.pol < 0 ? "invertido" : "no invertido");
+        }
+        const theoPol = s.rightMode === "fixed" ? "invertido" : (s.rightMode === "free" ? "no invertido" : "sin reflexión");
+        return [
+          { label: "Rapidez del pulso v", theo: fmt(s.speed, "m/s"), meas: fmt(vm, "m/s") },
+          { label: "Tiempo de recorrido t = L/v", theo: fmt((s.length / ppm) / s.speed, "s", 3), meas: vm ? fmt((s.length / ppm) / vm, "s", 3) : "—" },
+          { label: "Pulso reflejado", theo: theoPol, meas: pol }
+        ];
+      }
+    }
+  },
+  {
+    id: "interferencia",
+    category: "Ondas",
+    icon: "◎",
+    title: "Interferencia de dos fuentes",
+    build(engine) {
+      prepare(engine, { g: 0 });
+      const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 3.0, separation: 0.8, mode: "two_sources" }));
+      return { tank };
+    },
+    guide: {
+      objetivo: "Observar el patrón de interferencia de dos fuentes coherentes y localizar las direcciones de interferencia constructiva.",
+      teoria: "Cada fuente emite ondas circulares de igual frecuencia. Donde la diferencia de caminos es un número entero de longitudes de onda, las crestas coinciden (interferencia constructiva); donde es un número semientero, cresta y valle se anulan (destructiva). Lejos de las fuentes, los máximos aparecen en las direcciones d·senθ = m·λ.",
+      ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ"],
+      pasos: [
+        "Presiona ▶ y espera unos segundos: las líneas discontinuas marcan los máximos teóricos.",
+        "Doble clic en la cubeta: activa «Intensidad media» para ver las franjas con nitidez.",
+        "Aumenta la frecuencia: λ disminuye y aparecen más franjas.",
+        "Separa las fuentes (d mayor): las franjas se juntan."
+      ],
+      live(engine, ctx) {
+        const t = ctx.tank;
+        const th = t.theoryAngles().filter((a) => a.m >= 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
+        const meas = engine.simulationTime > 4 ? t.measureAngles(0.42 * t.width, "max").filter((a) => a >= -0.5).map((a) => a.toFixed(1) + "°") : [];
+        return [
+          { label: "Longitud de onda λ = c/f", theo: fmt(t.wavelength, "m", 3), meas: "—" },
+          { label: "Separación de las fuentes d", theo: fmt(t.separation, "m", 2), meas: "—" },
+          { label: "Máximos θ_m (d·senθ = mλ), θ ≥ 0", theo: th.join(", "), meas: meas.length ? meas.join(", ") : (engine.simulationTime > 4 ? "—" : "▶ y espera 4 s") }
+        ];
+      }
+    }
+  },
+  {
+    id: "doble_rendija",
+    category: "Ondas",
+    icon: "⫼",
+    title: "Doble rendija (Young)",
+    build(engine) {
+      prepare(engine, { g: 0 });
+      const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 4.0, separation: 0.6, slitWidth: 0.08, mode: "double_slit", showIntensity: true }));
+      return { tank };
+    },
+    guide: {
+      objetivo: "Reproducir el experimento de Young con ondas en una cubeta: una onda plana atraviesa dos rendijas que actúan como fuentes coherentes.",
+      teoria: "Por el principio de Huygens, cada rendija estrecha se convierte en una fuente puntual en fase con la otra. Al otro lado se forma el mismo patrón que con dos fuentes: máximos en d·senθ = m·λ. Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria.",
+      ecuaciones: ["λ = c / f", "d·senθ_m = m·λ", "Separación de franjas en una pantalla a distancia D: Δy ≈ λ·D / d"],
+      pasos: [
+        "Presiona ▶ y espera: la intensidad media muestra las franjas brillantes.",
+        "Doble clic en la cubeta: cambia d o la frecuencia y observa cómo cambia la separación de franjas.",
+        "Pasa a «rendija simple» para comparar con la difracción."
+      ],
+      live(engine, ctx) {
+        const t = ctx.tank;
+        const th = t.theoryAngles().filter((a) => a.m >= 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
+        const meas = engine.simulationTime > 5 ? t.measureAngles(0.42 * t.width, "max").filter((a) => a >= -0.5).map((a) => a.toFixed(1) + "°") : [];
+        return [
+          { label: "Longitud de onda λ", theo: fmt(t.wavelength, "m", 3), meas: "—" },
+          { label: "Máximos θ_m (θ ≥ 0)", theo: th.join(", "), meas: meas.length ? meas.join(", ") : "▶ y espera 5 s" }
+        ];
+      }
+    }
+  },
+  {
+    id: "difraccion",
+    category: "Ondas",
+    icon: "⫾",
+    title: "Difracción por una rendija",
+    build(engine) {
+      prepare(engine, { g: 0 });
+      const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 4.0, slitWidth: 0.5, mode: "single_slit", showIntensity: true }));
+      return { tank };
+    },
+    guide: {
+      objetivo: "Estudiar cómo una onda se abre al atravesar una rendija y cómo la apertura depende de la relación λ/a.",
+      teoria: "Cada punto de la rendija emite ondas secundarias (Huygens). Sus contribuciones se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), que son los mínimos de difracción. Cuanto más estrecha es la rendija respecto a λ, más se abre el haz; si a < λ la onda se propaga en todas direcciones.",
+      ecuaciones: ["a·senθ_m = m·λ  (mínimos)", "Máximo central entre −θ₁ y +θ₁", "a ≲ λ ⇒ difracción casi total"],
+      pasos: [
+        "Presiona ▶ y espera: las líneas discontinuas marcan los primeros mínimos teóricos.",
+        "Doble clic en la cubeta: estrecha la rendija y observa cómo se abre el haz.",
+        "Aumenta la frecuencia (λ menor): el haz se vuelve más direccional."
+      ],
+      live(engine, ctx) {
+        const t = ctx.tank;
+        const th = t.theoryAngles().filter((a) => a.m > 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
+        return [
+          { label: "λ / a", theo: fmt(t.wavelength / t.slitWidth, "", 2), meas: "—" },
+          { label: "Primeros mínimos θ (a·senθ = mλ)", theo: th.length ? th.join(", ") : "ninguno (a < λ)", meas: "ver intensidad" }
+        ];
+      }
+    }
+  }
+];
+
+/** Áreas temáticas del laboratorio (agrupan las categorías de experimentos) */
+const AREAS = [
+  { id: "mecanica", title: "Mecánica", categories: ["Cinemática", "Dinámica", "Conservación", "Gravitación"] },
+  { id: "ondas", title: "Oscilaciones y Ondas", categories: ["Oscilaciones", "Ondas"] },
+  { id: "electro", title: "Electromagnetismo", categories: ["Electrostática", "Campos uniformes"] }
+];
+
+/** Guía de bienvenida (escena por defecto) */
+const WELCOME_GUIDE = {
+  title: "Bienvenido al Laboratorio",
+  category: "Inicio",
+  guide: {
+    objetivo: "Aprender física construyendo y midiendo montajes de mecánica, electromagnetismo y ondas: cada objeto obedece las leyes físicas correspondientes.",
+    teoria: "El motor integra las ecuaciones de Newton con el método simpléctico Velocity Verlet (16 sub-pasos por fotograma), que conserva la energía en sistemas sin rozamiento. Las cuerdas, varillas y rieles son ligaduras ideales; los resortes siguen la ley de Hooke; las cargas, la ley de Coulomb y la fuerza de Lorentz; los astros, la gravitación universal. Las ondas resuelven la ecuación de onda en una cuerda y en una cubeta.",
+    ecuaciones: ["ΣF = m·a", "E_mecánica + E_disipada = constante", "p = Σ m·v"],
+    pasos: [
+      "🧪 Experimentos: carga un montaje guiado con su teoría y comparación teoría–medición.",
+      "➕ Agregar: construye tus propios montajes por categorías (soportes, cuerpos, conectores, campos, instrumentos).",
+      "Doble clic sobre cualquier objeto para editar sus propiedades.",
+      "👁 Visualizar: vectores v y a con escala automática, trayectorias, diagrama de cuerpo libre, líneas de campo y equipotenciales (atajos V, A, T, F, L, E)."
+    ],
+    live(engine) {
+      const tel = engine.calculateTelemetry();
+      return [
+        { label: "Energía mecánica", theo: "—", meas: fmt(tel.totalEnergy, "J") },
+        { label: "Energía disipada", theo: "—", meas: fmt(tel.dissipatedEnergy, "J") }
+      ];
+    }
+  }
+};
+
+
+/* ==========================================================================
+   FILE: js/lab_ui.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * lab_ui.js — Interfaz del Laboratorio: experimentos guiados, guía teórica,
+ * capas de visualización, parámetros de choques/rozamiento e inspector de los
+ * objetos nuevos (amortiguador, carga, astro, lanzador, fluido, fotopuerta, cinta).
+ * ============================================================================
+ */
+
+
+
+
+
+const $ = (id) => document.getElementById(id);
+
+/** Preferencias de visualización y gráfica por experimento */
+const EXP_UI = {
+  caida_libre: { graph: (c) => ({ id: c.ball.id, k1: "y", k2: "vy" }), viz: { velocity: true } },
+  tiro_parabolico: { graph: (c) => ({ id: c.launcher.lastShot ? c.launcher.lastShot.body.id : "system", k1: "vx", k2: "vy" }), viz: { velocity: true, acceleration: true } },
+  plano_inclinado: { graph: (c) => ({ id: c.rail.id, k1: "vs", k2: "s" }), viz: {} },
+  atwood: { graph: (c) => ({ id: c.m2.id, k1: "vy", k2: "" }), viz: { freeBody: true }, select: (c) => c.m2 },
+  polea_movil: { graph: (c) => ({ id: c.effort.id, k1: "vy", k2: "" }), viz: { freeBody: true }, select: (c) => c.effort },
+  pendulo_simple: { graph: (c) => ({ id: c.rope.id, k1: "angle", k2: "" }), viz: { velocity: true } },
+  masa_resorte: { graph: (c) => ({ id: c.mass.id, k1: "y", k2: "vy" }), viz: { velocity: true, acceleration: true } },
+  amortiguado: { graph: (c) => ({ id: c.mass.id, k1: "y", k2: "" }), viz: {} },
+  pendulo_doble: { graph: () => ({ id: "system", k1: "ek", k2: "ep" }), viz: { trails: true } },
+  choques: { graph: () => ({ id: "system", k1: "px", k2: "ek" }), viz: { velocity: true } },
+  cuna_newton: { graph: () => ({ id: "system", k1: "em", k2: "ek" }), viz: {} },
+  orbita: { graph: (c) => ({ id: c.planet.id, k1: "x", k2: "y" }), viz: { velocity: true, acceleration: true } },
+  arquimedes: { graph: (c) => ({ id: c.balls[1].id, k1: "y", k2: "" }), viz: { freeBody: true }, select: (c) => c.balls[2] },
+  coulomb: { graph: (c) => ({ id: c.right.id, k1: "x", k2: "" }), viz: { fieldLines: true, freeBody: true }, select: (c) => c.right },
+  lineas_campo: { graph: (c) => ({ id: c.test.id, k1: "v", k2: "" }), viz: { fieldLines: true, equipotentials: true, acceleration: true } },
+  deflexion_electrica: { graph: (c) => ({ id: c.p.id, k1: "y", k2: "vy" }), viz: { velocity: true, freeBody: true }, select: (c) => c.p },
+  ciclotron: { graph: (c) => ({ id: c.p.id, k1: "vx", k2: "vy" }), viz: { velocity: true, freeBody: true }, select: (c) => c.p },
+  selector_velocidades: { graph: (c) => ({ id: c.p.id, k1: "y", k2: "" }), viz: { freeBody: true }, select: (c) => c.p },
+  ondas_estacionarias: { graph: (c) => ({ id: c.s.id, k1: "yp", k2: "" }), viz: {} },
+  pulso_reflexion: { graph: (c) => ({ id: c.s.id, k1: "yp", k2: "y0" }), viz: {} },
+  interferencia: { viz: {} },
+  doble_rendija: { viz: {} },
+  difraccion: { viz: {} }
+};
+
+function installLabUI(app) {
+  const engine = app.engine;
+
+  // ---------------- Gráfica en tiempo real (idea a futuro: desactivada por FEATURES) ----------------
+  app.graph = new GraphPanel(engine, app.tableManager);
+  app.graph.initDOM();
+  const hide = (id) => { const el = $(id); if (el) el.classList.add("is-hidden"); };
+  if (!FEATURES.liveGraph) {
+    hide("btn-tool-graph");
+    hide("graph-panel");
+  }
+  if (!FEATURES.dataTable) {
+    hide("btn-tool-table");
+    hide("data-table-panel");
+    hide("divider-data");
+  }
+  app.setupDraggableWindow("graph-panel", "graph-header", "btn-minimize-graph");
+  app.setupDraggableWindow("guide-panel", "guide-header", "btn-minimize-guide");
+
+  // ---------------- Menús desplegables ----------------
+  const allDropdowns = ["dropdown-add", "dropdown-experiments", "dropdown-viz"];
+  const closeOthers = (keepId) => {
+    allDropdowns.forEach((id) => {
+      if (id === keepId) return;
+      const d = $(id);
+      if (d) d.classList.remove("is-open");
+    });
+  };
+  const addToggle = $("btn-add-toggle");
+  if (addToggle) addToggle.addEventListener("click", () => closeOthers("dropdown-add"));
+  initDropdown("dropdown-experiments", "btn-experiments-toggle", closeOthers, true);
+  initDropdown("dropdown-viz", "btn-viz-toggle", closeOthers, false);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeOthers(null);
+  });
+
+  buildExperimentsMenu(app);
+  initVizToggles(app);
+  initGlobalLabParams(app);
+  initLabInspector(app);
+  initGuide(app);
+
+  app.currentExperiment = null;
+
+  app.loadExperiment = (id) => {
+    const def = EXPERIMENTS.find((e) => e.id === id);
+    if (!def) return;
+    app.closeInspector();
+    app.input.setTool("select");
+    app.input.selectEntity(null);
+    const ctx = def.build(engine);
+    engine.saveSnapshot();
+    app.hasModifiedSetup = false;
+    app.pauseSimulation();
+    app.currentExperiment = { def, ctx };
+
+    // Capas de visualización recomendadas para el experimento (escalas de vectores recalculadas)
+    const ui = EXP_UI[def.id] || {};
+    Object.keys(app.renderer.viz).forEach((k) => (app.renderer.viz[k] = !!(ui.viz && ui.viz[k])));
+    app.renderer.resetVizScales();
+    syncVizCheckboxes(app);
+    if (ui.select) app.input.selectEntity(ui.select(ctx));
+
+    app.syncGlobalParamsUI();
+    app.updateReferenceFrameUI();
+    app.updateDynamicParametersUI();
+    app.updateTimelineUI();
+    if (app.tableManager) {
+      app.tableManager.updateTargetList();
+      app.tableManager.clearTable();
+    }
+    if (ui.graph) {
+      const g = ui.graph(ctx);
+      app.graph.setSelection(g.id, g.k1, g.k2);
+    } else {
+      app.graph.updateTargetList();
+      app.graph.clear();
+    }
+    app.showGuide(def.title, def.category, def.guide, ctx);
+    app.centerView();
+    app.updateZoomUI(app.renderer.camera.zoom);
+    app.updateTelemetry();
+    app.renderer.render(engine, app.input);
+  };
+
+  app.showWelcome = () => {
+    app.currentExperiment = null;
+    app.showGuide(WELCOME_GUIDE.title, WELCOME_GUIDE.category, WELCOME_GUIDE.guide, null);
+  };
+
+  /** Dispara el lanzador y registra el proyectil en el montaje */
+  app.fireLauncher = (launcher) => {
+    launcher.fire(engine);
+    app.input.triggerSceneModified();
+    if (app.graph && app.currentExperiment && app.currentExperiment.def.id === "tiro_parabolico") {
+      const body = launcher.lastShot.body;
+      app.graph.setSelection(body.id, "vx", "vy");
+    }
+  };
+
+  // Pantallas estrechas (móvil): los paneles arrancan minimizados para dejar ver el lienzo
+  if (window.innerWidth <= 640) {
+    [["telemetry-panel", "btn-minimize-telemetry"], ["hud-panel", "btn-minimize-panel"], ["timescale-panel", "btn-minimize-timescale"]].forEach(([pid, bid]) => {
+      const p = $(pid);
+      if (p) p.classList.add("is-minimized");
+      const b = $(bid);
+      if (b) b.textContent = "□";
+    });
+  }
+
+  // Refresco periódico de la tabla teoría vs. medición
+  setInterval(() => app.refreshGuide(), 250);
+}
+
+/* ==========================================================================
+   MENÚS
+   ========================================================================== */
+function initDropdown(dropdownId, toggleId, closeOthers, closeOnItem) {
+  const dd = $(dropdownId);
+  const toggle = $(toggleId);
+  if (!dd || !toggle) return;
+  toggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeOthers(dropdownId);
+    dd.classList.toggle("is-open");
+    toggle.setAttribute("aria-expanded", dd.classList.contains("is-open"));
+  });
+  document.addEventListener("click", (e) => {
+    if (!dd.contains(e.target)) {
+      dd.classList.remove("is-open");
+      toggle.setAttribute("aria-expanded", "false");
+    }
+  });
+  if (closeOnItem) {
+    dd.addEventListener("click", (e) => {
+      if (e.target.closest(".dropdown-item")) {
+        dd.classList.remove("is-open");
+        toggle.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+}
+
+function buildExperimentsMenu(app) {
+  const menu = $("experiments-menu");
+  if (!menu) return;
+  const active = EXPERIMENTS.filter((e) => !e.disabled);
+  const item = (e) => {
+    return `<button class="dropdown-item" data-exp="${e.id}" type="button" title="${escapeHtml(e.guide.objetivo)}">
+      <span class="item-icon">${e.icon || "•"}</span><span class="item-text">${escapeHtml(e.title)}</span>
+    </button>`;
+  };
+  menu.innerHTML = AREAS.map((area) => {
+    const cats = area.categories.map((cat) => {
+      const items = active.filter((e) => e.category === cat);
+      if (!items.length) return "";
+      return `<div class="menu-category"><div class="menu-category-title">${escapeHtml(cat)}</div>${items.map(item).join("")}</div>`;
+    }).join("");
+    return `<div class="menu-area-column"><div class="menu-area-title">${escapeHtml(area.title)}</div>${cats}</div>`;
+  }).join("");
+  menu.querySelectorAll("[data-exp]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      $("dropdown-experiments").classList.remove("is-open");
+      app.loadExperiment(btn.dataset.exp);
+    });
+  });
+}
+
+const VIZ_STORAGE_KEY = "lab-fisica.viz";
+const VIZ_SHORTCUTS = { v: "velocity", a: "acceleration", t: "trails", f: "freeBody", l: "fieldLines", e: "equipotentials" };
+
+function saveVizPrefs(app) {
+  try {
+    if (!app.currentExperiment) localStorage.setItem(VIZ_STORAGE_KEY, JSON.stringify(app.renderer.viz));
+  } catch (err) { /* almacenamiento no disponible: se ignora */ }
+}
+
+function setVizLayer(app, key, on) {
+  app.renderer.viz[key] = on;
+  if (key === "velocity" || key === "acceleration" || key === "freeBody") app.renderer.resetVizScales();
+  syncVizCheckboxes(app);
+  saveVizPrefs(app);
+}
+
+function initVizToggles(app) {
+  // Preferencias del modo libre recordadas entre sesiones (por navegador)
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIZ_STORAGE_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      Object.keys(app.renderer.viz).forEach((k) => { if (k in saved) app.renderer.viz[k] = !!saved[k]; });
+    }
+  } catch (err) { /* sin preferencias guardadas */ }
+
+  document.querySelectorAll("#viz-menu input[data-viz]").forEach((chk) => {
+    chk.addEventListener("change", () => setVizLayer(app, chk.dataset.viz, chk.checked));
+  });
+
+  // Atajos de teclado: V, A, T, F, L, E (no actúan mientras se escribe en un campo)
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement ? document.activeElement.tagName : "";
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    const key = VIZ_SHORTCUTS[e.key.toLowerCase()];
+    if (!key) return;
+    e.preventDefault();
+    setVizLayer(app, key, !app.renderer.viz[key]);
+  });
+  syncVizCheckboxes(app);
+}
+
+function syncVizCheckboxes(app) {
+  document.querySelectorAll("#viz-menu input[data-viz]").forEach((chk) => {
+    chk.checked = !!app.renderer.viz[chk.dataset.viz];
+  });
+  const btn = $("btn-viz-toggle");
+  if (btn) btn.classList.toggle("active", Object.values(app.renderer.viz).some(Boolean));
+}
+
+/* ==========================================================================
+   PARÁMETROS GLOBALES (gravedad, choques, rozamiento)
+   ========================================================================== */
+function initGlobalLabParams(app) {
+  const engine = app.engine;
+  const sRest = $("slider-restitution");
+  const sFric = $("slider-floor-friction");
+  const chk = $("chk-collisions");
+  if (sRest) sRest.addEventListener("input", (e) => {
+    engine.restitution = parseFloat(e.target.value);
+    $("val-restitution").textContent = engine.restitution.toFixed(2);
+  });
+  if (sFric) sFric.addEventListener("input", (e) => {
+    engine.floorFriction = parseFloat(e.target.value);
+    $("val-floor-friction").textContent = engine.floorFriction.toFixed(2);
+  });
+  if (chk) chk.addEventListener("change", (e) => {
+    engine.collisionsEnabled = e.target.checked;
+  });
+  document.querySelectorAll("#gravity-presets .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const g = parseFloat(btn.dataset.g);
+      engine.setGravity(g, engine.isPaused);
+      app.syncGlobalParamsUI(g);
+      if (engine.isPaused) engine.saveSnapshot();
+    });
+  });
+
+  app.syncGlobalParamsUI = (gOverride) => {
+    const g = gOverride !== undefined ? gOverride : (engine.targetGravityVal !== undefined ? engine.targetGravityVal : engine.gravityVal);
+    const sG = $("slider-gravity");
+    if (sG) sG.value = g;
+    const vG = $("val-gravity");
+    if (vG) vG.textContent = `${g.toFixed(2)} m/s²`;
+    document.querySelectorAll("#gravity-presets .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.g) - g) < 0.005));
+    const sC = $("slider-damping");
+    if (sC) sC.value = engine.defaultDamping;
+    const vC = $("val-damping");
+    if (vC) vC.textContent = `${engine.defaultDamping.toFixed(2)} N·s/m`;
+    if (sRest) sRest.value = engine.restitution;
+    $("val-restitution").textContent = engine.restitution.toFixed(2);
+    if (sFric) sFric.value = engine.floorFriction;
+    $("val-floor-friction").textContent = engine.floorFriction.toFixed(2);
+    if (chk) chk.checked = engine.collisionsEnabled;
+  };
+  app.syncGlobalParamsUI();
+}
+
+/* ==========================================================================
+   GUÍA DEL EXPERIMENTO
+   ========================================================================== */
+function initGuide(app) {
+  const panel = $("guide-panel");
+  const btnTool = $("btn-tool-guide");
+  const btnClose = $("btn-close-guide");
+  const btnReload = $("btn-guide-reload");
+  const setVisible = (v) => {
+    if (!panel) return;
+    panel.classList.toggle("is-hidden", !v);
+    if (btnTool) btnTool.classList.toggle("active", v);
+    if (v) app.refreshGuide();
+  };
+  if (btnTool) btnTool.addEventListener("click", () => setVisible(panel.classList.contains("is-hidden")));
+  if (btnClose) btnClose.addEventListener("click", () => setVisible(false));
+  if (btnReload) btnReload.addEventListener("click", () => {
+    if (app.currentExperiment) app.loadExperiment(app.currentExperiment.def.id);
+  });
+
+  app.showGuide = (title, category, guide, ctx) => {
+    app._guide = { guide, ctx };
+    $("guide-title").textContent = title.toUpperCase();
+    $("guide-badge").textContent = category;
+    $("guide-objetivo").textContent = guide.objetivo;
+    $("guide-teoria").textContent = guide.teoria;
+    $("guide-ecuaciones").innerHTML = (guide.ecuaciones || []).map((e) => `<span class="eq">${escapeHtml(e)}</span>`).join("");
+    $("guide-pasos").innerHTML = (guide.pasos || []).map((p) => `<li>${escapeHtml(p)}</li>`).join("");
+    if (btnReload) btnReload.classList.toggle("is-hidden", !app.currentExperiment);
+    // En pantallas bajas la bienvenida arranca minimizada para no tapar el lienzo
+    const compact = (!app.currentExperiment && window.innerHeight < 860) || window.innerWidth <= 640;
+    if (panel) panel.classList.toggle("is-minimized", compact);
+    const gb = $("guide-body");
+    if (gb) gb.scrollTop = 0;
+    const minBtn = $("btn-minimize-guide");
+    if (minBtn) minBtn.textContent = compact ? "□" : "—";
+    setVisible(true);
+  };
+
+  app.refreshGuide = () => {
+    if (!app._guide || !panel || panel.classList.contains("is-hidden") || panel.classList.contains("is-minimized")) return;
+    const body = $("guide-compare-body");
+    if (!body) return;
+    let rows = [];
+    try {
+      rows = app._guide.guide.live ? app._guide.guide.live(app.engine, app._guide.ctx) : [];
+    } catch (err) {
+      rows = [];
+    }
+    body.innerHTML = rows.map((r) => `<tr><td>${escapeHtml(r.label)}</td><td class="theo">${escapeHtml(String(r.theo))}</td><td class="meas">${escapeHtml(String(r.meas))}</td></tr>`).join("") ||
+      `<tr class="table-empty-row"><td colspan="3">Sin magnitudes comparables.</td></tr>`;
+  };
+}
+
+/* ==========================================================================
+   INSPECTOR DE LOS OBJETOS DEL LABORATORIO
+   ========================================================================== */
+const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple"];
+
+function initLabInspector(app) {
+  const engine = app.engine;
+  const ent = () => app.editingEntity || app.input.selectedEntity;
+  const modified = (e) => {
+    app.hasModifiedSetup = true;
+    if (engine.isPaused) engine.saveSnapshot();
+    if (e) app.updateInspectorValues(e);
+    app.renderer.render(engine, app.input);
+  };
+  const bindRange = (id, type, fn) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("input", (e) => {
+      const target = ent();
+      if (!target || (Array.isArray(type) ? !type.includes(target.type) : target.type !== type)) return;
+      fn(target, parseFloat(e.target.value));
+      modified(target);
+    });
+  };
+
+  // ---- Masa: carga y condición inicial ----
+  bindRange("slider-insp-charge", "body", (b, v) => (b.charge = v));
+  bindRange("slider-insp-v0", "body", (b, v) => (b.v0Speed = v));
+  bindRange("slider-insp-v0angle", "body", (b, v) => (b.v0Angle = v));
+  document.querySelectorAll("#inspector-v0-presets .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const b = ent();
+      if (!b || b.type !== "body") return;
+      b.v0Angle = parseFloat(btn.dataset.angle);
+      if (!(b.v0Speed > 0)) b.v0Speed = 2.0;
+      modified(b);
+    });
+  });
+
+  // ---- Amortiguador ----
+  bindRange("slider-insp-damper-c", "damper", (d, v) => d.setCoefficient(v));
+
+  // ---- Carga fija ----
+  bindRange("slider-insp-fcharge", "charge", (q, v) => (q.charge = v));
+
+  // ---- Astro ----
+  bindRange("slider-insp-att-mass", "attractor", (a, v) => (a.massKg = v * 1e11));
+  bindRange("slider-insp-att-radius", "attractor", (a, v) => (a.radius = v));
+
+  // ---- Lanzador ----
+  bindRange("slider-insp-launcher-angle", "launcher", (l, v) => (l.angleDeg = v));
+  bindRange("slider-insp-launcher-speed", "launcher", (l, v) => (l.speed = v));
+  bindRange("slider-insp-launcher-mass", "launcher", (l, v) => (l.projMass = v));
+  const chkTheory = $("chk-insp-launcher-theory");
+  if (chkTheory) chkTheory.addEventListener("change", (e) => {
+    const l = ent();
+    if (l && l.type === "launcher") {
+      l.showTheory = e.target.checked;
+      app.renderer.render(engine, app.input);
+    }
+  });
+  const btnFire = $("btn-insp-launcher-fire");
+  if (btnFire) btnFire.addEventListener("click", () => {
+    const l = ent();
+    if (l && l.type === "launcher") app.fireLauncher(l);
+  });
+  const btnClearProj = $("btn-insp-launcher-clear");
+  if (btnClearProj) btnClearProj.addEventListener("click", () => {
+    engine.nodes.filter((n) => n.isProjectile).forEach((n) => engine.removeNode(n));
+    app.input.triggerSceneModified();
+  });
+
+  // ---- Fluido ----
+  const presetBox = $("inspector-fluid-presets");
+  if (presetBox) {
+    presetBox.innerHTML = FLUID_PRESETS.map((f) => `<button type="button" class="preset-btn" data-rho="${f.density}" data-name="${f.name}">${f.name}</button>`).join("");
+    presetBox.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const t = ent();
+        if (!t || t.type !== "fluid") return;
+        t.density = parseFloat(btn.dataset.rho);
+        t.fluidName = btn.dataset.name;
+        modified(t);
+      });
+    });
+  }
+  bindRange("slider-insp-fluid-rho", "fluid", (t, v) => {
+    t.density = v;
+    const match = FLUID_PRESETS.find((f) => Math.abs(f.density - v) < 3);
+    t.fluidName = match ? match.name : "Fluido";
+  });
+  bindRange("slider-insp-fluid-cd", "fluid", (t, v) => (t.dragCoeff = v));
+  bindRange("slider-insp-fluid-h", "fluid", (t, v) => (t.height = Math.min(v, engine.sheet.height - 2 * engine.sheet.padding - 60)));
+  bindRange("slider-insp-fluid-w", "fluid", (t, v) => {
+    t.width = Math.min(v, engine.sheet.width - engine.sheet.padding - t.x);
+  });
+
+  // ---- Fotopuerta ----
+  document.querySelectorAll("#inspector-gate-presets .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const g = ent();
+      if (!g || g.type !== "photogate") return;
+      g.angleDeg = parseFloat(btn.dataset.angle);
+      g.resetReadings();
+      modified(g);
+    });
+  });
+  bindRange("slider-insp-gate-len", "photogate", (g, v) => {
+    g.beamLength = v;
+    g.resetReadings();
+  });
+  const btnGateReset = $("btn-insp-gate-reset");
+  if (btnGateReset) btnGateReset.addEventListener("click", () => {
+    const g = ent();
+    if (g && g.type === "photogate") g.resetReadings();
+  });
+
+  // ---- Masa: valores exactos (masas muy pequeñas o cargas grandes) ----
+  const numMass = $("num-insp-mass");
+  if (numMass) numMass.addEventListener("change", (e) => {
+    const b = ent();
+    const v = parseFloat(e.target.value);
+    if (b && b.type === "body" && v > 0) { b.setMass(v, engine.isPaused); modified(b); }
+  });
+  const numCharge = $("num-insp-charge");
+  if (numCharge) numCharge.addEventListener("change", (e) => {
+    const b = ent();
+    const v = parseFloat(e.target.value);
+    if (b && b.type === "body" && !isNaN(v)) { b.charge = v; modified(b); }
+  });
+
+  // ---- Placas paralelas ----
+  bindRange("slider-insp-ef-mag", "efield", (r, v) => (r.magnitude = v));
+  document.querySelectorAll("#inspector-ef-dir .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const r = ent();
+    if (r && r.type === "efield") { r.direction = btn.dataset.dir; modified(r); }
+  }));
+
+  // ---- Campo magnético ----
+  bindRange("slider-insp-bf", "bfield", (r, v) => (r.bz = v));
+  document.querySelectorAll("#inspector-bf-sign .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const r = ent();
+    if (r && r.type === "bfield") { r.bz = Math.abs(r.bz || 1) * parseFloat(btn.dataset.sign); modified(r); }
+  }));
+
+  // ---- Cuerda tensa ----
+  bindRange("slider-insp-str-f", "string", (st, v) => (st.frequency = v));
+  bindRange("slider-insp-str-a", "string", (st, v) => (st.amplitude = v));
+  bindRange("slider-insp-str-t", "string", (st, v) => (st.tension = v));
+  bindRange("slider-insp-str-mu", "string", (st, v) => (st.mu = v));
+  bindRange("slider-insp-str-g", "string", (st, v) => (st.damping = v));
+  bindRange("slider-insp-str-l", "string", (st, v) => {
+    st.length = Math.min(v, engine.sheet.width - engine.sheet.padding - st.x0 - 50);
+    st.setRest();
+  });
+  document.querySelectorAll("#inspector-str-left .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const st = ent();
+    if (!st || st.type !== "string") return;
+    if (btn.dataset.left === "pulse") st.sendPulse(engine.simulationTime);
+    else st.leftMode = btn.dataset.left;
+    modified(st);
+  }));
+  document.querySelectorAll("#inspector-str-right .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const st = ent();
+    if (st && st.type === "string") { st.rightMode = btn.dataset.right; modified(st); }
+  }));
+  document.querySelectorAll("#inspector-str-harm .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const st = ent();
+    if (!st || st.type !== "string") return;
+    st.leftMode = "sine";
+    st.frequency = st.harmonic(parseInt(btn.dataset.n, 10), engine.pixelsPerMeter);
+    st.envelope.fill(0);
+    modified(st);
+  }));
+  const btnPulse = $("btn-insp-str-pulse");
+  if (btnPulse) btnPulse.addEventListener("click", () => {
+    const st = ent();
+    if (st && st.type === "string") { st.sendPulse(engine.simulationTime); app.updateInspectorValues(st); }
+  });
+  const btnRest = $("btn-insp-str-rest");
+  if (btnRest) btnRest.addEventListener("click", () => {
+    const st = ent();
+    if (st && st.type === "string") { st.setRest(); modified(st); }
+  });
+
+  // ---- Cubeta de ondas ----
+  bindRange("slider-insp-rip-f", "ripple", (t, v) => { t.frequency = v; t.intensity.fill(0); });
+  bindRange("slider-insp-rip-c", "ripple", (t, v) => { t.speed = v; t.intensity.fill(0); });
+  bindRange("slider-insp-rip-d", "ripple", (t, v) => { t.separation = v; t.buildWalls(); t.intensity.fill(0); });
+  bindRange("slider-insp-rip-a", "ripple", (t, v) => { t.slitWidth = v; t.buildWalls(); t.intensity.fill(0); });
+  bindRange("slider-insp-rip-ph", "ripple", (t, v) => { t.phase = (v * Math.PI) / 180; t.intensity.fill(0); });
+  document.querySelectorAll("#inspector-rip-mode .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const t = ent();
+    if (t && t.type === "ripple") { t.setMode(btn.dataset.mode); modified(t); }
+  }));
+  const chkInt = $("chk-insp-rip-int");
+  if (chkInt) chkInt.addEventListener("change", (e) => {
+    const t = ent();
+    if (t && t.type === "ripple") t.showIntensity = e.target.checked;
+  });
+  const chkTh = $("chk-insp-rip-th");
+  if (chkTh) chkTh.addEventListener("change", (e) => {
+    const t = ent();
+    if (t && t.type === "ripple") t.showTheory = e.target.checked;
+  });
+  const btnRipClear = $("btn-insp-rip-clear");
+  if (btnRipClear) btnRipClear.addEventListener("click", () => {
+    const t = ent();
+    if (t && t.type === "ripple") t.clear();
+  });
+
+  // ---- Ampliación del inspector original ----
+  const baseOpen = app.openInspector.bind(app);
+  app.openInspector = (entity) => {
+    if (!entity) return;
+    LAB_SECTIONS.forEach((id) => $(id) && $(id).classList.add("is-hidden"));
+    baseOpen(entity);
+    const title = $("inspector-title");
+    const badge = $("inspector-badge");
+    const show = (sec, t, b) => {
+      if ($(sec)) $(sec).classList.remove("is-hidden");
+      if (title) title.textContent = t;
+      if (badge) badge.textContent = b;
+    };
+    switch (entity.type) {
+      case "pulley": show("inspector-sec-pulley", entity.isStatic ? "POLEA FIJA" : "POLEA MÓVIL", "POLEA"); break;
+      case "damper": show("inspector-sec-damper", "AMORTIGUADOR", "VISCOSO"); break;
+      case "charge": show("inspector-sec-charge", "CARGA FIJA", "COULOMB"); break;
+      case "attractor": show("inspector-sec-attractor", "ASTRO CENTRAL", "NEWTON"); break;
+      case "launcher": show("inspector-sec-launcher", "LANZADOR", "PROYECTIL"); break;
+      case "fluid": show("inspector-sec-fluid", "TANQUE DE FLUIDO", "ARQUÍMEDES"); break;
+      case "photogate": show("inspector-sec-photogate", "FOTOPUERTA", "SENSOR"); break;
+      case "ruler": show("inspector-sec-ruler", "CINTA MÉTRICA", "MEDIDA"); break;
+      case "efield": show("inspector-sec-efield", "PLACAS PARALELAS", "CAMPO E"); break;
+      case "bfield": show("inspector-sec-bfield", "CAMPO MAGNÉTICO", "LORENTZ"); break;
+      case "string": show("inspector-sec-string", "CUERDA TENSA", "ONDA 1D"); break;
+      case "ripple": show("inspector-sec-ripple", "CUBETA DE ONDAS", "ONDA 2D"); break;
+      case "body":
+        if (entity.charge && title) title.textContent = entity.mass < 0.1 ? "PARTÍCULA CARGADA" : "ESFERA CARGADA";
+        break;
+      default: break;
+    }
+    app.updateInspectorValues(entity);
+  };
+
+  const baseUpdate = app.updateInspectorValues.bind(app);
+  app.updateInspectorValues = (entity) => {
+    if (!entity) return;
+    baseUpdate(entity);
+    updateLabInspectorValues(app, entity);
+  };
+}
+
+function setText(id, txt) {
+  const el = $(id);
+  if (el) el.textContent = txt;
+}
+
+function setVal(id, v) {
+  const el = $(id);
+  if (el && document.activeElement !== el) el.value = v;
+}
+
+function fx(v, d = 2) {
+  return v === null || v === undefined || !isFinite(v) ? "—" : v.toFixed(d);
+}
+
+function updateLabInspectorValues(app, e) {
+  const engine = app.engine;
+  const ppm = engine.pixelsPerMeter;
+  switch (e.type) {
+    case "body": {
+      setVal("num-insp-mass", +e.mass.toPrecision(4));
+      setVal("num-insp-charge", e.charge || 0);
+      setVal("slider-insp-charge", e.charge || 0);
+      setText("val-insp-charge", e.charge ? `${e.charge > 0 ? "+" : ""}${Math.abs(e.charge) >= 1000 ? (e.charge / 1000).toFixed(2) + " mC" : e.charge.toFixed(0) + " µC"}` : "0 µC");
+      if (e.mass < 0.1) setText("val-insp-mass", `${(e.mass * 1000).toFixed(2)} g`);
+      setVal("slider-insp-v0", e.v0Speed || 0);
+      setText("val-insp-v0", `${(e.v0Speed || 0).toFixed(2)} m/s`);
+      setVal("slider-insp-v0angle", e.v0Angle || 0);
+      setText("val-insp-v0angle", `${(e.v0Angle || 0).toFixed(0)}°`);
+      setText("val-insp-body-acc", `${(Math.hypot(e.aMeasX || 0, e.aMeasY || 0) / ppm).toFixed(2)} m/s²`);
+      setText("val-insp-body-p", `${(e.mass * e.velocity.mag() / ppm).toFixed(2)} kg·m/s`);
+      setText("val-insp-body-rho", `${e.getDensity ? e.getDensity(ppm).toFixed(0) : "—"} kg/m³`);
+      break;
+    }
+    case "damper":
+      setVal("slider-insp-damper-c", e.coefficient);
+      setText("val-insp-damper-c", `${e.coefficient.toFixed(1)} N·s/m`);
+      setText("val-insp-damper-v", `${fx(e.relSpeed)} m/s`);
+      setText("val-insp-damper-f", `${fx(e.currentForce)} N`);
+      setText("val-insp-damper-p", `${fx(e.power)} W`);
+      break;
+    case "charge":
+      setVal("slider-insp-fcharge", e.charge);
+      setText("val-insp-fcharge", `${e.charge > 0 ? "+" : ""}${e.charge.toFixed(0)} µC`);
+      setText("val-insp-fcharge-e", `${(K_COULOMB * Math.abs(e.charge) * 1e-6).toExponential(2)} N/C`);
+      break;
+    case "attractor": {
+      setVal("slider-insp-att-mass", e.massKg / 1e11);
+      const exp = Math.floor(Math.log10(e.massKg));
+      setText("val-insp-att-mass", `${(e.massKg / Math.pow(10, exp)).toFixed(2)}×10^${exp} kg`);
+      setVal("slider-insp-att-radius", e.radius);
+      setText("val-insp-att-radius", `${e.radius} px (${(e.radius / ppm).toFixed(2)} m)`);
+      setText("val-insp-att-mu", `${(G_NEWTON * e.massKg).toFixed(2)} m³/s²`);
+      setText("val-insp-att-vc", `${Math.sqrt((G_NEWTON * e.massKg) / 2).toFixed(2)} m/s`);
+      setText("val-insp-att-T", e.periods.length ? `${e.periods[e.periods.length - 1].toFixed(3)} s` : "—");
+      break;
+    }
+    case "launcher": {
+      setVal("slider-insp-launcher-angle", e.angleDeg);
+      setText("val-insp-launcher-angle", `${e.angleDeg.toFixed(0)}°`);
+      setVal("slider-insp-launcher-speed", e.speed);
+      setText("val-insp-launcher-speed", `${e.speed.toFixed(1)} m/s`);
+      setVal("slider-insp-launcher-mass", e.projMass);
+      setText("val-insp-launcher-mass", `${e.projMass.toFixed(1)} kg`);
+      const chk = $("chk-insp-launcher-theory");
+      if (chk) chk.checked = e.showTheory;
+      const s = e.lastShot;
+      setText("val-insp-launcher-h", s ? `${s.maxH.toFixed(2)} m` : "—");
+      setText("val-insp-launcher-r", s && s.range !== null ? `${s.range.toFixed(2)} m` : "—");
+      setText("val-insp-launcher-t", s && s.tFlight !== null ? `${s.tFlight.toFixed(3)} s` : "—");
+      break;
+    }
+    case "fluid":
+      setVal("slider-insp-fluid-rho", e.density);
+      setText("val-insp-fluid-rho", `${e.density.toFixed(0)} kg/m³ (${e.fluidName})`);
+      setVal("slider-insp-fluid-cd", e.dragCoeff);
+      setText("val-insp-fluid-cd", e.dragCoeff.toFixed(2));
+      setVal("slider-insp-fluid-h", e.height);
+      setText("val-insp-fluid-h", `${(e.height / ppm).toFixed(2)} m`);
+      setVal("slider-insp-fluid-w", e.width);
+      setText("val-insp-fluid-w", `${(e.width / ppm).toFixed(2)} m`);
+      setText("val-insp-fluid-p", `${(e.density * engine.gravityVal * e.height / ppm).toFixed(0)} Pa (manométrica)`);
+      document.querySelectorAll("#inspector-fluid-presets .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.rho) - e.density) < 1));
+      break;
+    case "photogate":
+      setVal("slider-insp-gate-len", e.beamLength);
+      setText("val-insp-gate-len", `${e.beamLength} px`);
+      setText("val-insp-gate-n", `${e.crossings.length}`);
+      setText("val-insp-gate-tb", e.lastBlockTime !== null ? `${e.lastBlockTime.toFixed(4)} s` : "—");
+      setText("val-insp-gate-v", e.lastGateSpeed !== null ? `${e.lastGateSpeed.toFixed(3)} m/s` : "—");
+      setText("val-insp-gate-dt", e.interval !== null ? `${e.interval.toFixed(4)} s` : "—");
+      setText("val-insp-gate-T", e.period !== null ? `${e.period.toFixed(4)} s` : "—");
+      setText("val-insp-gate-list", e.crossings.length ? e.crossings.slice(-4).map((c) => c.t.toFixed(3)).join(", ") + " s" : "—");
+      document.querySelectorAll("#inspector-gate-presets .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.angle) - e.angleDeg) < 1));
+      break;
+    case "ruler": {
+      const dx = (e.p2.x - e.p1.x) / ppm;
+      const dy = -(e.p2.y - e.p1.y) / ppm;
+      setText("val-insp-ruler-d", `${Math.hypot(dx, dy).toFixed(3)} m`);
+      setText("val-insp-ruler-dxy", `${dx.toFixed(3)} / ${dy.toFixed(3)} m`);
+      setText("val-insp-ruler-ang", `${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1)}°`);
+      break;
+    }
+    case "efield": {
+      setVal("slider-insp-ef-mag", e.magnitude);
+      setText("val-insp-ef-mag", `${e.magnitude.toFixed(1)} N/C`);
+      const d = e.gapPx / ppm;
+      setText("val-insp-ef-d", `${d.toFixed(2)} m`);
+      setText("val-insp-ef-dv", `${(e.magnitude * d).toFixed(2)} V`);
+      document.querySelectorAll("#inspector-ef-dir .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.dir === e.direction));
+      break;
+    }
+    case "bfield":
+      setVal("slider-insp-bf", e.bz);
+      setText("val-insp-bf", `${Math.abs(e.bz).toFixed(2)} T ${e.bz >= 0 ? "(saliente ⊙)" : "(entrante ⊗)"}`);
+      document.querySelectorAll("#inspector-bf-sign .preset-btn").forEach((b) => b.classList.toggle("active", Math.sign(parseFloat(b.dataset.sign)) === Math.sign(e.bz || 1)));
+      break;
+    case "string": {
+      setVal("slider-insp-str-f", e.frequency);
+      setText("val-insp-str-f", `${e.frequency.toFixed(3)} Hz`);
+      setVal("slider-insp-str-a", e.amplitude);
+      setText("val-insp-str-a", `${e.amplitude.toFixed(3)} m`);
+      setVal("slider-insp-str-t", e.tension);
+      setText("val-insp-str-t", `${e.tension.toFixed(1)} N`);
+      setVal("slider-insp-str-mu", e.mu);
+      setText("val-insp-str-mu", `${e.mu.toFixed(3)} kg/m`);
+      setVal("slider-insp-str-g", e.damping);
+      setText("val-insp-str-g", `${e.damping.toFixed(2)} 1/s`);
+      setVal("slider-insp-str-l", e.length);
+      setText("val-insp-str-l", `${(e.length / ppm).toFixed(2)} m`);
+      setText("val-insp-str-v", `${e.speed.toFixed(3)} m/s`);
+      setText("val-insp-str-lam", e.frequency > 0 ? `${(e.speed / e.frequency).toFixed(3)} m` : "—");
+      setText("val-insp-str-f1", `${e.harmonic(1, ppm).toFixed(3)} Hz`);
+      const vm = e.measuredSpeed(ppm);
+      setText("val-insp-str-vm", vm ? `${vm.toFixed(3)} m/s` : "—");
+      setText("val-insp-str-e", `${e.energy(ppm, engine._subDt).total.toFixed(4)} J`);
+      document.querySelectorAll("#inspector-str-left .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.left === e.leftMode));
+      document.querySelectorAll("#inspector-str-right .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.right === e.rightMode));
+      document.querySelectorAll("#inspector-str-harm .preset-btn").forEach((b) => b.classList.toggle("active", e.leftMode === "sine" && Math.abs(e.harmonic(parseInt(b.dataset.n, 10), ppm) - e.frequency) < 1e-3));
+      break;
+    }
+    case "ripple": {
+      setVal("slider-insp-rip-f", e.frequency);
+      setText("val-insp-rip-f", `${e.frequency.toFixed(2)} Hz`);
+      setVal("slider-insp-rip-c", e.speed);
+      setText("val-insp-rip-c", `${e.speed.toFixed(2)} m/s`);
+      setVal("slider-insp-rip-d", e.separation);
+      setText("val-insp-rip-d", `${e.separation.toFixed(2)} m`);
+      setVal("slider-insp-rip-a", e.slitWidth);
+      setText("val-insp-rip-a", `${e.slitWidth.toFixed(2)} m`);
+      setVal("slider-insp-rip-ph", Math.round((e.phase * 180) / Math.PI));
+      setText("val-insp-rip-ph", `${Math.round((e.phase * 180) / Math.PI)}°`);
+      const ci = $("chk-insp-rip-int");
+      if (ci) ci.checked = e.showIntensity;
+      const ct = $("chk-insp-rip-th");
+      if (ct) ct.checked = e.showTheory;
+      setText("val-insp-rip-lam", `${e.wavelength.toFixed(3)} m`);
+      setText("val-insp-rip-cond", e.mode === "single_slit" ? "mínimos: a·senθ = mλ" : (e.mode === "one_source" ? "frentes circulares" : "máximos: d·senθ = mλ"));
+      document.querySelectorAll("#inspector-rip-mode .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === e.mode));
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+
+/* ==========================================================================
    FILE: js/main.js
    ========================================================================== */
 /**
@@ -6142,6 +14075,10 @@ class DataTableManager {
  * main.js — Inicialización, bucle principal, gestión de UI y presets
  * ============================================================================
  */
+
+
+
+
 
 
 
@@ -6158,14 +14095,31 @@ if (typeof window !== "undefined") {
   window.Spring = Spring;
   window.Rod = Rod;
   window.Rope = Rope;
+  window.Pulley = Pulley;
+  window.PulleyRope = PulleyRope;
   window.Vector2D = Vector2D;
   window.ReferenceFrame = ReferenceFrame;
+  window.Damper = Damper;
+  window.PointCharge = PointCharge;
+  window.Attractor = Attractor;
+  window.Launcher = Launcher;
+  window.FluidTank = FluidTank;
+  window.Photogate = Photogate;
+  window.Ruler = Ruler;
 }
 
 class PhysicsSandboxApp {
   constructor() {
     this.canvas = document.getElementById("canvas");
     this.engine = new PhysicsEngine();
+    // Estado inicial: lienzo en blanco, sin sistema de referencia visible (se activa desde 📐 Referencia)
+    const rfInit = this.engine.referenceFrame;
+    if (rfInit) {
+      rfInit.showAxes = false;
+      rfInit.showGrid = false;
+      rfInit.showPotentialZero = false;
+      rfInit.showCursorCoords = false;
+    }
     this.renderer = new Renderer(this.canvas);
     this.input = new InputController(
       this.canvas,
@@ -6201,6 +14155,7 @@ class PhysicsSandboxApp {
       }
       this.updateDynamicParametersUI();
       if (this.tableManager) this.tableManager.updateTargetList();
+      if (this.graph) this.graph.updateTargetList();
     };
 
     this.lastTime = performance.now();
@@ -6208,10 +14163,14 @@ class PhysicsSandboxApp {
     this.isRewinding = false;
 
     this.initDOM();
-    this.setupDefaultScene();
+    installLabUI(this);
+    // Sin montaje predeterminado: el laboratorio arranca con el lienzo vacío
     this.engine.saveSnapshot();
     this.centerView();
     this.updateZoomUI(this.renderer.camera.zoom);
+    if (this.tableManager) this.tableManager.updateTargetList();
+    if (this.graph) this.graph.updateTargetList();
+    this.showWelcome();
 
     const urlParams = typeof window !== "undefined" && window.location ? new URLSearchParams(window.location.search) : null;
     if (urlParams) {
@@ -6249,13 +14208,17 @@ class PhysicsSandboxApp {
         }
       }
 
-      if (urlParams.get("table") === "1" && this.tableManager) {
+      if (urlParams.get("table") === "1" && this.tableManager && FEATURES.dataTable) {
         this.tableManager.open();
         if (urlParams.get("tabulate") === "1") {
           setTimeout(() => {
             this.tableManager.generateFromHistory();
           }, 1400);
         }
+      }
+
+      if (urlParams.get("exp")) {
+        this.loadExperiment(urlParams.get("exp"));
       }
 
       if (urlParams.get("refFrame") === "1") {
@@ -6356,6 +14319,158 @@ class PhysicsSandboxApp {
     this.renderer.render(this.engine, this.input);
   }
 
+  setupAtwoodMachineScene() {
+    this.engine.clear();
+    const cx = this.engine.sheet ? Math.floor(this.engine.sheet.width / 2) : 700;
+    const cy = 200;
+    const r = 24;
+
+    // Polea fija anclada al techo
+    const pulley = new Pulley({
+      position: new Vector2D(cx, cy),
+      isStatic: true,
+      radius: r,
+      mountAngle: -Math.PI / 2
+    });
+
+    // Masa 1 a la izquierda: m1 = 2.0 kg
+    const mass1 = new Body({
+      position: new Vector2D(cx - r, cy + 180),
+      mass: 2.0,
+      radius: 20
+    });
+
+    // Masa 2 a la derecha: m2 = 3.0 kg
+    const mass2 = new Body({
+      position: new Vector2D(cx + r, cy + 120),
+      mass: 3.0,
+      radius: 20
+    });
+
+    // Cuerda continua pasando por la polea fija
+    const totalLen = (180) + (120);
+    const rope = new PulleyRope(mass1, pulley, mass2, { length: totalLen });
+
+    this.engine.addNode(pulley);
+    this.engine.addNode(mass1);
+    this.engine.addNode(mass2);
+    this.engine.addConnector(rope);
+
+    // Sistema de referencia
+    if (this.engine.referenceFrame) {
+      this.engine.referenceFrame.setOrigin(cx, cy + 200);
+      this.engine.referenceFrame.setPotentialZeroY(cy + 300);
+      this.updateReferenceFrameUI();
+    }
+
+    this.engine.damping = 0;
+    const sliderDamping = document.getElementById("slider-damping");
+    const valDamping = document.getElementById("val-damping");
+    if (sliderDamping) sliderDamping.value = 0;
+    if (valDamping) valDamping.textContent = "0.00 N·s/m";
+
+    this.engine.isPaused = false;
+    this.engine.simulationTime = 0;
+    this.engine.history = [];
+    this.engine.historyIndex = -1;
+    this.updateTimelineUI();
+    this.updateDynamicParametersUI();
+
+    this.input.selectedEntity = rope;
+    if (this.tableManager) {
+      this.tableManager.updateTargetList();
+      this.tableManager.selectedTargetId = rope.id;
+      const select = document.getElementById("table-target-select");
+      if (select) select.value = rope.id;
+      this.tableManager.updateColumns();
+      this.tableManager.clearTable();
+    }
+
+    this.updateInspectorValues(rope);
+    this.updateTelemetry();
+    this.renderer.render(this.engine, this.input);
+  }
+
+  setupMovablePulleyScene() {
+    this.engine.clear();
+    const cx = this.engine.sheet ? Math.floor(this.engine.sheet.width / 2) : 700;
+    const cy = 180;
+
+    // Soporte fijo en el techo a la izquierda
+    const ceilingAnchor = new Anchor({
+      position: new Vector2D(cx - 50, cy),
+      hatchAngle: -Math.PI / 2
+    });
+
+    // Polea móvil suspendida con carga
+    const movablePulley = new Pulley({
+      position: new Vector2D(cx, cy + 180),
+      isStatic: false,
+      mass: 0.5,
+      radius: 22
+    });
+
+    // Carga suspendida de la polea móvil: 3.5 kg (carga total = 4.0 kg)
+    const loadMass = new Body({
+      position: new Vector2D(cx, cy + 260),
+      mass: 3.5,
+      radius: 22
+    });
+    const rod = new Rod(movablePulley, loadMass, { length: 80 });
+
+    // Masa de contrapeso / esfuerzo a la derecha: m = 2.5 kg (para levantar carga de 4.0 kg con ventaja 2:1)
+    const effortMass = new Body({
+      position: new Vector2D(cx + 60, cy + 80),
+      mass: 2.5,
+      radius: 20
+    });
+
+    // Cuerda continua de polea: Techo -> Polea Móvil -> Masa de Esfuerzo
+    const d1 = ceilingAnchor.position.dist(movablePulley.position);
+    const d2 = effortMass.position.dist(movablePulley.position);
+    const rope = new PulleyRope(ceilingAnchor, movablePulley, effortMass, { length: d1 + d2 });
+
+    this.engine.addNode(ceilingAnchor);
+    this.engine.addNode(movablePulley);
+    this.engine.addNode(loadMass);
+    this.engine.addNode(effortMass);
+    this.engine.addConnector(rod);
+    this.engine.addConnector(rope);
+
+    if (this.engine.referenceFrame) {
+      this.engine.referenceFrame.setOrigin(cx, cy + 300);
+      this.engine.referenceFrame.setPotentialZeroY(cy + 350);
+      this.updateReferenceFrameUI();
+    }
+
+    this.engine.damping = 0;
+    const sliderDamping = document.getElementById("slider-damping");
+    const valDamping = document.getElementById("val-damping");
+    if (sliderDamping) sliderDamping.value = 0;
+    if (valDamping) valDamping.textContent = "0.00 N·s/m";
+
+    this.engine.isPaused = false;
+    this.engine.simulationTime = 0;
+    this.engine.history = [];
+    this.engine.historyIndex = -1;
+    this.updateTimelineUI();
+    this.updateDynamicParametersUI();
+
+    this.input.selectedEntity = movablePulley;
+    if (this.tableManager) {
+      this.tableManager.updateTargetList();
+      this.tableManager.selectedTargetId = movablePulley.id;
+      const select = document.getElementById("table-target-select");
+      if (select) select.value = movablePulley.id;
+      this.tableManager.updateColumns();
+      this.tableManager.clearTable();
+    }
+
+    this.updateInspectorValues(movablePulley);
+    this.updateTelemetry();
+    this.renderer.render(this.engine, this.input);
+  }
+
   syncToolbarUI(activeTool) {
     const btnHand = document.getElementById("btn-tool-hand");
     const btnDelete = document.getElementById("btn-tool-delete");
@@ -6382,29 +14497,44 @@ class PhysicsSandboxApp {
     }
 
     // 3. Estado del menú de agregar objetos
-    const isAdding = ["anchor", "slider", "motorized_slider", "mass", "spring", "rod", "rope"].includes(activeTool);
+    const isAdding = PLACEMENT_TOOLS.includes(activeTool) || CONNECTOR_TOOLS.includes(activeTool);
     if (btnAddToggle && addToggleText) {
       if (isAdding) {
         btnAddToggle.classList.add("active");
         const labels = {
-          anchor: "➕ Soporte Fijo",
-          slider: "➕ Riel con Plataforma",
-          motorized_slider: "➕ Riel Motorizado",
-          mass: "➕ Masa Libre",
-          spring: "➕ Conectando Resorte",
-          rod: "➕ Conectando Varilla",
-          rope: "➕ Conectando Cuerda"
+          anchor: "Clic: Soporte Fijo",
+          slider: "Clic: Riel",
+          motorized_slider: "Clic: Riel Motorizado",
+          mass: "Clic: Masa Libre",
+          charged_mass: "Clic: Masa con Carga",
+          pulley: "Clic: Polea Fija",
+          mobile_pulley: "Clic: Polea Móvil",
+          fixed_charge: "Clic: Carga Fija",
+          attractor: "Clic: Astro Central",
+          fluid: "Clic: Tanque de Fluido",
+          particle: "Clic: Partícula Cargada",
+          efield: "Clic: Placas Paralelas",
+          bfield: "Clic: Campo Magnético",
+          string: "Clic: Cuerda Tensa",
+          ripple: "Clic: Cubeta de Ondas",
+          launcher: "Clic: Lanzador",
+          photogate: "Clic: Fotopuerta",
+          ruler: "Arrastra: Cinta Métrica",
+          spring: "Une 2 nodos: Resorte",
+          damper: "Une 2 nodos: Amortiguador",
+          rod: "Une 2 nodos: Varilla",
+          rope: "Cuerda: inicio → poleas → fin"
         };
-        addToggleText.textContent = labels[activeTool] || "Agregar Objeto";
+        addToggleText.textContent = labels[activeTool] || "Agregar";
       } else {
         btnAddToggle.classList.remove("active");
-        addToggleText.textContent = "Agregar Objeto";
+        addToggleText.textContent = "Agregar";
         if (dropdown) dropdown.classList.remove("is-open");
       }
     }
 
     // Resaltar ítem del dropdown si aplica
-    const dropdownItems = document.querySelectorAll(".dropdown-item");
+    const dropdownItems = document.querySelectorAll("#add-menu .dropdown-item");
     dropdownItems.forEach((item) => {
       if (item.dataset.tool === activeTool) {
         item.classList.add("active");
@@ -6451,6 +14581,7 @@ class PhysicsSandboxApp {
         const val = parseFloat(e.target.value);
         this.engine.setGravity(val, this.engine.isPaused);
         valG.textContent = `${val.toFixed(2)} m/s²`;
+        document.querySelectorAll("#gravity-presets .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.g) - val) < 0.005));
       });
     }
 
@@ -6540,6 +14671,11 @@ class PhysicsSandboxApp {
       btnClear.addEventListener("click", () => {
         this.engine.clear();
         this.hasModifiedSetup = true;
+        if (this.graph) {
+          this.graph.updateTargetList();
+          this.graph.clear();
+        }
+        if (this.showWelcome) this.showWelcome();
         this.input.selectedNodeA = null;
         this.input.setTool("select");
         this.updateDynamicParametersUI();
@@ -6580,13 +14716,17 @@ class PhysicsSandboxApp {
         if (!ent) return;
         this.closeInspector();
         this.input.selectEntity(null);
-        if (ent.type === "anchor" || ent.type === "body" || ent.type === "slider") {
+        if (this.engine.nodes.includes(ent)) {
           this.engine.removeNode(ent);
+        } else if (this.engine.instruments.includes(ent)) {
+          this.engine.removeInstrument(ent);
         } else {
           this.engine.removeConnector(ent);
         }
         this.hasModifiedSetup = true;
         if (this.engine.isPaused) this.engine.saveSnapshot();
+        if (this.tableManager) this.tableManager.updateTargetList();
+        if (this.graph) this.graph.updateTargetList();
         this.updateDynamicParametersUI();
         this.renderer.render(this.engine, this.input);
         this.updateTelemetry();
@@ -6909,6 +15049,115 @@ class PhysicsSandboxApp {
       });
     }
 
+    // Controles de inspección de Polea (Fija / Móvil)
+    const btnPulleyToggleStatic = document.getElementById("btn-insp-pulley-toggle-static");
+    if (btnPulleyToggleStatic) {
+      btnPulleyToggleStatic.addEventListener("click", () => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          ent.setStatic(!ent.isStatic);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const sliderPulleyMass = document.getElementById("slider-insp-pulley-mass");
+    if (sliderPulleyMass) {
+      sliderPulleyMass.addEventListener("input", (e) => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley" && !ent.isStatic) {
+          ent.setMass(parseFloat(e.target.value), this.engine.isPaused);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const sliderPulleyRadius = document.getElementById("slider-insp-pulley-radius");
+    if (sliderPulleyRadius) {
+      sliderPulleyRadius.addEventListener("input", (e) => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          ent.radius = parseFloat(e.target.value);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const sliderPulleyAngle = document.getElementById("slider-insp-pulley-angle");
+    if (sliderPulleyAngle) {
+      sliderPulleyAngle.addEventListener("input", (e) => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          ent.mountAngle = parseFloat(e.target.value) * (Math.PI / 180);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const btnPulleyRotate = document.getElementById("btn-insp-pulley-rotate");
+    if (btnPulleyRotate) {
+      btnPulleyRotate.addEventListener("click", () => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          let deg = Math.round((ent.mountAngle || -Math.PI / 2) * (180 / Math.PI)) + 45;
+          if (deg > 180) deg -= 360;
+          ent.mountAngle = deg * (Math.PI / 180);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const pulleyPresets = document.querySelectorAll("#inspector-pulley-presets .preset-btn");
+    pulleyPresets.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          const deg = parseFloat(btn.dataset.angle);
+          if (!isNaN(deg)) {
+            ent.mountAngle = deg * (Math.PI / 180);
+            this.updateInspectorValues(ent);
+            this.hasModifiedSetup = true;
+            if (this.engine.isPaused) this.engine.saveSnapshot();
+            this.renderer.render(this.engine, this.input);
+          }
+        }
+      });
+    });
+
+    const sliderPulleyRopeLen = document.getElementById("slider-insp-pulley-rope-len");
+    if (sliderPulleyRopeLen) {
+      sliderPulleyRopeLen.addEventListener("input", (e) => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && (ent.type === "pulley_rope" || ent.type === "rope")) {
+          const val = parseFloat(e.target.value);
+          if (ent.setLength) ent.setLength(val, this.engine.isPaused);
+          else ent.length = val;
+          if (this.engine.isPaused) {
+            this.engine.solveConstraints(false);
+            this.engine.saveSnapshot();
+          }
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
     // Inicializar Gestor de Tabla de Datos Temporales
     if (this.tableManager) {
       this.tableManager.initDOM();
@@ -7001,7 +15250,7 @@ class PhysicsSandboxApp {
   initDropdown() {
     const dropdown = document.getElementById("dropdown-add");
     const toggleBtn = document.getElementById("btn-add-toggle");
-    const items = document.querySelectorAll(".dropdown-item");
+    const items = document.querySelectorAll("#add-menu .dropdown-item");
 
     if (!dropdown || !toggleBtn) return;
 
@@ -7018,9 +15267,7 @@ class PhysicsSandboxApp {
       item.addEventListener("click", (e) => {
         e.stopPropagation();
         const tool = item.dataset.tool;
-        if (tool === "preset_pendulum") {
-          this.setupSimplePendulumScene();
-        } else {
+        if (tool) {
           this.input.setTool(tool);
         }
         dropdown.classList.remove("is-open");
@@ -7171,19 +15418,22 @@ class PhysicsSandboxApp {
       groupDamping.classList.toggle("is-hidden", !params.canVaryDamping);
     }
 
+    // 2b. Choques y rozamiento con el suelo (sólo con masas libres)
+    ["group-restitution", "group-floor-friction", "group-collisions"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("is-hidden", !params.canVaryCollisions);
+    });
+
     // 3. Aviso de estado vacío y contador dinámico de parámetros globales activos
     const totalActive = (params.canVaryGravity ? 1 : 0) +
-                        (params.canVaryDamping ? 1 : 0);
+                        (params.canVaryDamping ? 1 : 0) +
+                        (params.canVaryCollisions ? 3 : 0);
 
     if (emptyNotice) {
       emptyNotice.classList.toggle("is-hidden", totalActive > 0);
     }
 
-    if (title) {
-      title.textContent = totalActive > 0
-        ? `Parámetros Globales (${totalActive})`
-        : `Parámetros Globales (0)`;
-    }
+    if (title) title.textContent = "Parámetros globales";
   }
 
   /**
@@ -7217,6 +15467,8 @@ class PhysicsSandboxApp {
     const secBody = document.getElementById("inspector-sec-body");
     const secSpring = document.getElementById("inspector-sec-spring");
     const secConn = document.getElementById("inspector-sec-connector");
+    const secPulley = document.getElementById("inspector-sec-pulley");
+    const secPulleyRope = document.getElementById("inspector-sec-pulley-rope");
 
     if (!panel) return;
 
@@ -7225,6 +15477,8 @@ class PhysicsSandboxApp {
     if (secBody) secBody.classList.add("is-hidden");
     if (secSpring) secSpring.classList.add("is-hidden");
     if (secConn) secConn.classList.add("is-hidden");
+    if (secPulley) secPulley.classList.add("is-hidden");
+    if (secPulleyRope) secPulleyRope.classList.add("is-hidden");
 
     if (entity.type === "anchor") {
       if (title) title.textContent = "SOPORTE FIJO";
@@ -7259,10 +15513,10 @@ class PhysicsSandboxApp {
       if (title) title.textContent = "VARILLA RÍGIDA";
       if (badge) badge.textContent = "CONST-L";
       if (secConn) secConn.classList.remove("is-hidden");
-    } else if (entity.type === "rope") {
-      if (title) title.textContent = "CUERDA FLEXIBLE";
-      if (badge) badge.textContent = "INELÁSTICA";
-      if (secConn) secConn.classList.remove("is-hidden");
+    } else if (entity.type === "rope" || entity.type === "pulley_rope") {
+      if (title) title.textContent = "CUERDA INELÁSTICA";
+      if (badge) badge.textContent = "LIGADURA";
+      if (secPulleyRope) secPulleyRope.classList.remove("is-hidden");
     }
 
     this.updateInspectorValues(entity);
@@ -7405,6 +15659,7 @@ class PhysicsSandboxApp {
       }
     } else if (entity.type === "slider") {
       const ppm = this.engine.pixelsPerMeter || 100;
+      const rf = this.engine.referenceFrame;
 
       const sliderMass = document.getElementById("slider-insp-slider-mass");
       const valMass = document.getElementById("val-insp-slider-mass");
@@ -7493,6 +15748,94 @@ class PhysicsSandboxApp {
           }
         }
       }
+    } else if (entity.type === "pulley") {
+      const btnToggleStatic = document.getElementById("btn-insp-pulley-toggle-static");
+      const indStatic = document.getElementById("pulley-type-indicator");
+      const txtStatic = document.getElementById("pulley-type-text");
+      const subStatic = document.getElementById("pulley-type-sub");
+      const grpMass = document.getElementById("grp-insp-pulley-mass");
+      const sliderMass = document.getElementById("slider-insp-pulley-mass");
+      const valMass = document.getElementById("val-insp-pulley-mass");
+      const sliderRadius = document.getElementById("slider-insp-pulley-radius");
+      const valRadius = document.getElementById("val-insp-pulley-radius");
+      const grpMount = document.getElementById("grp-insp-pulley-mount");
+      const sliderAngle = document.getElementById("slider-insp-pulley-angle");
+      const valAngle = document.getElementById("val-insp-pulley-angle");
+      const presets = document.querySelectorAll("#inspector-pulley-presets .preset-btn");
+      const valPos = document.getElementById("val-insp-pulley-pos");
+      const valVel = document.getElementById("val-insp-pulley-vel");
+
+      if (btnToggleStatic) {
+        btnToggleStatic.classList.toggle("is-locked", !!entity.isStatic);
+        if (indStatic) indStatic.textContent = entity.isStatic ? "[ANCLADA]" : "[MÓVIL]";
+        if (txtStatic) txtStatic.textContent = entity.isStatic ? "Polea Fija" : "Polea Móvil";
+        if (subStatic) subStatic.textContent = entity.isStatic ? "[Redirige fuerza 1:1]" : "[Ventaja mecánica 2:1]";
+      }
+
+      if (grpMass) {
+        if (entity.isStatic) grpMass.classList.add("is-hidden");
+        else grpMass.classList.remove("is-hidden");
+      }
+      if (sliderMass && !entity.isStatic) sliderMass.value = (entity.mass || 1.0).toFixed(1);
+      if (valMass && !entity.isStatic) valMass.textContent = `${(entity.mass || 1.0).toFixed(2)} kg`;
+
+      if (sliderRadius) sliderRadius.value = entity.radius || 22;
+      if (valRadius) valRadius.textContent = `${entity.radius || 22} px`;
+
+      if (grpMount) {
+        if (entity.isStatic) grpMount.classList.remove("is-hidden");
+        else grpMount.classList.add("is-hidden");
+      }
+
+      let deg = Math.round((entity.mountAngle !== undefined ? entity.mountAngle : -Math.PI / 2) * 180 / Math.PI);
+      while (deg > 180) deg -= 360;
+      while (deg < -180) deg += 360;
+
+      let orient = "";
+      if (Math.abs(deg - (-90)) <= 8) orient = " (Techo)";
+      else if (Math.abs(deg - 90) <= 8) orient = " (Suelo)";
+      else if (Math.abs(deg - 0) <= 8) orient = " (Pared Der)";
+      else if (Math.abs(Math.abs(deg) - 180) <= 8) orient = " (Pared Izq)";
+
+      if (valAngle) valAngle.textContent = `${deg}°${orient}`;
+      if (sliderAngle) sliderAngle.value = deg;
+
+      presets.forEach((btn) => {
+        const bAngle = parseInt(btn.dataset.angle, 10);
+        const match = Math.abs(bAngle - deg) < 8 || (Math.abs(bAngle) === 180 && Math.abs(deg) === 180);
+        btn.classList.toggle("active", match);
+      });
+
+      const ppm = this.engine.pixelsPerMeter || 100;
+      const rf = this.engine.referenceFrame;
+      if (valPos) {
+        if (rf) {
+          const xM = rf.toPhysicalX(entity.position.x);
+          const yM = rf.toPhysicalY(entity.position.y);
+          valPos.textContent = `X: ${xM >= 0 ? "+" : ""}${xM.toFixed(2)} m, Y: ${yM >= 0 ? "+" : ""}${yM.toFixed(2)} m`;
+        } else {
+          valPos.textContent = `X: ${(entity.position.x / ppm).toFixed(2)} m, Y: ${(entity.position.y / ppm).toFixed(2)} m`;
+        }
+      }
+      if (valVel) {
+        const speed = (entity.velocity.mag() / ppm).toFixed(2);
+        valVel.textContent = `${speed} m/s`;
+      }
+    } else if (entity.type === "rope" || entity.type === "pulley_rope") {
+      const sliderLen = document.getElementById("slider-insp-pulley-rope-len");
+      const valLen = document.getElementById("val-insp-pulley-rope-len");
+      const valTension = document.getElementById("val-insp-pulley-rope-tension");
+      const valState = document.getElementById("val-insp-pulley-rope-state");
+      const valPulleys = document.getElementById("val-insp-pulley-rope-pulleys");
+
+      const ppm = this.engine.pixelsPerMeter || 100;
+      if (sliderLen) sliderLen.value = entity.length.toFixed(0);
+      if (valLen) valLen.textContent = `${(entity.length / ppm).toFixed(2)} m (${Math.round(entity.length)} px)`;
+      if (valTension) valTension.textContent = `${(entity.tension || 0).toFixed(2)} N`;
+      if (valState) valState.textContent = entity.isTaut ? "Tensa" : "Floja (Slack)";
+      if (valPulleys) {
+        valPulleys.textContent = "0";
+      }
     }
   }
 
@@ -7512,6 +15855,32 @@ class PhysicsSandboxApp {
     if (elEp) elEp.textContent = `${data.potentialEnergy.toFixed(2)} J`;
     if (elEnergy) elEnergy.textContent = `${data.totalEnergy.toFixed(2)} J`;
     if (elSpeed) elSpeed.textContent = `${data.avgSpeed.toFixed(2)} m/s`;
+    const elDiss = document.getElementById("tel-diss");
+    const elTot = document.getElementById("tel-etotal");
+    const elP = document.getElementById("tel-momentum");
+    const fE = (v) => {
+      const a = Math.abs(v);
+      return a >= 100 ? `${v.toFixed(1)} J` : (a >= 1 || a === 0 ? `${v.toFixed(2)} J` : `${(v * 1000).toFixed(2)} mJ`);
+    };
+    if (elEk) elEk.textContent = fE(data.kineticEnergy);
+    if (elEp) elEp.textContent = fE(data.potentialEnergy);
+    if (elEnergy) elEnergy.textContent = fE(data.totalEnergy);
+    if (elDiss) elDiss.textContent = fE(data.dissipatedEnergy);
+    const elW = document.getElementById("tel-wext");
+    if (elW) elW.textContent = fE(data.externalWork || 0);
+    if (elTot) elTot.textContent = fE(data.totalEnergy + data.dissipatedEnergy - (data.externalWork || 0));
+    if (elP) {
+      const pm = Math.hypot(data.momentumX, data.momentumY);
+      elP.textContent = `${pm.toFixed(2)} kg·m/s`;
+      elP.title = `p = (${data.momentumX.toFixed(3)}, ${data.momentumY.toFixed(3)}) kg·m/s`;
+    }
+    // Filas de balance energético: sólo cuando hay disipación o trabajo externo que mostrar
+    const hasDiss = Math.abs(data.dissipatedEnergy) > 1e-6;
+    const hasW = Math.abs(data.externalWork || 0) > 1e-6;
+    const toggleRow = (id, show) => { const el = document.getElementById(id); if (el) el.classList.toggle("is-hidden", !show); };
+    toggleRow("row-diss", hasDiss);
+    toggleRow("row-wext", hasW);
+    toggleRow("row-balance", hasDiss || hasW);
 
     // Sincronizar parámetros detectables en tiempo real
     this.updateDynamicParametersUI();
@@ -7807,11 +16176,12 @@ class PhysicsSandboxApp {
     const rf = this.engine.referenceFrame;
     const pill = document.getElementById("cursor-coords-pill");
     if (!rf || !rf.showCursorCoords || !pill) return;
-    const formatted = rf.formatPosition(pos.x, pos.y);
+    const xM = rf.toPhysicalX(pos.x);
+    const yM = rf.toPhysicalY(pos.y);
     const elX = document.getElementById("cursor-coord-x");
     const elY = document.getElementById("cursor-coord-y");
-    if (elX) elX.textContent = formatted.x;
-    if (elY) elY.textContent = formatted.y;
+    if (elX) elX.textContent = `${xM >= 0 ? "+" : ""}${xM.toFixed(2)} m`;
+    if (elY) elY.textContent = `${yM >= 0 ? "+" : ""}${yM.toFixed(2)} m`;
   }
 
   setRewindMode(enable) {
@@ -7921,7 +16291,15 @@ class PhysicsSandboxApp {
   }
 
   doResetState() {
+    // Los proyectiles disparados durante la ejecución no forman parte del montaje inicial
+    if (this.engine.snapshot && this.engine.snapshot.nodes) {
+      const initial = new Set(this.engine.snapshot.nodes.map((it) => it.node));
+      this.engine.nodes.filter((n) => n.isProjectile && !initial.has(n)).forEach((n) => this.engine.removeNode(n));
+      if (this.tableManager) this.tableManager.updateTargetList();
+      if (this.graph) this.graph.updateTargetList();
+    }
     this.engine.restoreSnapshot();
+    if (this.graph) this.graph.clear();
     this.pauseSimulation();
     this.hasModifiedSetup = false;
     this.renderer.render(this.engine, this.input);
@@ -7975,6 +16353,9 @@ class PhysicsSandboxApp {
             if (this.tableManager) {
               this.tableManager.onSimulationStep();
             }
+            if (this.graph && FEATURES.liveGraph) {
+              this.graph.onSimulationStep();
+            }
           }
           this.accumulator -= fixedDt;
         }
@@ -7985,9 +16366,13 @@ class PhysicsSandboxApp {
           this.updateInspectorValues(this.editingEntity);
         }
 
-        // 3. Telemetría y scrubber de tiempo
+        // 3. Telemetría, gráfica y scrubber de tiempo
         this.updateTelemetry();
         this.updateTimelineUI();
+        if (this.graph && this.graph.isOpen) {
+          this.graph.syncWithTime();
+          this.graph.draw();
+        }
       } catch (loopErr) {
         console.error("LOOP EXCEPTION:", loopErr);
       } finally {
@@ -8001,7 +16386,7 @@ class PhysicsSandboxApp {
 
 // Arrancar cuando el DOM esté listo en entorno navegador
 if (typeof window !== "undefined") {
-  window.Physics = { Vector2D, Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider };
+  window.Physics = { Vector2D, Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider, Pulley, PulleyRope, Damper, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler };
   if (document.readyState === "loading") {
     window.addEventListener("DOMContentLoaded", () => {
       window.app = new PhysicsSandboxApp();

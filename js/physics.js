@@ -6,6 +6,7 @@
 
 import { Vector2D } from "./vector.js";
 import { ReferenceFrame } from "./reference_frame.js";
+import { applyLabForces, computeLabPotentials, resolveLabCollisions, applyMagneticRotation } from "./lab_physics.js";
 
 export class PhysicsEngine {
   constructor() {
@@ -32,6 +33,7 @@ export class PhysicsEngine {
     // Precisión y estabilidad numérica
     this.subSteps = 16;
     this.rodConstraintIterations = 10;
+    this.velocityIterations = 6;
     this.isPaused = false;
 
     // Control temporal, repetibilidad y retroceso (Rewind)
@@ -45,8 +47,55 @@ export class PhysicsEngine {
     // Hoja técnica finita de dibujo (delimitada, cómoda para recorrer)
     this.sheet = { width: 1400, height: 900, padding: 20 };
     this.bounds = { width: this.sheet.width, height: this.sheet.height, padding: this.sheet.padding };
-    this.restitution = 0.35;
+    this.restitution = 0.6;        // Coeficiente de restitución e (choques entre masas y con los bordes)
     this.friction = 0.96;
+    this.floorFriction = 0.2;      // Coeficiente de rozamiento cinético con el suelo μ_k
+    this.collisionsEnabled = true; // Choques entre masas
+
+    // Instrumentos y dispositivos (fotopuertas, cintas métricas, lanzadores, tanques de fluido)
+    this.instruments = [];
+
+    // Balance energético: energía disipada por fuerzas no conservativas (J)
+    this.dissipatedEnergy = 0;
+    this._dissPower = 0;
+    // Trabajo realizado por campos externos (placas cargadas): W_ext = ∫ F·v dt
+    this.externalWork = 0;
+    this._extPower = 0;
+    this._subDt = (1 / 60) / this.subSteps;
+
+    // Rastro de trayectorias de los cuerpos (posición y tiempo)
+    this.trails = new Map();
+    this.maxTrailPoints = 900;
+  }
+
+  addInstrument(inst) {
+    this.instruments.push(inst);
+    return inst;
+  }
+
+  removeInstrument(inst) {
+    const idx = this.instruments.indexOf(inst);
+    if (idx !== -1) this.instruments.splice(idx, 1);
+  }
+
+  findInstrumentAt(point) {
+    for (let i = this.instruments.length - 1; i >= 0; i--) {
+      const inst = this.instruments[i];
+      const handle = inst.hitTest ? inst.hitTest(point) : null;
+      if (handle) return { inst, handle };
+    }
+    return null;
+  }
+
+  /** Condiciones iniciales: velocidad v₀ con ángulo θ₀ para las masas que la definen */
+  applyInitialVelocities() {
+    const ppm = this.pixelsPerMeter;
+    for (const node of this.nodes) {
+      if (node.type === "body" && node.v0Speed > 0) {
+        const a = (node.v0Angle || 0) * Math.PI / 180;
+        node.velocity.set(Math.cos(a) * node.v0Speed * ppm, -Math.sin(a) * node.v0Speed * ppm);
+      }
+    }
   }
 
   setTimeScale(scale) {
@@ -110,15 +159,19 @@ export class PhysicsEngine {
     const hasMasses = this.nodes.some((n) => !n.isStatic);
     const hasSprings = this.connectors.some((c) => c.type === "spring");
     const hasRods = this.connectors.some((c) => c.type === "rod");
-    const hasRopes = this.connectors.some((c) => c.type === "rope");
+    const hasRopes = this.connectors.some((c) => c.type === "rope" || c.type === "pulley_rope");
     const hasAnchors = this.nodes.some((n) => n.isStatic);
+    const hasPulleys = this.nodes.some((n) => n.type === "pulley");
 
+    const hasBodies = this.nodes.some((n) => n.type === "body");
     const canVaryGravity = hasMasses;
     const canVaryDamping = hasMasses || hasSprings || hasRopes || hasRods;
+    const canVaryCollisions = hasBodies;
 
     const activeParamCount =
       (canVaryGravity ? 1 : 0) +
-      (canVaryDamping ? 1 : 0);
+      (canVaryDamping ? 1 : 0) +
+      (canVaryCollisions ? 3 : 0);
 
     return {
       hasMasses,
@@ -126,8 +179,10 @@ export class PhysicsEngine {
       hasRods,
       hasRopes,
       hasAnchors,
+      hasPulleys,
       canVaryGravity,
       canVaryDamping,
+      canVaryCollisions,
       activeParamCount
     };
   }
@@ -145,19 +200,39 @@ export class PhysicsEngine {
     if (idx !== -1) {
       this.nodes.splice(idx, 1);
     }
-    // Remover automáticamente todos los conectores vinculados al nodo
-    this.connectors = this.connectors.filter(
-      (c) => c.nodeA !== node && c.nodeB !== node
-    );
+    // Remover automáticamente todos los conectores vinculados al nodo (incluyendo poleas en cuerdas de polea)
+    this.connectors = this.connectors.filter((c) => {
+      if (c.nodes && c.nodes.includes(node)) return false;
+      if (c.pulleyNodes && c.pulleyNodes.includes(node)) return false;
+      return c.nodeA !== node && c.nodeB !== node && c.pulleyNode !== node;
+    });
+    this.trails.delete(node);
   }
 
   addConnector(connector) {
-    // Evitar duplicados entre los mismos dos nodos
-    const exists = this.connectors.some(
-      (c) =>
+    // Evitar duplicados entre los mismos nodos
+    const exists = this.connectors.some((c) => {
+      if (c === connector) return true;
+      if (c.nodes && connector.nodes) {
+        if (c.nodes.length !== connector.nodes.length) return false;
+        const same = c.nodes.every((n, i) => n === connector.nodes[i]);
+        const rev = c.nodes.every((n, i) => n === connector.nodes[connector.nodes.length - 1 - i]);
+        return same || rev;
+      }
+      if (connector.type === "pulley_rope" || c.type === "pulley_rope") {
+        if (c.type !== connector.type) return false;
+        return (
+          c.pulleyNode === connector.pulleyNode &&
+          ((c.nodeA === connector.nodeA && c.nodeB === connector.nodeB) ||
+            (c.nodeA === connector.nodeB && c.nodeB === connector.nodeA))
+        );
+      }
+      if (c.type !== connector.type) return false;
+      return (
         (c.nodeA === connector.nodeA && c.nodeB === connector.nodeB) ||
         (c.nodeA === connector.nodeB && c.nodeB === connector.nodeA)
-    );
+      );
+    });
     if (!exists && connector.nodeA !== connector.nodeB) {
       if (connector.type === "spring") {
         connector.damping = 0; // El amortiguamiento se aplica de forma unificada a todos los cuerpos móviles
@@ -178,6 +253,8 @@ export class PhysicsEngine {
   clear() {
     this.nodes = [];
     this.connectors = [];
+    this.instruments = [];
+    this.trails = new Map();
     this.snapshot = null;
     this.clearHistory();
   }
@@ -186,7 +263,10 @@ export class PhysicsEngine {
    * Guarda el estado inicial del montaje para repetibilidad experimental
    */
   saveSnapshot() {
+    this.applyInitialVelocities();
+    for (const n of this.nodes) n.aMeasValid = false;
     this.snapshot = {
+      instStates: this.instruments.filter((i) => i.saveState).map((i) => ({ inst: i, state: i.saveState() })),
       nodes: this.nodes.map((node) => ({
         node,
         x: node.position.x,
@@ -209,7 +289,10 @@ export class PhysicsEngine {
         motorPhase: node.motorPhase,
         railY: node.railY !== undefined ? node.railY : null,
         hatchWidth: node.hatchWidth,
-        hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null
+        hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null,
+        isStatic: !!node.isStatic,
+        mountAngle: node.mountAngle !== undefined ? node.mountAngle : null,
+        charge: node.charge
       })),
       connectors: this.connectors.map((c) => ({
         connector: c,
@@ -268,10 +351,21 @@ export class PhysicsEngine {
           if (item.node.updatePositionFromS) item.node.updatePositionFromS();
           item.node.velocity.set(0, 0);
         }
-        if (item.mass !== undefined && !item.node.isStatic) {
+        if (item.charge !== undefined && item.node.charge !== undefined) {
+          item.node.charge = item.charge;
+        }
+        if (item.node.type === "pulley") {
+          item.node.setStatic(item.isStatic);
+          if (item.mass !== undefined && !item.isStatic) item.node.setMass(item.mass);
+          if (item.radius !== undefined) item.node.radius = item.radius;
+          if (item.mountAngle !== null && item.node.mountAngle !== undefined) {
+            item.node.mountAngle = item.mountAngle;
+          }
+        }
+        if (item.mass !== undefined && !item.node.isStatic && item.node.type !== "pulley") {
           item.node.setMass(item.mass);
         }
-        if (item.radius !== undefined && item.node.radius !== undefined) {
+        if (item.radius !== undefined && item.node.radius !== undefined && item.node.type !== "pulley") {
           item.node.radius = item.radius;
         }
         if (item.hatchWidth !== undefined && item.node.hatchWidth !== undefined) {
@@ -309,6 +403,18 @@ export class PhysicsEngine {
       node.force.set(0, 0);
       node.acceleration.set(0, 0);
       node.isDragging = false;
+      if (node.type === "slider") node.sVel = 0;
+    }
+    // Restituir las condiciones iniciales de velocidad (v₀, θ₀); la aceleración se medirá al avanzar
+    this.applyInitialVelocities();
+    for (const node of this.nodes) node.aMeasValid = false;
+
+    // Medios ondulatorios: estado inicial de la cuerda y cubeta en calma
+    for (const item of (this.snapshot.instStates || [])) {
+      if (this.instruments.includes(item.inst)) item.inst.restoreState(item.state);
+    }
+    for (const inst of this.instruments) {
+      if (inst.type === "ripple") inst.clear();
     }
 
     if (this.snapshot.referenceFrame && this.referenceFrame) {
@@ -340,8 +446,27 @@ export class PhysicsEngine {
       this.history.length = this.historyIndex + 1;
     }
 
+    const tel = this.calculateTelemetry();
+    const instStates = new Map();
+    const instValues = new Map();
+    for (const inst of this.instruments) {
+      if (inst.saveState) instStates.set(inst, inst.saveState());
+      if (inst.getValues) instValues.set(inst.id, inst.getValues(this.simulationTime, this));
+    }
     const frame = {
       time: this.simulationTime,
+      diss: this.dissipatedEnergy,
+      ext: this.externalWork,
+      instStates,
+      instValues,
+      tel: {
+        ek: tel.kineticEnergy,
+        ep: tel.potentialEnergy,
+        em: tel.totalEnergy,
+        vavg: tel.avgSpeed,
+        px: tel.momentumX,
+        py: tel.momentumY
+      },
       nodes: this.nodes.map((node) => ({
         node,
         x: node.position.x,
@@ -359,7 +484,10 @@ export class PhysicsEngine {
         railCenterY: node.railCenter ? node.railCenter.y : null,
         railY: node.railY !== undefined ? node.railY : null,
         motorPhase: node.motorPhase !== undefined ? node.motorPhase : null,
-        hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null
+        hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null,
+        ax: node.aMeasX || 0,
+        ay: node.aMeasY || 0,
+        av: !!node.aMeasValid
       })),
       connectors: this.connectors.map((c) => ({
         connector: c,
@@ -383,12 +511,26 @@ export class PhysicsEngine {
   applyHistoryFrame(frame) {
     if (!frame || !frame.nodes) return;
     this.simulationTime = frame.time;
+    this.dissipatedEnergy = frame.diss || 0;
+    this.externalWork = frame.ext || 0;
+    if (frame.instStates) {
+      for (const [inst, st] of frame.instStates) {
+        if (this.instruments.includes(inst) && inst.restoreState) inst.restoreState(st);
+      }
+    }
+    // Recortar los rastros de trayectoria posteriores al instante restaurado
+    for (const [node, pts] of this.trails) {
+      while (pts.length > 0 && pts[pts.length - 1].t > frame.time + 1e-9) pts.pop();
+    }
 
     for (const item of frame.nodes) {
       if (this.nodes.includes(item.node)) {
         item.node.position.set(item.x, item.y);
         item.node.velocity.set(item.vx, item.vy);
         item.node.force.set(item.fx, item.fy);
+        item.node.aMeasX = item.ax || 0;
+        item.node.aMeasY = item.ay || 0;
+        item.node.aMeasValid = !!item.av;
         item.node.isDragging = false;
         if (item.node.type === "slider") {
           if (item.s !== null && item.node.s !== undefined) {
@@ -475,6 +617,15 @@ export class PhysicsEngine {
     this.history = [];
     this.historyIndex = -1;
     this.simulationTime = 0;
+    this.dissipatedEnergy = 0;
+    this.externalWork = 0;
+    this.trails = new Map();
+    for (const inst of this.instruments) {
+      if (inst.resetReadings) inst.resetReadings();
+    }
+    for (const node of this.nodes) {
+      if (node.resetReadings) node.resetReadings();
+    }
   }
 
   /**
@@ -482,6 +633,8 @@ export class PhysicsEngine {
    * correspondientes a las posiciones actuales (Gravedad, Resortes, Amortiguamiento, Tensiones)
    */
   computeForcesAndAccelerations(subDt = (1 / 60) / this.subSteps) {
+    const ppmF = this.pixelsPerMeter;
+    let dissPower = 0;
     // 1. Resetear fuerzas acumuladas y aplicar gravedad / amortiguamiento
     for (let i = 0; i < this.nodes.length; i++) {
       const node = this.nodes[i];
@@ -508,6 +661,7 @@ export class PhysicsEngine {
           if (cancelsGravityY) fDamp.y = 0;
           if (cancelsForceX) fDamp.x = 0;
           node.applyForce(fDamp);
+          dissPower += -(fDamp.x * node.velocity.x + fDamp.y * node.velocity.y) / (ppmF * ppmF);
         }
       }
     }
@@ -515,12 +669,14 @@ export class PhysicsEngine {
     // 2. Fuerzas elásticas de resortes y conectores
     for (let i = 0; i < this.connectors.length; i++) {
       const conn = this.connectors[i];
-      if (conn.type === "spring") {
+      if (conn.update) {
         conn.update(subDt, this.pixelsPerMeter);
-      } else if (conn.update) {
-        conn.update(subDt);
       }
+      if (conn.type === "damper") dissPower += conn.power || 0;
     }
+
+    // 2b. Campos y medios del laboratorio: Coulomb, gravitación central, empuje y arrastre
+    dissPower += applyLabForces(this);
 
     // 3. Fuerzas sobre carros en rieles
     for (let i = 0; i < this.nodes.length; i++) {
@@ -528,6 +684,7 @@ export class PhysicsEngine {
       if (node.type === "slider" && !node.isDragging && (!node.isMotorized || !node.motorEnabled)) {
         if (node.computeForces) {
           node.computeForces(this.gravity, this.defaultDamping);
+          dissPower += (node._dissPower || 0) / (ppmF * ppmF);
         }
       }
     }
@@ -536,10 +693,13 @@ export class PhysicsEngine {
     // La tensión interna anula la fuerza normal, garantizando conservación estricta de energía
     for (let i = 0; i < this.connectors.length; i++) {
       const conn = this.connectors[i];
-      if (conn.type === "rod" || conn.type === "rope") {
+      if ((conn.type === "rod" && !conn._shake) || (conn.type === "rope" && !conn._shake && (!conn.pulleyNodes || conn.pulleyNodes.length === 0))) {
+        conn._radialForceN = 0;
         const delta = Vector2D.sub(conn.nodeB.position, conn.nodeA.position);
         const r = delta.mag();
-        if (r > 0.0001) {
+        // Una cuerda floja (r < L) no ejerce fuerza: sólo la varilla o la cuerda tensa absorben la carga radial
+        const ropeIsTaut = conn.type !== "rope" || r >= conn.length - 1e-3;
+        if (r > 0.0001 && ropeIsTaut) {
           const normal = Vector2D.mult(delta, 1 / r);
           const aPinned = conn.nodeA.isStatic || conn.nodeA.isDragging || (conn.nodeA.isMotorized && conn.nodeA.motorEnabled);
           const bPinned = conn.nodeB.isStatic || conn.nodeB.isDragging || (conn.nodeB.isMotorized && conn.nodeB.motorEnabled);
@@ -548,11 +708,13 @@ export class PhysicsEngine {
             const fRad = conn.nodeB.force.dot(normal);
             if (conn.type === "rod" || fRad > 0) {
               conn.nodeB.force.sub(Vector2D.mult(normal, fRad));
+              conn._radialForceN = fRad / ppmF;
             }
           } else if (bPinned && !aPinned) {
             const fRad = conn.nodeA.force.dot(normal);
             if (conn.type === "rod" || fRad < 0) {
               conn.nodeA.force.sub(Vector2D.mult(normal, fRad));
+              conn._radialForceN = -fRad / ppmF;
             }
           }
         }
@@ -566,6 +728,8 @@ export class PhysicsEngine {
         node.acceleration.copy(node.force).mult(node.invMass);
       }
     }
+
+    this._dissPower = dissPower;
   }
 
   /**
@@ -588,6 +752,11 @@ export class PhysicsEngine {
     }
 
     const subDt = dt / this.subSteps;
+    this._subDt = subDt;
+    const tStart = this.simulationTime - dt;
+
+    // Velocidades al inicio del paso para medir la aceleración real a = Δv/Δt
+    const vStart = this.nodes.map((n) => ({ n, x: n.velocity.x, y: n.velocity.y }));
 
     // Asegurar que las aceleraciones iniciales estén sincronizadas
     if (!this._initializedAccelerations) {
@@ -595,7 +764,26 @@ export class PhysicsEngine {
       this._initializedAccelerations = true;
     }
 
+    // Varillas entre masas libres y apoyos fijos/cinemáticos: integración SHAKE/RATTLE (simpléctica)
+    const anyDragging = this.nodes.some((n) => n.isDragging);
+    const isShakeEnd = (n) => n.isStatic || n.type === "body" || (n.type === "slider" && n.isMotorized && n.motorEnabled);
+    // También las cuerdas simples (sin poleas): restricción unilateral, activa sólo cuando están tensas
+    const shakeRods = [];
+    for (const c of this.connectors) {
+      const simpleRope = c.type === "rope" && (!c.pulleyNodes || c.pulleyNodes.length === 0);
+      if (c.type !== "rod" && !simpleRope) continue;
+      c._shake = !anyDragging && isShakeEnd(c.nodeA) && isShakeEnd(c.nodeB);
+      if (c._shake) {
+        shakeRods.push(c);
+        c._radialForceN = 0; // con SHAKE la carga radial la absorbe la propia restricción (no hay cancelación de fuerza)
+      } else c._shakeTensionN = 0;
+    }
+    const oldPos = new Map();
+
     for (let s = 0; s < this.subSteps; s++) {
+      if (shakeRods.length > 0) {
+        for (const n of this.nodes) oldPos.set(n, { x: n.position.x, y: n.position.y });
+      }
       // 1. FASE 1: Kick medio de velocidad y drift de posición (Velocity Verlet)
       for (let i = 0; i < this.nodes.length; i++) {
         const node = this.nodes[i];
@@ -608,11 +796,16 @@ export class PhysicsEngine {
         }
       }
 
-      // 2. Restricciones geométricas de posición (Position Based Dynamics)
+      // 2a. Varillas SHAKE: proyección a lo largo de la dirección al inicio del sub-paso + impulso de vínculo
+      if (shakeRods.length > 0) {
+        this.solveShakeRods(shakeRods, oldPos, subDt);
+      }
+
+      // 2b. Restricciones geométricas de posición restantes (Position Based Dynamics)
       for (let iter = 0; iter < this.rodConstraintIterations; iter++) {
         for (let i = 0; i < this.connectors.length; i++) {
           const conn = this.connectors[i];
-          if (conn.type === "rod" || conn.type === "rope") {
+          if (((conn.type === "rod" || conn.type === "rope") && !conn._shake) || conn.type === "pulley_rope" || (conn.type === "rope" && conn._shake === undefined)) {
             conn.solvePositionConstraint();
           }
         }
@@ -650,6 +843,8 @@ export class PhysicsEngine {
 
       // 3. Evaluación de fuerzas y aceleraciones en las nuevas posiciones x(t + dt)
       this.computeForcesAndAccelerations(subDt);
+      this.dissipatedEnergy += this._dissPower * subDt;
+      this.externalWork += (this._extPower || 0) * subDt;
 
       // 4. FASE 2: Kick final de velocidad v(t + dt) en fase con la posición
       for (let i = 0; i < this.nodes.length; i++) {
@@ -658,14 +853,44 @@ export class PhysicsEngine {
 
         if (node.integratePhase2) {
           node.integratePhase2(subDt);
+          if (node._impactLoss) {
+            this.dissipatedEnergy += node._impactLoss / (this.pixelsPerMeter * this.pixelsPerMeter);
+            node._impactLoss = 0;
+          }
         }
+        // Apoyo en el suelo: la normal también anula el segundo medio impulso del peso (reposo exacto, v = 0)
+        if (node._restingOnFloor && node.velocity.y > 0) node.velocity.y = 0;
       }
 
+      // Fuerza magnética de Lorentz: rotación exacta de la velocidad (no realiza trabajo)
+      applyMagneticRotation(this, subDt);
+
+      // Energía cinética previa a las ligaduras de velocidad (para registrar choques contra topes de cuerda)
+      const ppm2 = this.pixelsPerMeter * this.pixelsPerMeter;
+      let keBeforeConstraints = 0;
+      for (const n of this.nodes) {
+        if (!n.isStatic && isFinite(n.mass)) keBeforeConstraints += 0.5 * n.mass * n.velocity.magSq();
+      }
+      let ropeStopEvent = false;
+
       // 5. Restricciones cinemáticas de velocidad (RATTLE / Varillas / Cuerdas / Rieles)
+      // Varillas acopladas (cadenas): iteraciones de Gauss-Seidel previas para no disipar energía espuria
+      if (this.velocityIterations > 1) {
+        for (let it = 1; it < this.velocityIterations; it++) {
+          for (let i = 0; i < this.connectors.length; i++) {
+            const conn = this.connectors[i];
+            if (conn.type === "rod") conn.solveVelocityConstraint();
+          }
+        }
+      }
       for (let i = 0; i < this.connectors.length; i++) {
         const conn = this.connectors[i];
-        if (conn.type === "rod" || conn.type === "rope") {
-          conn.solveVelocityConstraint();
+        if (conn.type === "rod" || conn.type === "rope" || conn.type === "pulley_rope") {
+          conn.solveVelocityConstraint(subDt, this.pixelsPerMeter);
+          if (conn._stopLoss || conn._stopActive) {
+            ropeStopEvent = true;
+            conn._stopLoss = 0;
+          }
         }
         if (conn.type === "spring") {
           if (conn.lockY) {
@@ -685,10 +910,122 @@ export class PhysicsEngine {
           if (node.projectVelocityOnRail) node.projectVelocityOnRail();
         }
       }
+
+      // Choque inelástico de una masa contra su polea: la E_k que pierde todo el sistema se disipa
+      // También el tirón impulsivo de cuerdas/varillas tras un choque (ligadura inextensible: absorbe la
+      // componente de velocidad a lo largo del hilo). Se ignora el contacto en reposo, donde la ligadura
+      // sólo anula el impulso del peso de cada sub-paso.
+      const impulsive = this._impulseEvent;
+      this._impulseEvent = false;
+      if ((ropeStopEvent || impulsive) && keBeforeConstraints / ppm2 > 0.1) {
+        let keAfter = 0;
+        for (const n of this.nodes) {
+          if (!n.isStatic && isFinite(n.mass)) keAfter += 0.5 * n.mass * n.velocity.magSq();
+        }
+        if (keAfter < keBeforeConstraints) this.dissipatedEnergy += (keBeforeConstraints - keAfter) / ppm2;
+      }
+
+      // 6. Instrumentos de medición (fotopuertas, lanzadores, astro) con resolución de sub-paso
+      const tSub = tStart + (s + 1) * subDt;
+      for (let i = 0; i < this.instruments.length; i++) {
+        const inst = this.instruments[i];
+        if (inst.onSubStep) inst.onSubStep(this, tSub, subDt);
+      }
+      for (let i = 0; i < this.nodes.length; i++) {
+        const node = this.nodes[i];
+        if (node.onSubStep) node.onSubStep(this, tSub, subDt);
+      }
+    }
+
+    // Aceleración real medida (incluye tensiones, normales y choques)
+    for (const item of vStart) {
+      if (!this.nodes.includes(item.n)) continue;
+      item.n.aMeasX = (item.n.velocity.x - item.x) / dt;
+      item.n.aMeasY = (item.n.velocity.y - item.y) / dt;
+      // Sólo es una medida física si el cuerpo evolucionó libremente durante todo el paso
+      item.n.aMeasValid = !item.n.isDragging && !item.n._wasDragged;
+      item.n._wasDragged = item.n.isDragging;
+    }
+
+    // Medios ondulatorios 2D (cubeta de ondas): avance por fotograma
+    for (const inst of this.instruments) {
+      if (inst.onFrame) inst.onFrame(this, dt);
+    }
+
+    // Rastro de trayectorias
+    for (const node of this.nodes) {
+      if (node.isStatic) continue;
+      let pts = this.trails.get(node);
+      if (!pts) {
+        pts = [];
+        this.trails.set(node, pts);
+      }
+      pts.push({ x: node.position.x, y: node.position.y, t: this.simulationTime });
+      if (pts.length > this.maxTrailPoints) pts.shift();
     }
 
     // Registrar fotograma en el historial de movimiento
     this.recordHistoryState();
+  }
+
+  /**
+   * SHAKE: resuelve |x_B − x_A| = L desplazando los extremos a lo largo de la dirección de la varilla
+   * al inicio del sub-paso (r_old). El desplazamiento de corrección equivale a un impulso de vínculo,
+   * por lo que se suma Δx/Δt a la velocidad (RATTLE). Conserva la energía con error acotado O(Δt²).
+   */
+  solveShakeRods(rods, oldPos, subDt) {
+    const start = new Map();
+    for (const c of rods) {
+      for (const n of [c.nodeA, c.nodeB]) {
+        if (!start.has(n)) start.set(n, { x: n.position.x, y: n.position.y });
+      }
+    }
+    const weight = (n) => (n.isStatic || n.type === "slider" ? 0 : n.invMass);
+    for (const c of rods) c._shakeLambda = 0;
+    for (let iter = 0; iter < 30; iter++) {
+      let maxErr = 0;
+      for (const c of rods) {
+        const A = c.nodeA;
+        const B = c.nodeB;
+        const wA = weight(A);
+        const wB = weight(B);
+        const W = wA + wB;
+        if (W === 0) continue;
+        const oA = oldPos.get(A) || A.position;
+        const oB = oldPos.get(B) || B.position;
+        const rx = oB.x - oA.x;
+        const ry = oB.y - oA.y;
+        const dx = B.position.x - A.position.x;
+        const dy = B.position.y - A.position.y;
+        const cErr = dx * dx + dy * dy - c.length * c.length;
+        // Cuerda: sólo resiste el estiramiento (si está floja no hay restricción ni tensión)
+        if (c.type === "rope" && cErr <= 0) continue;
+        const err = Math.abs(cErr) / Math.max(1, c.length);
+        if (err > maxErr) maxErr = err;
+        const denom = 2 * W * (dx * rx + dy * ry);
+        if (Math.abs(denom) < 1e-9) continue;
+        const lambda = -cErr / denom;
+        c._shakeLambda += lambda;
+        A.position.x -= wA * lambda * rx;
+        A.position.y -= wA * lambda * ry;
+        B.position.x += wB * lambda * rx;
+        B.position.y += wB * lambda * ry;
+      }
+      if (maxErr < 1e-7) break;
+    }
+    for (const [n, p0] of start) {
+      if (n.isStatic || n.type === "slider") continue;
+      n.velocity.x += (n.position.x - p0.x) / subDt;
+      n.velocity.y += (n.position.y - p0.y) / subDt;
+    }
+    // Tensión de las cuerdas a partir del multiplicador: impulso = −λ·|r|/Δt ⇒ T = −λ·|r| / (Δt²·ppm)
+    for (const c of rods) {
+      if (c.type !== "rope") continue;
+      const oA = oldPos.get(c.nodeA) || c.nodeA.position;
+      const oB = oldPos.get(c.nodeB) || c.nodeB.position;
+      const rLen = Math.hypot(oB.x - oA.x, oB.y - oA.y);
+      c._shakeTensionN = Math.max(0, (-c._shakeLambda * rLen) / (subDt * subDt * this.pixelsPerMeter));
+    }
   }
 
   /**
@@ -697,7 +1034,7 @@ export class PhysicsEngine {
    */
   solveConstraints(solveVelocity = true) {
     const rigidConnectors = this.connectors.filter(
-      (c) => c.type === "rod" || c.type === "rope"
+      (c) => c.type === "rod" || c.type === "rope" || c.type === "pulley_rope"
     );
     if (rigidConnectors.length === 0) return;
 
@@ -708,7 +1045,7 @@ export class PhysicsEngine {
     }
     if (solveVelocity) {
       for (let i = 0; i < rigidConnectors.length; i++) {
-        rigidConnectors[i].solveVelocityConstraint();
+        rigidConnectors[i].solveVelocityConstraint(this._subDt, this.pixelsPerMeter);
       }
     }
   }
@@ -739,24 +1076,34 @@ export class PhysicsEngine {
       if (node.isDragging) continue;
 
       const r = node.radius || 20;
+      const ppmB = this.pixelsPerMeter;
+      node._restingOnFloor = false;
+      const keBefore = 0.5 * node.mass * node.velocity.magSq() / (ppmB * ppmB);
 
-      // 1. Límite inferior (borde inferior de la hoja)
+      // 1. Límite inferior (suelo de la hoja)
       if (node.position.y + r >= maxY) {
         node.position.y = maxY - r;
 
-        // Rebote o reposo según umbral cinético
+        // Impulso normal por unidad de masa: rebote (1+e)·|v_y| o, en apoyo, la velocidad anulada (≈ g·Δt)
+        let normalImpulse = 0;
         if (node.velocity.y > 0) {
           if (node.velocity.y < 0.25 * this.pixelsPerMeter) {
+            // En apoyo la normal anula los dos medios impulsos del sub-paso (éste y el de la fase 2): J_n = 2·v_y
+            normalImpulse += 2 * node.velocity.y;
             node.velocity.y = 0;
+            node._restingOnFloor = true;
           } else {
+            normalImpulse += (1 + this.restitution) * node.velocity.y;
             node.velocity.y = -node.velocity.y * this.restitution;
           }
         }
 
-        // Fricción tangencial en la superficie inferior
-        node.velocity.x *= this.friction;
-        if (Math.abs(node.velocity.x) < 0.02) {
+        // Rozamiento cinético de Coulomb con el suelo: |Δv_x| = μ_k · J_n / m (sin invertir el sentido)
+        const dvFric = this.floorFriction * normalImpulse;
+        if (Math.abs(node.velocity.x) <= dvFric) {
           node.velocity.x = 0;
+        } else {
+          node.velocity.x -= Math.sign(node.velocity.x) * dvFric;
         }
       }
 
@@ -781,6 +1128,69 @@ export class PhysicsEngine {
         node.position.x = maxX - r;
         if (node.velocity.x > 0) {
           node.velocity.x = -node.velocity.x * this.restitution;
+        }
+      }
+
+      const keAfter = 0.5 * node.mass * node.velocity.magSq() / (ppmB * ppmB);
+      if (keAfter < keBefore) this.dissipatedEnergy += keBefore - keAfter;
+    }
+
+    // Choques entre masas, con astros/cargas fijas y con las paredes de tanques
+    this.dissipatedEnergy += resolveLabCollisions(this);
+
+    // 5. Colisión física entre masas y poleas para impedir penetración en el disco
+    for (let i = 0; i < this.nodes.length; i++) {
+      const node = this.nodes[i];
+      if (node.type !== "body" || node.isDragging) continue;
+      const nodeR = node.radius || 20;
+
+      for (let j = 0; j < this.nodes.length; j++) {
+        const other = this.nodes[j];
+        if (other.type !== "pulley" || other === node) continue;
+
+        // Si el nodo está conectado a esta polea (vía varilla o cuerda de polea),
+        // el contacto y tope de fin de carrera lo gestiona la restricción del ramal
+        let isConnectedToPulley = false;
+        for (let k = 0; k < this.connectors.length; k++) {
+          const c = this.connectors[k];
+          if ((c.type === "pulley_rope" || c.type === "rope") && (c.pulleyNode === other || (c.pulleyNodes && c.pulleyNodes.includes(other))) && (c.nodeA === node || c.nodeB === node || (c.nodes && c.nodes.includes(node)))) {
+            isConnectedToPulley = true;
+            break;
+          }
+          if (c.type === "rod" && ((c.nodeA === node && c.nodeB === other) || (c.nodeA === other && c.nodeB === node))) {
+            isConnectedToPulley = true;
+            break;
+          }
+        }
+        if (isConnectedToPulley) continue;
+
+        const pulleyR = other.radius || 22;
+        const minDist = nodeR + pulleyR;
+        const delta = Vector2D.sub(node.position, other.position);
+        const dist = delta.mag();
+        if (dist < minDist && dist > 0.0001) {
+          const normal = Vector2D.mult(delta, 1 / dist);
+          const overlap = minDist - dist;
+
+          const wNode = node.isStatic || node.isDragging ? 0 : node.invMass;
+          const wOther = other.isStatic || other.isDragging ? 0 : other.invMass;
+          const wSum = wNode + wOther;
+          if (wSum > 0) {
+            if (wNode > 0) {
+              node.position.add(Vector2D.mult(normal, overlap * (wNode / wSum)));
+            }
+            if (wOther > 0) {
+              other.position.sub(Vector2D.mult(normal, overlap * (wOther / wSum)));
+            }
+
+            const vRel = Vector2D.sub(node.velocity, other.velocity);
+            const vDotN = vRel.dot(normal);
+            if (vDotN < 0) {
+              const imp = -vDotN * (1 + this.restitution) / wSum;
+              if (wNode > 0) node.velocity.add(Vector2D.mult(normal, imp * wNode));
+              if (wOther > 0) other.velocity.sub(Vector2D.mult(normal, imp * wOther));
+            }
+          }
         }
       }
     }
@@ -856,7 +1266,17 @@ export class PhysicsEngine {
 
     if (movingBodies > 0) avgSpeed /= movingBodies;
 
-    const potentialEnergy = elasticEnergy + gravitationalEnergy;
+    // Momento lineal total p = Σ m·v (ejes físicos: +Y hacia arriba)
+    let momentumX = 0;
+    let momentumY = 0;
+    for (const node of this.nodes) {
+      if (node.isStatic || !isFinite(node.mass)) continue;
+      momentumX += node.mass * node.velocity.x / ppm;
+      momentumY += -node.mass * node.velocity.y / ppm;
+    }
+
+    const lab = computeLabPotentials(this);
+    const potentialEnergy = elasticEnergy + gravitationalEnergy + lab.electric + lab.orbital + lab.buoyancy;
     const totalEnergy = kineticEnergy + potentialEnergy;
 
     return {
@@ -865,8 +1285,15 @@ export class PhysicsEngine {
       kineticEnergy,
       elasticEnergy,
       gravitationalEnergy,
+      electricEnergy: lab.electric,
+      orbitalEnergy: lab.orbital,
+      buoyancyEnergy: lab.buoyancy,
       potentialEnergy,
       totalEnergy,
+      dissipatedEnergy: this.dissipatedEnergy,
+      externalWork: this.externalWork,
+      momentumX,
+      momentumY,
       avgSpeed
     };
   }

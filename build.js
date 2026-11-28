@@ -2,19 +2,28 @@ import fs from "fs";
 import path from "path";
 
 const files = [
+  "js/features.js",
   "js/vector.js",
   "js/entities.js",
+  "js/lab_entities.js",
+  "js/lab_waves.js",
   "js/reference_frame.js",
+  "js/lab_physics.js",
   "js/physics.js",
   "js/gpu_patch.js",
   "js/renderer.js",
+  "js/lab_renderer.js",
+  "js/lab_labels.js",
   "js/input.js",
   "js/table.js",
+  "js/graph.js",
+  "js/experiments.js",
+  "js/lab_ui.js",
   "js/main.js"
 ];
 
 let bundleCode = `/**
- * bundle.js — Bundle autónomo universal para 2D Physics Sandbox
+ * bundle.js — Bundle autónomo universal del Laboratorio de Física 2D
  * Generado automáticamente a partir de los módulos en js/
  * Permite ejecución nativa directa tanto en http:// como en file:/// sin restricciones de CORS.
  */
@@ -25,7 +34,7 @@ let bundleCode = `/**
 
 for (const file of files) {
   let content = fs.readFileSync(file, "utf8");
-  // Eliminar declaraciones de import
+  // Eliminar declaraciones de import (incluidas las de efecto lateral: import "./x.js")
   content = content.replace(/^import\s+.*?;?\s*$/gm, "");
   // Quitar export de declaraciones de clase, función o constante
   content = content.replace(/^export\s+(class|function|const|let|var)\s+/gm, "$1 ");

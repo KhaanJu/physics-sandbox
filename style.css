@@ -54,7 +54,7 @@ html, body {
    ========================================================================== */
 .toolbar {
   position: absolute;
-  top: 20px;
+  top: 14px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -64,7 +64,7 @@ html, body {
   box-shadow: 4px 4px 0px rgba(17, 17, 17, 0.15);
   padding: 4px;
   gap: 4px;
-  z-index: 20;
+  z-index: 60;
   backdrop-filter: blur(4px);
 }
 
@@ -223,7 +223,7 @@ html, body {
    ========================================================================== */
 .hud-panel {
   position: absolute;
-  top: 20px;
+  top: 72px;
   right: 20px;
   width: 310px;
   background: var(--panel-bg);
@@ -333,7 +333,7 @@ html, body {
    ========================================================================== */
 .object-inspector-panel {
   position: absolute;
-  top: 75px;
+  top: 72px;
   right: 345px;
   width: 260px;
   max-width: 90vw;
@@ -647,7 +647,7 @@ button.schematic-btn.btn-clear-full {
 
 /* Telemetría independiente */
 .telemetry-panel {
-  top: 20px;
+  top: 72px;
   left: 20px;
   right: auto;
   width: 275px;
@@ -663,7 +663,7 @@ button.schematic-btn.btn-clear-full {
 
 /* Ventana de Control Temporal y Retroceso */
 .timescale-panel {
-  top: 235px;
+  top: 262px;
   left: 20px;
   right: auto;
   width: 285px;
@@ -798,7 +798,7 @@ button.schematic-btn.btn-clear-full {
    VENTANA DE TABULACIÓN DE DATOS TEMPORALES (SALTOS Δt CONFIGURABLES)
    ========================================================================== */
 .data-table-panel {
-  top: 75px;
+  top: 72px;
   left: 315px;
   width: 530px;
   max-width: 95vw;
@@ -982,7 +982,7 @@ button.schematic-btn.btn-clear-full {
    VENTANA FLOTANTE DEL SISTEMA DE REFERENCIA GLOBAL
    ========================================================================== */
 .reference-frame-panel {
-  top: 75px;
+  top: 72px;
   left: 315px;
   width: 330px;
   max-width: 95vw;
@@ -1073,3 +1073,449 @@ button.schematic-btn.btn-clear-full {
   margin: 0 2px;
 }
 
+
+
+/* ==========================================================================
+   LABORATORIO DE FÍSICA — AMPLIACIONES DE INTERFAZ
+   ========================================================================== */
+
+/* Inspector con desplazamiento vertical para secciones largas */
+.object-inspector-panel .panel-body {
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+}
+
+/* Botones de la barra más compactos para acomodar las nuevas herramientas */
+.toolbar .tool-btn {
+  padding: 7px 10px;
+  gap: 6px;
+}
+
+/* Menú desplegable por categorías (mega menú) */
+.dropdown-menu.mega-menu {
+  display: none;
+  grid-template-columns: repeat(3, minmax(205px, 1fr));
+  gap: 6px 8px;
+  padding: 8px;
+  min-width: 660px;
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+}
+
+.dropdown.is-open .dropdown-menu.mega-menu {
+  display: grid;
+}
+
+#dropdown-experiments .dropdown-menu.mega-menu {
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  min-width: 700px;
+  align-items: start;
+}
+
+.menu-category {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px dashed rgba(17, 17, 17, 0.25);
+  background: #ffffff;
+}
+
+.menu-category-title {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-gray);
+  padding: 2px 4px 4px 4px;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.12);
+  margin-bottom: 2px;
+}
+
+.dropdown-item .item-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.dropdown-item .item-sub {
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--accent-gray);
+  letter-spacing: 0.01em;
+}
+
+.dropdown-item.active .item-sub {
+  color: #cccccc;
+}
+
+.dropdown-item {
+  white-space: normal;
+}
+
+/* Menú de capas de visualización */
+.dropdown-menu.viz-menu {
+  min-width: 300px;
+  padding: 6px;
+}
+
+.viz-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #ffffff;
+  border: 1px solid transparent;
+}
+
+.viz-item:hover {
+  background: #f0f0f0;
+  border-color: var(--line-color);
+}
+
+.viz-item input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: #111111;
+  cursor: pointer;
+}
+
+.viz-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 4px;
+  border: 1px solid rgba(17, 17, 17, 0.3);
+}
+
+/* Telemetría ampliada */
+.telemetry-row-check {
+  border-top: 1px dashed #ccc;
+  padding-top: 3px;
+}
+
+/* Ventana de gráfica */
+.graph-panel {
+  top: auto;
+  bottom: 60px;
+  left: 315px;
+  right: auto;
+  width: 430px;
+  max-width: 95vw;
+  z-index: 36;
+}
+
+.graph-panel.is-minimized {
+  width: 260px;
+}
+
+.graph-config {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.graph-vars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.graph-vars > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.graph-canvas {
+  display: block;
+  width: 100%;
+  height: 200px;
+  border: 1px solid var(--line-color);
+  background: #ffffff;
+}
+
+.graph-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.graph-readout {
+  font-size: 10px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Ventana de guía del experimento */
+.guide-panel {
+  top: auto;
+  bottom: 60px;
+  right: 20px;
+  width: 380px;
+  max-width: 95vw;
+  z-index: 34;
+}
+
+.guide-panel.is-minimized {
+  width: 280px;
+}
+
+.guide-body {
+  max-height: max(240px, min(calc(100vh - 600px), 520px));
+  overflow-y: auto;
+  user-select: text;
+}
+
+.guide-section {
+  margin-bottom: 10px;
+}
+
+.guide-section p {
+  margin: 4px 0 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.guide-equations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.guide-equations .eq {
+  border: 1px solid var(--line-color);
+  background: #f7f7f5;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: normal;
+  max-width: 100%;
+}
+
+.guide-body {
+  overflow-x: hidden;
+}
+
+.guide-steps {
+  margin: 4px 0 0 0;
+  padding-left: 18px;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.guide-compare td,
+.guide-compare th {
+  font-size: 10px;
+}
+
+.guide-compare {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.guide-compare th:first-child,
+.guide-compare td:first-child {
+  width: 50%;
+  text-align: left;
+  white-space: normal;
+}
+
+.guide-compare td {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.guide-compare td.theo {
+  color: #1a237e;
+  font-weight: 700;
+}
+
+.guide-compare td.meas {
+  color: #1b5e20;
+  font-weight: 700;
+}
+
+/* Pantallas medianas: barra de herramientas sólo con iconos */
+@media (max-width: 1180px) {
+  .toolbar .tool-label,
+  .toolbar #add-toggle-text {
+    display: none;
+  }
+  .dropdown-menu.mega-menu,
+  #dropdown-experiments .dropdown-menu.mega-menu {
+    grid-template-columns: repeat(2, minmax(190px, 1fr));
+    min-width: 420px;
+  }
+}
+
+/* Pantallas pequeñas: menús en una columna */
+@media (max-width: 640px) {
+  .toolbar {
+    max-width: calc(100vw - 32px);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .dropdown-menu.mega-menu,
+  #dropdown-experiments .dropdown-menu.mega-menu {
+    grid-template-columns: 1fr;
+    min-width: 0;
+    width: calc(100vw - 40px);
+    position: fixed;
+    left: 20px;
+    top: 70px;
+  }
+  .hud-panel {
+    width: calc(100vw - 32px) !important;
+    left: 16px !important;
+    right: auto !important;
+  }
+  /* Paneles escalonados bajo la barra (arrancan minimizados en pantallas estrechas) */
+  #telemetry-panel { top: 140px; }
+  #hud-panel { top: 184px; }
+  #timescale-panel { top: 228px; }
+  #object-inspector-panel,
+  #data-table-panel,
+  #reference-frame-panel,
+  #graph-panel { top: 140px; bottom: auto; }
+  #guide-panel { top: auto; bottom: 56px; }
+  .cursor-coords-pill { display: none; }
+}
+
+/* Presets de gravedad compactos (5 en una fila) */
+#gravity-presets {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+#inspector-fluid-presets,
+#inspector-gate-presets {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+#gravity-presets .preset-btn {
+  flex: 1 1 0;
+  padding: 3px 2px;
+  font-size: 9px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Área temática en los menús */
+.menu-area {
+  display: inline-block;
+  font-size: 8px;
+  padding: 0 4px;
+  margin-right: 3px;
+  border: 1px solid currentColor;
+  letter-spacing: 0.04em;
+}
+
+.menu-area-column {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menu-area-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 3px 6px;
+  background: var(--line-color);
+  color: #ffffff;
+}
+
+.viz-group-title {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-gray);
+  padding: 6px 8px 2px 8px;
+}
+
+.num-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 9px;
+  color: var(--accent-gray);
+}
+
+.num-row input {
+  width: 110px;
+}
+
+#inspector-str-left,
+#inspector-str-right {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+#inspector-str-harm {
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 4px;
+}
+
+#inspector-rip-mode,
+#inspector-bf-sign {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.viz-kbd {
+  margin-left: auto;
+  font-size: 9px;
+  font-weight: 700;
+  border: 1px solid var(--accent-gray);
+  color: var(--accent-gray);
+  padding: 0 4px;
+  border-radius: 2px;
+}
+
+.dropdown-menu.viz-menu {
+  min-width: 340px;
+}
+
+/* ==========================================================================
+   MODO LIMPIO: sin insignias ni anotaciones secundarias en las cabeceras
+   ========================================================================== */
+.inspector-badge {
+  display: none;
+}
+
+.dropdown-item {
+  padding: 6px 10px;
+}
+
+.menu-category {
+  border: none;
+  padding: 2px;
+}
+
+.menu-category-title {
+  border-bottom: none;
+  padding: 4px 6px 2px 6px;
+}
+
+.params-empty-notice {
+  padding: 10px;
+}
+
+.params-empty-notice .empty-icon {
+  display: none;
+}
+
+.telemetry-box .telemetry-row strong {
+  font-weight: 700;
+}

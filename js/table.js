@@ -193,9 +193,17 @@ export class DataTableManager {
       if (node.type === "slider") {
         opt.textContent = `Riel: ${node.label || "Riel"} [m = ${node.mass.toFixed(1)} kg]`;
       } else if (node.type === "body") {
-        opt.textContent = `Masa: ${node.label || "m"} [m = ${node.mass.toFixed(2)} kg]`;
+        opt.textContent = `Masa: ${node.label || "m"} [m = ${node.mass.toFixed(2)} kg${node.charge ? `, q = ${node.charge.toFixed(0)} µC` : ""}]`;
       } else if (node.type === "anchor") {
         opt.textContent = `Soporte Fijo: ${node.label || "Soporte"}`;
+      } else if (node.type === "pulley") {
+        opt.textContent = node.isStatic
+          ? `Polea Fija: ${node.label || "Polea"}`
+          : `Polea Móvil: ${node.label || "Polea"} [m = ${node.mass.toFixed(1)} kg]`;
+      } else if (node.type === "charge") {
+        opt.textContent = `Carga fija [Q = ${node.charge.toFixed(0)} µC]`;
+      } else if (node.type === "attractor") {
+        opt.textContent = `Astro central [M = ${node.massKg.toExponential(1)} kg]`;
       } else {
         opt.textContent = `Nodo: ${node.id}`;
       }
@@ -214,11 +222,29 @@ export class DataTableManager {
         const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
         opt.textContent = isPendulum ? `Péndulo (Varilla) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Varilla Rígida [L = ${(conn.length / ppm).toFixed(2)} m]`;
       } else if (conn.type === "rope") {
-        const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
-        opt.textContent = isPendulum ? `Péndulo (Cuerda) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Cuerda Inelástica [L = ${(conn.length / ppm).toFixed(2)} m]`;
+        const numP = conn.pulleyNodes ? conn.pulleyNodes.length : (conn.pulleyNode ? 1 : 0);
+        if (numP > 0) {
+          opt.textContent = `Cuerda (${numP} polea${numP !== 1 ? 's' : ''}) [L = ${(conn.length / ppm).toFixed(2)} m]`;
+        } else {
+          const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
+          opt.textContent = isPendulum ? `Péndulo (Cuerda) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Cuerda Inelástica [L = ${(conn.length / ppm).toFixed(2)} m]`;
+        }
+      } else if (conn.type === "pulley_rope") {
+        opt.textContent = `Cuerda de Polea [L = ${(conn.length / ppm).toFixed(2)} m]`;
+      } else if (conn.type === "damper") {
+        opt.textContent = `Amortiguador [c = ${conn.coefficient.toFixed(1)} N·s/m]`;
       } else {
         opt.textContent = `Conector: ${conn.id}`;
       }
+      this.targetSelect.appendChild(opt);
+    }
+
+    // 4. Instrumentos con magnitudes propias (cuerda tensa)
+    for (const inst of (this.engine.instruments || [])) {
+      if (!inst.getValues) continue;
+      const opt = document.createElement("option");
+      opt.value = inst.id;
+      opt.textContent = `${inst.label || inst.type} [${inst.id}]`;
       this.targetSelect.appendChild(opt);
     }
 
@@ -236,21 +262,34 @@ export class DataTableManager {
   }
 
   updateColumns() {
-    if (this.selectedTargetId === "system") {
-      this.columns = [
+    this.columns = this.getColumnsFor(this.selectedTargetId);
+    this.renderHeader();
+  }
+
+  /** Columnas (magnitudes) disponibles para un objetivo dado */
+  getColumnsFor(targetId) {
+    let columns;
+    const instT = (this.engine.instruments || []).find((i) => i.id === targetId && i.getColumns);
+    if (instT) return instT.getColumns();
+    if (targetId === "system") {
+      columns = [
         { key: "t", label: "t (s)", align: "center" },
         { key: "ek", label: "E_cinética (J)", align: "right" },
         { key: "ep", label: "E_potencial (J)", align: "right" },
         { key: "em", label: "E_mecánica (J)", align: "right" },
+        { key: "ed", label: "E_disipada (J)", align: "right" },
+        { key: "et", label: "E_mec + E_dis (J)", align: "right" },
+        { key: "px", label: "p_x (kg·m/s)", align: "right" },
+        { key: "py", label: "p_y (kg·m/s)", align: "right" },
         { key: "vavg", label: "|v|_media (m/s)", align: "right" }
       ];
     } else {
-      const node = this.engine.nodes.find(n => n.id === this.selectedTargetId);
-      const conn = this.engine.connectors.find(c => c.id === this.selectedTargetId);
+      const node = this.engine.nodes.find(n => n.id === targetId);
+      const conn = this.engine.connectors.find(c => c.id === targetId);
 
       if (node) {
         if (node.type === "slider") {
-          this.columns = [
+          columns = [
             { key: "t", label: "t (s)", align: "center" },
             { key: "s", label: "s (m)", align: "right" },
             { key: "vs", label: "v_s (m/s)", align: "right" },
@@ -264,7 +303,7 @@ export class DataTableManager {
           ];
         } else {
           // Masa puntual o soporte
-          this.columns = [
+          columns = [
             { key: "t", label: "t (s)", align: "center" },
             { key: "x", label: "X (m)", align: "right" },
             { key: "y", label: "Y (m)", align: "right" },
@@ -278,8 +317,16 @@ export class DataTableManager {
           ];
         }
       } else if (conn) {
-        if (conn.type === "spring") {
-          this.columns = [
+        if (conn.type === "damper") {
+          columns = [
+            { key: "t", label: "t (s)", align: "center" },
+            { key: "l", label: "Long. L (m)", align: "right" },
+            { key: "vrel", label: "v_rel (m/s)", align: "right" },
+            { key: "f", label: "Fuerza F (N)", align: "right" },
+            { key: "pw", label: "Potencia disipada (W)", align: "right" }
+          ];
+        } else if (conn.type === "spring") {
+          columns = [
             { key: "t", label: "t (s)", align: "center" },
             { key: "l", label: "Long. L (m)", align: "right" },
             { key: "dx", label: "Deform. Δx (m)", align: "right" },
@@ -288,9 +335,16 @@ export class DataTableManager {
             { key: "ek", label: "E_cinética (J)", align: "right" },
             { key: "em", label: "E_mecánica (J)", align: "right" }
           ];
+        } else if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
+          columns = [
+            { key: "t", label: "t (s)", align: "center" },
+            { key: "l", label: "Longitud L (m)", align: "right" },
+            { key: "tension", label: "Tensión T (N)", align: "right" },
+            { key: "status", label: "Estado", align: "center" }
+          ];
         } else {
           // Péndulo (Cuerda o Varilla Rígida)
-          this.columns = [
+          columns = [
             { key: "t", label: "t (s)", align: "center" },
             { key: "angle", label: "Ángulo θ (°)", align: "right" },
             { key: "h", label: "h (m)", align: "right" },
@@ -302,14 +356,13 @@ export class DataTableManager {
           ];
         }
       } else {
-        this.columns = [
+        columns = [
           { key: "t", label: "t (s)", align: "center" },
           { key: "em", label: "E_mecánica (J)", align: "right" }
         ];
       }
     }
-
-    this.renderHeader();
+    return columns;
   }
 
   renderHeader() {
@@ -376,7 +429,9 @@ export class DataTableManager {
     this.updateStatusInfo();
   }
 
-  extractValuesFromEngine(simTime) {
+  extractValuesFromEngine(simTime, targetId = this.selectedTargetId) {
+    const instT = (this.engine.instruments || []).find((i) => i.id === targetId && i.getValues);
+    if (instT) return instT.getValues(simTime, this.engine);
     const ppm = this.engine.pixelsPerMeter;
     const rf = this.engine.referenceFrame;
     const g = this.engine.gravityVal;
@@ -388,18 +443,22 @@ export class DataTableManager {
       return Math.abs(val) < limit ? (0).toFixed(dec) : val.toFixed(dec);
     };
 
-    if (this.selectedTargetId === "system") {
+    if (targetId === "system") {
       const tel = this.engine.calculateTelemetry();
       return {
         t: safeDec(simTime, 2),
-        ek: safeDec(tel.kineticEnergy, 2),
-        ep: safeDec(tel.potentialEnergy, 2),
-        em: safeDec(tel.totalEnergy, 2),
-        vavg: safeDec(tel.avgSpeed, 2)
+        ek: safeDec(tel.kineticEnergy, 3),
+        ep: safeDec(tel.potentialEnergy, 3),
+        em: safeDec(tel.totalEnergy, 3),
+        ed: safeDec(tel.dissipatedEnergy, 3),
+        et: safeDec(tel.totalEnergy + tel.dissipatedEnergy, 3),
+        px: safeDec(tel.momentumX, 3),
+        py: safeDec(tel.momentumY, 3),
+        vavg: safeDec(tel.avgSpeed, 3)
       };
     }
 
-    const node = this.engine.nodes.find(n => n.id === this.selectedTargetId);
+    const node = this.engine.nodes.find(n => n.id === targetId);
     if (node) {
       const xM = rf ? rf.toPhysicalX(node.position.x) : (node.position.x / ppm);
       const yM = rf ? rf.toPhysicalY(node.position.y) : (node.position.y / ppm);
@@ -454,8 +513,17 @@ export class DataTableManager {
       }
     }
 
-    const conn = this.engine.connectors.find(c => c.id === this.selectedTargetId);
+    const conn = this.engine.connectors.find(c => c.id === targetId);
     if (conn) {
+      if (conn.type === "damper") {
+        return {
+          t: safeDec(simTime, 2),
+          l: safeDec(conn.currentLength / ppm, 3),
+          vrel: safeDec(conn.relSpeed, 3),
+          f: safeDec(conn.currentForce, 3),
+          pw: safeDec(conn.power, 3)
+        };
+      }
       if (conn.type === "spring") {
         const curL = (conn.currentLength !== undefined ? conn.currentLength : conn.nodeA.position.dist(conn.nodeB.position)) / ppm;
         const restL = conn.restLength / ppm;
@@ -482,6 +550,16 @@ export class DataTableManager {
           ep: safeDec(ep, 3),
           ek: safeDec(ek, 3),
           em: safeDec(em, 3)
+        };
+      } else if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
+        const lM = (conn.length || 0) / ppm;
+        const tension = conn.tension || 0;
+        const status = conn.isTaut ? "Tensa" : "Floja";
+        return {
+          t: safeDec(simTime, 2),
+          l: safeDec(lM, 3),
+          tension: safeDec(tension, 2),
+          status: status
         };
       } else {
         // Péndulo (Cuerda o Varilla Rígida)
@@ -564,6 +642,9 @@ export class DataTableManager {
   }
 
   extractValuesFromFrame(frame, displayTime) {
+    if (frame.instValues && frame.instValues.has(this.selectedTargetId)) {
+      return { ...frame.instValues.get(this.selectedTargetId), t: displayTime.toFixed(2) };
+    }
     const ppm = this.engine.pixelsPerMeter;
     const rf = this.engine.referenceFrame;
     const g = this.engine.gravityVal;
@@ -574,6 +655,21 @@ export class DataTableManager {
       const limit = Math.pow(10, -dec) / 2;
       return Math.abs(val) < limit ? (0).toFixed(dec) : val.toFixed(dec);
     };
+
+    if (this.selectedTargetId === "system" && frame.tel) {
+      const ed = frame.diss || 0;
+      return {
+        t: safeDec(displayTime, 2),
+        ek: safeDec(frame.tel.ek, 3),
+        ep: safeDec(frame.tel.ep, 3),
+        em: safeDec(frame.tel.em, 3),
+        ed: safeDec(ed, 3),
+        et: safeDec(frame.tel.em + ed, 3),
+        px: safeDec(frame.tel.px, 3),
+        py: safeDec(frame.tel.py, 3),
+        vavg: safeDec(frame.tel.vavg, 3)
+      };
+    }
 
     if (this.selectedTargetId === "system") {
       let kineticEnergy = 0;
@@ -678,11 +774,35 @@ export class DataTableManager {
 
     const conn = this.engine.connectors.find(c => c.id === this.selectedTargetId);
     if (conn) {
+      if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
+        const lM = (conn.length || 0) / ppm;
+        const tension = conn.tension || 0;
+        const status = conn.isTaut ? "Tensa" : "Floja";
+        return {
+          t: safeDec(displayTime, 2),
+          l: safeDec(lM, 3),
+          tension: safeDec(tension, 2),
+          status: status
+        };
+      }
       const nA = frame.nodes.find(n => n.node === conn.nodeA);
       const nB = frame.nodes.find(n => n.node === conn.nodeB);
       if (nA && nB) {
         const dist = Math.hypot(nB.x - nA.x, nB.y - nA.y);
         const curL = dist / ppm;
+
+        if (conn.type === "damper") {
+          const ux = dist > 0 ? (nB.x - nA.x) / dist : 0;
+          const uy = dist > 0 ? (nB.y - nA.y) / dist : 0;
+          const vrel = ((nB.vx - nA.vx) * ux + (nB.vy - nA.vy) * uy) / ppm;
+          return {
+            t: safeDec(displayTime, 2),
+            l: safeDec(curL, 3),
+            vrel: safeDec(vrel, 3),
+            f: safeDec(-conn.coefficient * vrel, 3),
+            pw: safeDec(conn.coefficient * vrel * vrel, 3)
+          };
+        }
 
         if (conn.type === "spring") {
           const restL = conn.restLength / ppm;

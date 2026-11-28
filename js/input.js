@@ -5,7 +5,14 @@
  */
 
 import { Vector2D } from "./vector.js";
-import { Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider } from "./entities.js";
+import { Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider, Pulley, PulleyRope } from "./entities.js";
+import { Damper, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler, UniformEField, UniformBField } from "./lab_entities.js";
+import { WaveString, RippleTank } from "./lab_waves.js";
+
+/** Herramientas que crean un objeto con un solo clic */
+export const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
+/** Herramientas que conectan dos nodos */
+export const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper"];
 
 export class InputController {
   constructor(canvas, engine, onToolChangeCallback, renderer = null) {
@@ -16,14 +23,21 @@ export class InputController {
     this.onZoomChange = null;
     this.onSceneModified = null;
 
-    // Herramientas disponibles: 'select', 'anchor', 'mass', 'spring', 'rod', 'rope', 'delete'
+    // Herramientas disponibles: 'select', 'anchor', 'mass', 'slider', 'motorized_slider', 'pulley', 'mobile_pulley', 'spring', 'rod', 'rope', 'pulley_rope', 'delete'
     this.activeTool = "select";
 
     // Estados de interacción
     this.hoveredNode = null;
     this.hoveredConnector = null;
-    this.selectedNodeA = null;    // Para conectar resortes y varillas
+    this.selectedNodeA = null;       // Para conectar resortes y varillas
+    this.selectedPulleyNode = null;  // (Retrocompatibilidad)
+    this.selectedRopeNodes = [];     // Enhebrado de cuerda continua multi-polea
     this.draggedNode = null;
+
+    // Instrumentos (fotopuerta, cinta, lanzador, tanque)
+    this.hoveredInstrument = null;
+    this.draggedInstrument = null;
+    this.onInstrumentCreated = null;
 
     // Selección e inspección contextual de objetos
     this.selectedEntity = null;
@@ -73,11 +87,17 @@ export class InputController {
     this.rotatingAnchor = null;
     this.isDraggingOrigin = false;
     this.isDraggingDatum = false;
+    if (this.draggedInstrument) {
+      this.draggedInstrument.inst.isDragging = false;
+      this.draggedInstrument = null;
+    }
     if (tool !== "select") {
       this.selectEntity(null);
     }
     this.activeTool = tool;
     this.selectedNodeA = null;
+    this.selectedPulleyNode = null;
+    this.selectedRopeNodes = [];
     this.updateCursor();
     this.onToolChange(this.activeTool);
   }
@@ -140,7 +160,7 @@ export class InputController {
           c.classList.add("cursor-pointer");
         } else if (this.draggedNode) {
           c.classList.add("cursor-grabbing");
-        } else if (this.hoveredNode) {
+        } else if (this.hoveredNode || this.hoveredInstrument) {
           c.classList.add("cursor-grab");
         } else if (rf && rf.showAxes && rf.containsOriginPoint(this.currentMousePos)) {
           c.classList.add("cursor-grab");
@@ -152,19 +172,103 @@ export class InputController {
           c.classList.add("cursor-default");
         }
         break;
-      case "anchor":
-      case "mass":
-        c.classList.add("cursor-crosshair");
-        break;
       case "spring":
       case "rod":
       case "rope":
+      case "damper":
+      case "pulley_rope":
         c.classList.add(this.hoveredNode ? "cursor-pointer" : "cursor-crosshair");
         break;
       case "delete":
-        c.classList.add(this.hoveredNode || this.hoveredConnector ? "cursor-delete" : "cursor-default");
+        c.classList.add(this.hoveredNode || this.hoveredConnector || this.hoveredInstrument ? "cursor-delete" : "cursor-default");
+        break;
+      default:
+        if (PLACEMENT_TOOLS.includes(this.activeTool)) c.classList.add("cursor-crosshair");
         break;
     }
+  }
+
+  /**
+   * Crea los objetos del laboratorio que se colocan con un solo clic. Devuelve true si gestionó el clic.
+   */
+  handleLabPlacement(pos, targetNode) {
+    const tool = this.activeTool;
+    const labTools = ["pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
+    if (!labTools.includes(tool)) return false;
+    if (targetNode && tool !== "photogate" && tool !== "ruler") return true;
+
+    const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
+    const pad = sheet.padding;
+    const clampPos = (m) => new Vector2D(
+      Math.max(pad + m, Math.min(sheet.width - pad - m, pos.x)),
+      Math.max(pad + m, Math.min(sheet.height - pad - m, pos.y))
+    );
+    let created = null;
+    let isInstrument = false;
+
+    if (tool === "pulley" || tool === "mobile_pulley") {
+      created = new Pulley({ position: clampPos(40), isStatic: tool === "pulley", mass: 1.0, radius: 24 });
+      this.engine.addNode(created);
+    } else if (tool === "charged_mass") {
+      created = new Body({ position: clampPos(20), mass: 0.5, radius: 14, charge: 10 });
+      this.engine.addNode(created);
+    } else if (tool === "particle") {
+      // Partícula cargada ligera (1 g, +1 mC): ideal para campos uniformes; su peso es despreciable con g = 0
+      created = new Body({ position: clampPos(12), mass: 0.001, radius: 8, charge: 1000, label: "partícula", showTrail: true });
+      this.engine.addNode(created);
+    } else if (tool === "efield" || tool === "bfield") {
+      const w = 400, h = 280;
+      const x = Math.max(pad, Math.min(sheet.width - pad - w, pos.x - w / 2));
+      const y = Math.max(pad, Math.min(sheet.height - pad - h, pos.y - h / 2));
+      created = tool === "efield" ? new UniformEField({ x, y, width: w, height: h }) : new UniformBField({ x, y, width: w, height: h });
+      isInstrument = true;
+    } else if (tool === "string") {
+      const length = 600;
+      const x0 = Math.max(pad + 60, Math.min(sheet.width - pad - length - 50, pos.x - length / 2));
+      const y0 = Math.max(pad + 80, Math.min(sheet.height - pad - 80, pos.y));
+      created = new WaveString({ x0, y0, length });
+      isInstrument = true;
+    } else if (tool === "ripple") {
+      const w = 720, h = 480;
+      const x = Math.max(pad, Math.min(sheet.width - pad - w, pos.x - w / 2));
+      const y = Math.max(pad, Math.min(sheet.height - pad - h, pos.y - h / 2));
+      created = new RippleTank({ x, y, width: w, height: h, separation: 0.6 });
+      isInstrument = true;
+    } else if (tool === "fixed_charge") {
+      created = new PointCharge({ position: clampPos(30), charge: 30 });
+      this.engine.addNode(created);
+    } else if (tool === "attractor") {
+      created = new Attractor({ position: clampPos(50) });
+      this.engine.addNode(created);
+    } else if (tool === "fluid") {
+      const width = 360;
+      const x = Math.max(pad, Math.min(sheet.width - pad - width, pos.x - width / 2));
+      created = new FluidTank({ x, width, height: 240, bottom: sheet.height - pad });
+      isInstrument = true;
+    } else if (tool === "launcher") {
+      created = new Launcher({ position: clampPos(40) });
+      isInstrument = true;
+    } else if (tool === "photogate") {
+      created = new Photogate({ position: clampPos(60), angleDeg: 90 });
+      isInstrument = true;
+    } else if (tool === "ruler") {
+      created = new Ruler({ p1: pos, p2: pos });
+      isInstrument = true;
+    }
+
+    if (!created) return true;
+    if (isInstrument) this.engine.addInstrument(created);
+    this.triggerSceneModified();
+    this.setTool("select");
+    this.selectEntity(created);
+    if (tool === "ruler") {
+      // Clic y arrastre para tender la cinta métrica
+      this.draggedInstrument = { inst: created, handle: "p2", start: pos.clone(), state: created.beginDrag() };
+      created.isDragging = true;
+    }
+    if (this.onInstrumentCreated) this.onInstrumentCreated(created);
+    this.updateCursor();
+    return true;
   }
 
   initEvents() {
@@ -180,6 +284,17 @@ export class InputController {
         }
         this.updateCursor();
         return;
+      }
+
+      // Clic secundario / derecho cancela conexión en curso
+      if (e.button === 2) {
+        if (this.selectedNodeA || (this.selectedRopeNodes && this.selectedRopeNodes.length > 0)) {
+          this.selectedNodeA = null;
+          this.selectedPulleyNode = null;
+          this.selectedRopeNodes = [];
+          this.updateCursor();
+          return;
+        }
       }
 
       const pos = this.getPointerPos(e);
@@ -234,6 +349,21 @@ export class InputController {
             }
             target.velocity.set(0, 0);
             this.pointerHistory = [{ pos: pos.clone(), time: performance.now() }];
+            this.updateCursor();
+            return;
+          }
+
+          // Instrumentos: arrastre por cuerpo o por manijas (puntería, extremos, tamaño)
+          const instHit = this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+          if (instHit) {
+            this.selectEntity(instHit.inst);
+            this.draggedInstrument = {
+              inst: instHit.inst,
+              handle: instHit.handle,
+              start: pos.clone(),
+              state: instHit.inst.beginDrag ? instHit.inst.beginDrag() : {}
+            };
+            instHit.inst.isDragging = true;
             this.updateCursor();
             return;
           }
@@ -361,6 +491,11 @@ export class InputController {
         return;
       }
 
+      // 2d. Herramientas del laboratorio que se colocan con un clic
+      if (this.handleLabPlacement(pos, targetNode)) {
+        return;
+      }
+
       // 3. Herramienta: CREAR MASA LIBRE
       if (this.activeTool === "mass") {
         const r = 20;
@@ -388,8 +523,8 @@ export class InputController {
         return;
       }
 
-      // 4. Herramienta: CONECTAR RESORTE, VARILLA RÍGIDA O CUERDA
-      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "rope") {
+      // 4. Herramienta: CONECTAR RESORTE O VARILLA RÍGIDA (2 nodos)
+      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper") {
         if (!this.selectedNodeA) {
           // Paso 1: Seleccionar nodo A
           if (targetNode) {
@@ -433,10 +568,9 @@ export class InputController {
               newConn = new Rod(this.selectedNodeA, targetNode);
               this.engine.addConnector(newConn);
               this.engine.solveConstraints(false);
-            } else if (this.activeTool === "rope") {
-              newConn = new Rope(this.selectedNodeA, targetNode);
-              this.engine.addConnector(newConn);
-              this.engine.solveConstraints(false);
+            } else if (this.activeTool === "damper") {
+              newConn = new Damper(this.selectedNodeA, targetNode, { coefficient: 4.0 });
+              if (!this.engine.addConnector(newConn)) newConn = null;
             }
             this.triggerSceneModified();
             this.selectedNodeA = null;
@@ -452,8 +586,55 @@ export class InputController {
         return;
       }
 
+      // 4b. Herramienta unificada: CUERDA INELÁSTICA (conectar dos nodos)
+      if (this.activeTool === "rope" || this.activeTool === "pulley_rope") {
+        if (!targetNode) return;
+
+        if (this.selectedRopeNodes.length === 0) {
+          // Primer clic: nodo inicial de la cuerda (soporte, masa o riel)
+          this.selectedRopeNodes.push(targetNode);
+          this.selectedNodeA = targetNode;
+        } else {
+          const lastNode = this.selectedRopeNodes[this.selectedRopeNodes.length - 1];
+
+          // Clic en el mismo nodo previo: deseleccionar
+          if (targetNode === lastNode) {
+            this.selectedRopeNodes = [];
+            this.selectedNodeA = null;
+            return;
+          }
+
+          // Poleas intermedias: la cuerda se enhebra por ellas (Shift+clic termina en la polea)
+          if (targetNode.type === "pulley" && !e.shiftKey && !this.selectedRopeNodes.includes(targetNode)) {
+            this.selectedRopeNodes.push(targetNode);
+            return;
+          }
+
+          // Clic final: nodo extremo de la cuerda
+          this.selectedRopeNodes.push(targetNode);
+          const newConn = new Rope(this.selectedRopeNodes);
+          this.engine.addConnector(newConn);
+          this.engine.solveConstraints(false);
+          this.triggerSceneModified();
+          this.selectedRopeNodes = [];
+          this.selectedNodeA = null;
+          this.setTool("select");
+          this.selectEntity(newConn);
+        }
+        return;
+      }
+
       // 5. Herramienta: ELIMINAR ELEMENTO
       if (this.activeTool === "delete") {
+        const instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+        if (instHit) {
+          if (this.selectedEntity === instHit.inst) this.selectEntity(null);
+          this.engine.removeInstrument(instHit.inst);
+          this.hoveredInstrument = null;
+          this.triggerSceneModified();
+          this.updateCursor();
+          return;
+        }
         if (targetNode) {
           if (this.selectedEntity === targetNode) this.selectEntity(null);
           this.engine.removeNode(targetNode);
@@ -601,6 +782,16 @@ export class InputController {
         return;
       }
 
+      // Arrastre de instrumentos
+      if (this.draggedInstrument) {
+        const d = this.draggedInstrument;
+        const delta = Vector2D.sub(pos, d.start);
+        if (d.inst.applyDrag) d.inst.applyDrag(d.handle, pos, delta, d.state, this.engine);
+        if (this.onEntityPropertyChange) this.onEntityPropertyChange(d.inst);
+        this.updateCursor();
+        return;
+      }
+
       // 2. Rotación interactiva del soporte mediante su manija en pantalla
       if (this.isRotatingAnchor && this.rotatingAnchor) {
         const center = this.rotatingAnchor.position;
@@ -704,6 +895,8 @@ export class InputController {
         // Detección de hover en espacio del mundo
         this.hoveredNode = this.engine.findNodeAt(pos);
         this.hoveredConnector = !this.hoveredNode ? this.engine.findConnectorAt(pos) : null;
+        const instHover = !this.hoveredNode && !this.hoveredConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+        this.hoveredInstrument = instHover ? instHover.inst : null;
         if (rf) {
           rf.isHoveredOrigin = rf.showAxes && rf.containsOriginPoint(pos);
           rf.isHoveredDatum = rf.showPotentialZero && rf.containsDatumLine(pos);
@@ -716,6 +909,17 @@ export class InputController {
     const onPointerUp = () => {
       if (this.isPanning) {
         this.isPanning = false;
+        this.updateCursor();
+      }
+
+      if (this.draggedInstrument) {
+        const inst = this.draggedInstrument.inst;
+        inst.isDragging = false;
+        if (inst.type === "ruler" && inst.p1.dist(inst.p2) < 10) {
+          inst.p2.set(inst.p1.x + 150, inst.p1.y);
+        }
+        this.draggedInstrument = null;
+        this.triggerSceneModified();
         this.updateCursor();
       }
 
@@ -801,14 +1005,17 @@ export class InputController {
         this.updateCursor();
       }
 
-      // Si se movió una masa o soporte, actualizar snapshot
-      if (wasDragging && (this.engine.isPaused || wasStatic)) {
-        this.triggerSceneModified();
-      }
-
       // Seguridad: asegurar que todos los nodos queden libres al soltar el puntero
       for (const node of this.engine.nodes) {
         node.isDragging = false;
+      }
+
+      // Resolver restricciones con todos los nodos libres para asentar la geometría final exacta
+      if (wasDragging) {
+        this.engine.solveConstraints(false);
+        if (this.engine.isPaused || wasStatic) {
+          this.triggerSceneModified();
+        }
       }
     };
 
@@ -834,13 +1041,18 @@ export class InputController {
       if (e.key === "Escape") {
         this.selectEntity(null);
         this.selectedNodeA = null;
+        this.selectedPulleyNode = null;
+        this.selectedRopeNodes = [];
         this.setTool("select");
       } else if (e.key === "Delete") {
-        if (this.selectedEntity) {
+        const tag = document.activeElement ? document.activeElement.tagName : "";
+        if (this.selectedEntity && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") {
           const ent = this.selectedEntity;
           this.selectEntity(null);
           if (this.engine.nodes.includes(ent)) {
             this.engine.removeNode(ent);
+          } else if (this.engine.instruments.includes(ent)) {
+            this.engine.removeInstrument(ent);
           } else {
             this.engine.removeConnector(ent);
           }
@@ -884,7 +1096,8 @@ export class InputController {
 
       const targetNode = this.engine.findNodeAt(pos);
       const targetConnector = !targetNode ? this.engine.findConnectorAt(pos) : null;
-      const target = targetNode || targetConnector;
+      const instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+      const target = targetNode || targetConnector || (instHit ? instHit.inst : null);
 
       if (target) {
         this.selectEntity(target);

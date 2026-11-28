@@ -36,11 +36,24 @@ export class Renderer {
     this.strokeColor = "#111111";
     this.accentDeleteColor = "#d32f2f";
 
+    // Capas de visualización didáctica (activables desde el menú 👁 Visualizar)
+    this.viz = {
+      velocity: false,
+      acceleration: false,
+      trails: false,
+      freeBody: false,
+      efield: false,
+      fieldLines: false,
+      equipotentials: false
+    };
+
     this.resize();
     if (typeof window !== "undefined") {
       window.addEventListener("resize", () => {
         this.resize();
-        this.clampCamera();
+        // Si la vista sigue en el encuadre automático (sin zoom manual), se re-centra la hoja
+        if (this._autoFit) this.resetView();
+        else this.clampCamera();
       });
 
       if (typeof ResizeObserver !== "undefined") {
@@ -106,6 +119,7 @@ export class Renderer {
 
   zoomAt(screenX, screenY, factor) {
     this.validateCamera();
+    this._autoFit = false;
     const worldBefore = this.screenToWorld(screenX, screenY);
     const newZoom = Math.min(this.camera.maxZoom, Math.max(this.camera.minZoom, this.camera.zoom * factor));
     this.camera.zoom = newZoom;
@@ -128,6 +142,7 @@ export class Renderer {
     this.camera.x = Math.round((w - this.sheet.width * this.camera.zoom) / 2);
     this.camera.y = Math.round((h - this.sheet.height * this.camera.zoom) / 2);
     this.clampCamera();
+    this._autoFit = true;
   }
 
   resize() {
@@ -250,7 +265,7 @@ export class Renderer {
     ctx.fillStyle = "rgba(17, 17, 17, 0.45)";
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
-    ctx.fillText(`HOJA FINITA: ${sheet.width} × ${sheet.height} mm`, sheet.width - pad - 6, sheet.height - pad - 5);
+    // (sin rótulo de formato: interfaz limpia)
 
     ctx.restore();
   }
@@ -307,9 +322,9 @@ export class Renderer {
       if (referenceFrame.snapLabel) {
         badgeText = referenceFrame.snapLabel;
       } else if (isHovered && !isDragging) {
-        badgeText = `Ep = 0 (${safeY >= 0 ? '+' : ''}${safeY.toFixed(2)}m) [Doble clic: Cero]`;
+        badgeText = `Ep = 0 (${safeY >= 0 ? '+' : ''}${safeY.toFixed(2)} m)`;
       } else {
-        badgeText = `Ep = 0 (Datum: ${safeY >= 0 ? '+' : ''}${safeY.toFixed(2)}m)`;
+        badgeText = `Ep = 0 (${safeY >= 0 ? '+' : ''}${safeY.toFixed(2)} m)`;
       }
 
       const fontSize = Math.max(9, 10 / zoom);
@@ -323,8 +338,11 @@ export class Renderer {
       ctx.fillStyle = referenceFrame.isSnappedDatum ? "#c8e6c9" : ((isHovered || isDragging) ? "#e8f5e9" : "#ffffff");
       ctx.strokeStyle = (referenceFrame.isSnappedDatum || isDragging) ? "#1b5e20" : "#2e7d32";
       ctx.lineWidth = 1.0 / zoom;
-      ctx.fillRect(badgeX, badgeY, textW + 10 / zoom, badgeH);
-      ctx.strokeRect(badgeX, badgeY, textW + 10 / zoom, badgeH);
+      // Con la capa de rótulos activa, el recuadro lo dibuja la propia capa (en su posición final)
+      if (!ctx._labelSink) {
+        ctx.fillRect(badgeX, badgeY, textW + 10 / zoom, badgeH);
+        ctx.strokeRect(badgeX, badgeY, textW + 10 / zoom, badgeH);
+      }
 
       ctx.fillStyle = "#1b5e20";
       ctx.textAlign = "left";
@@ -562,8 +580,10 @@ export class Renderer {
       ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
       ctx.strokeStyle = ctx.strokeStyle;
       ctx.lineWidth = 0.8 / zoom;
-      ctx.fillRect(pillX - origPadX, pillY - origPadY, origTextW + origPadX * 2, origFontSize + origPadY * 2);
-      ctx.strokeRect(pillX - origPadX, pillY - origPadY, origTextW + origPadX * 2, origFontSize + origPadY * 2);
+      if (!ctx._labelSink) {
+        ctx.fillRect(pillX - origPadX, pillY - origPadY, origTextW + origPadX * 2, origFontSize + origPadY * 2);
+        ctx.strokeRect(pillX - origPadX, pillY - origPadY, origTextW + origPadX * 2, origFontSize + origPadY * 2);
+      }
 
       ctx.fillStyle = ctx.strokeStyle;
       ctx.textAlign = "left";
@@ -772,7 +792,14 @@ export class Renderer {
     ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : "#333333";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`[m = ${body.mass.toFixed(1)} kg]`, pos.x + r + 6, pos.y);
+    const massTxt = body.mass < 0.1 ? `${(body.mass * 1000).toFixed(body.mass < 0.01 ? 1 : 0)} g` : `${body.mass.toFixed(1)} kg`;
+    // Un único rótulo por cuerpo (masa y, si la tiene, carga) para no multiplicar textos que compitan por espacio
+    let qTxt = "";
+    if (body.charge) {
+      const q = Math.abs(body.charge) >= 1000 ? `${(body.charge / 1000).toFixed(2)} mC` : `${body.charge.toFixed(0)} µC`;
+      qTxt = ` · q = ${body.charge > 0 ? "+" : ""}${q}`;
+    }
+    ctx.fillText(`${massTxt}${qTxt ? " · " + qTxt.replace(" · q = ", "") : ""}`, pos.x + r + 6, pos.y);
 
     ctx.restore();
   }
@@ -933,7 +960,8 @@ export class Renderer {
       ctx.fillStyle = stroke;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("M", 0, blockY - mBoxH / 2 + 0.5);
+      if (this.withExemptText) this.withExemptText(() => ctx.fillText("M", 0, blockY - mBoxH / 2 + 0.5));
+      else ctx.fillText("M", 0, blockY - mBoxH / 2 + 0.5);
       ctx.restore();
     }
 
@@ -1004,8 +1032,8 @@ export class Renderer {
     ctx.textBaseline = "middle";
 
     const labelText = slider.isMotorized
-      ? `[MOTOR: ${slider.motorEnabled ? `${(Math.abs(slider.sVel || 0) / 100).toFixed(2)} m/s` : "OFF"}]`
-      : `[M = ${slider.mass.toFixed(1)} kg]`;
+      ? (slider.motorEnabled ? `${(Math.abs(slider.sVel || 0) / 100).toFixed(2)} m/s` : "motor detenido")
+      : `${slider.mass.toFixed(1)} kg`;
     ctx.fillText(labelText, halfW + 6, blockY + blockH / 2);
 
     ctx.restore();
@@ -1107,7 +1135,7 @@ export class Renderer {
         ctx.fillStyle = "#111111";
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText("[Guía Resorte 1D: Solo Y]", lx + 8, Math.min(p1.y, p2.y) + 4);
+        // (la guía punteada ya indica la restricción; sin rótulo)
       }
 
       if (options.lockY) {
@@ -1135,7 +1163,7 @@ export class Renderer {
         ctx.fillStyle = "#111111";
         ctx.textAlign = "left";
         ctx.textBaseline = "bottom";
-        ctx.fillText("[Guía Resorte 1D: Solo X]", Math.min(p1.x, p2.x) + 4, ly - 8);
+        // (la guía punteada ya indica la restricción; sin rótulo)
       }
 
       ctx.restore();
@@ -1228,6 +1256,270 @@ export class Renderer {
   }
 
   /**
+   * Polea (Pulley): Disco acanalado vectorial técnico con buje central y estribo de montaje.
+   * - Polea Fija: Anclada mediante estribo rígido y placa base con rayado a 45° en la dirección de mountAngle.
+   * - Polea Móvil: Suspendida por la cuerda, con estribo en U y gancho/anilla inferior para soportar cargas.
+   */
+  drawPulley(pulley, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const pos = pulley.position;
+    const r = pulley.radius || 22;
+    const isStatic = !!pulley.isStatic;
+
+    ctx.save();
+    ctx.lineWidth = pulley.isDragging || isHovered || isSelected ? 2.4 : 1.8;
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // 1. Estribo / Soporte estructural
+    if (isStatic) {
+      // Soporte rígido de fijación en la dirección de mountAngle (-PI/2 hacia arriba por defecto)
+      const angle = pulley.mountAngle !== undefined ? pulley.mountAngle : -Math.PI / 2;
+      const normX = Math.cos(angle);
+      const normY = Math.sin(angle);
+      const barAngle = angle + Math.PI / 2;
+      const dirX = Math.cos(barAngle);
+      const dirY = Math.sin(barAngle);
+
+      const armDist = r + 14;
+      const baseX = pos.x + normX * armDist;
+      const baseY = pos.y + normY * armDist;
+      const baseW = 36;
+      const halfW = baseW / 2;
+
+      // Brazos en "V" desde el perno hacia la placa base
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(baseX - dirX * 10, baseY - dirY * 10);
+      ctx.lineTo(baseX - dirX * halfW, baseY - dirY * halfW);
+      ctx.lineTo(baseX + dirX * halfW, baseY + dirY * halfW);
+      ctx.lineTo(baseX + dirX * 10, baseY + dirY * 10);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.fill();
+      ctx.stroke();
+
+      // Placa base
+      ctx.beginPath();
+      ctx.moveTo(baseX - dirX * halfW, baseY - dirY * halfW);
+      ctx.lineTo(baseX + dirX * halfW, baseY + dirY * halfW);
+      ctx.stroke();
+
+      // Rayado diagonal a 45° detrás de la placa base
+      ctx.lineWidth = 1.2;
+      const spacing = 6;
+      const hatchLen = 7;
+      const hatchCount = Math.floor(baseW / spacing);
+      const hatchDirX = (normX + dirX) * 0.707;
+      const hatchDirY = (normY + dirY) * 0.707;
+
+      ctx.beginPath();
+      for (let i = 0; i <= hatchCount; i++) {
+        const t = (i * spacing) - halfW;
+        const ox = baseX + dirX * t;
+        const oy = baseY + dirY * t;
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + hatchDirX * hatchLen, oy + hatchDirY * hatchLen);
+      }
+      ctx.stroke();
+    } else {
+      // Polea Móvil: Estribo en "U" con horquilla y gancho/anilla inferior para suspender cargas
+      const uWidth = r * 1.5;
+      const uHalf = uWidth / 2;
+      const hookDist = r + 16;
+      const hookX = pos.x;
+      const hookY = pos.y + hookDist;
+
+      // Horquilla en U
+      ctx.beginPath();
+      ctx.moveTo(pos.x - uHalf, pos.y);
+      ctx.lineTo(pos.x - uHalf * 0.7, hookY - 4);
+      ctx.lineTo(hookX, hookY);
+      ctx.lineTo(pos.x + uHalf * 0.7, hookY - 4);
+      ctx.lineTo(pos.x + uHalf, pos.y);
+      ctx.stroke();
+
+      // Anilla / Gancho de suspensión inferior
+      ctx.beginPath();
+      ctx.arc(hookX, hookY + 4, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(hookX, hookY + 4, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+      ctx.fill();
+    }
+
+    // 2. Rueda de la polea (disco con canaladura)
+    ctx.lineWidth = pulley.isDragging || isHovered || isSelected ? 2.4 : 1.8;
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.stroke();
+
+    // Llanta interior (groove rim / canal del cable)
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, r - 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 radios técnicos (spokes) cruzados en cruz
+    const innerR = r - 5.5;
+    const hubR = 6;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(pos.x - innerR, pos.y);
+    ctx.lineTo(pos.x - hubR, pos.y);
+    ctx.moveTo(pos.x + hubR, pos.y);
+    ctx.lineTo(pos.x + innerR, pos.y);
+    ctx.moveTo(pos.x, pos.y - innerR);
+    ctx.lineTo(pos.x, pos.y - hubR);
+    ctx.moveTo(pos.x, pos.y + hubR);
+    ctx.lineTo(pos.x, pos.y + innerR);
+    ctx.stroke();
+
+    // Buje central
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, hubR, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Perno central / eje
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.fill();
+
+    // 3. Indicador de selección
+    if (pulley.isDragging || isSelected) {
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = this.strokeColor;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Rótulo técnico
+    ctx.font = '10px "SF Mono", monospace';
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : "#333333";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    // Polea fija: sin rótulo (no tiene magnitudes variables); polea móvil: su masa
+    if (!isStatic) ctx.fillText(`${(pulley.mass || 1.0).toFixed(1)} kg`, pos.x + r + 8, pos.y);
+
+    ctx.restore();
+  }
+
+  /**
+   * Cuerda continua de polea (Pulley Rope):
+   * Conecta Node A y Node B pasando tangencialmente por 1 o N poleas intermedias.
+   */
+  drawPulleyRope(nodeA, pulleyNodeOrNodes, nodeB, options = {}, isHovered = false, isDeleteMode = false) {
+    if (!nodeA || !pulleyNodeOrNodes || !nodeB) return;
+    const pulleys = Array.isArray(pulleyNodeOrNodes) ? pulleyNodeOrNodes : [pulleyNodeOrNodes];
+    if (pulleys.length === 0) {
+      const endpoints = this.getConnectionEndpoints(nodeA, nodeB);
+      this.drawRope(endpoints.p1, endpoints.p2, options, isHovered, isDeleteMode);
+      return;
+    }
+
+    const ctx = this.ctx;
+    const pA = nodeA.position ? nodeA.position : nodeA;
+    const pB = nodeB.position ? nodeB.position : nodeB;
+    const k = pulleys.length;
+
+    ctx.save();
+    ctx.lineWidth = isHovered ? 2.6 : 1.8;
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (options.isDashed) {
+      ctx.setLineDash([4, 4]);
+    }
+
+    const pulleyData = [];
+    for (let j = 0; j < k; j++) {
+      const P = pulleys[j];
+      const pP = P.position ? P.position : P;
+      const r = Math.max(1, (P.radius || 22) - 1.5);
+
+      const prevObj = (j === 0) ? pA : pulleys[j - 1];
+      const nextObj = (j === k - 1) ? pB : pulleys[j + 1];
+      const pPrev = prevObj.position ? prevObj.position : prevObj;
+      const pNext = nextObj.position ? nextObj.position : nextObj;
+
+      const vPrev = Vector2D.sub(pPrev, pP);
+      const vNext = Vector2D.sub(pNext, pP);
+      const DPrev = vPrev.mag();
+      const DNext = vNext.mag();
+
+      const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
+      const isClockwise = cross < 0;
+
+      const thetaPrev = Math.atan2(vPrev.y, vPrev.x);
+      const alphaPrev = Math.acos(Math.max(-1, Math.min(1, r / Math.max(0.001, DPrev))));
+      const phiIn = thetaPrev + (isClockwise ? alphaPrev : -alphaPrev);
+      const tanIn = new Vector2D(pP.x + r * Math.cos(phiIn), pP.y + r * Math.sin(phiIn));
+
+      const thetaNext = Math.atan2(vNext.y, vNext.x);
+      const alphaNext = Math.acos(Math.max(-1, Math.min(1, r / Math.max(0.001, DNext))));
+      const phiOut = thetaNext + (isClockwise ? -alphaNext : alphaNext);
+      const tanOut = new Vector2D(pP.x + r * Math.cos(phiOut), pP.y + r * Math.sin(phiOut));
+
+      pulleyData.push({ pP, r, isClockwise, phiIn, phiOut, tanIn, tanOut });
+    }
+
+    // Extremos visuales ajustados en perímetro de masas sin sobrepasar nunca el punto tangente
+    const getEnd = (node, p, tan) => {
+      if (!node || node.type !== "body") return p.clone ? p.clone() : new Vector2D(p.x, p.y);
+      const nodeR = node.radius || 20;
+      const seg = Vector2D.sub(tan, p);
+      const d = seg.mag();
+      if (d <= nodeR + 0.5) {
+        return tan.clone ? tan.clone() : new Vector2D(tan.x, tan.y);
+      }
+      return Vector2D.add(p, Vector2D.mult(seg, nodeR / d));
+    };
+
+    const endA = getEnd(nodeA, pA, pulleyData[0].tanIn);
+    const endB = getEnd(nodeB, pB, pulleyData[k - 1].tanOut);
+
+    ctx.beginPath();
+    ctx.moveTo(endA.x, endA.y);
+
+    for (let j = 0; j < k; j++) {
+      const pd = pulleyData[j];
+      ctx.lineTo(pd.tanIn.x, pd.tanIn.y);
+      ctx.arc(pd.pP.x, pd.pP.y, pd.r, pd.phiIn, pd.phiOut, !pd.isClockwise);
+      if (j < k - 1) {
+        ctx.lineTo(pulleyData[j + 1].tanIn.x, pulleyData[j + 1].tanIn.y);
+      }
+    }
+
+    ctx.lineTo(endB.x, endB.y);
+    ctx.stroke();
+
+    // Gazas en extremos
+    ctx.fillStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.beginPath();
+    ctx.arc(endA.x, endA.y, 2.2, 0, Math.PI * 2);
+    ctx.arc(endB.x, endB.y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
    * Calcula los puntos de anclaje visuales en el perímetro de masas o el perno del soporte
    */
   getConnectionEndpoints(nodeA, nodeB) {
@@ -1257,14 +1549,49 @@ export class Renderer {
   }
 
   /**
-   * Previsualización fantasma al conectar dos nodos (resorte, varilla o cuerda en curso)
+   * Previsualización fantasma al conectar nodos (resorte, varilla o cuerda continua)
    */
-  drawConnectingPreview(nodeA, targetPos, type) {
+  drawConnectingPreview(nodeA, targetPos, type, selectedPulleyNode = null, selectedRopeNodes = null) {
     if (!nodeA || !targetPos) return;
+
+    if (type === "rope" && selectedRopeNodes && selectedRopeNodes.length > 0) {
+      const startNode = selectedRopeNodes[0];
+      const intermediatePulleys = selectedRopeNodes.slice(1);
+      if (intermediatePulleys.length > 0) {
+        this.drawPulleyRope(
+          startNode,
+          intermediatePulleys,
+          { position: targetPos, type: "preview" },
+          { isDashed: true }
+        );
+      } else {
+        const endpoints = this.getConnectionEndpoints(startNode, { position: targetPos, type: "preview" });
+        this.drawRope(endpoints.p1, endpoints.p2, { isDashed: true });
+      }
+      return;
+    }
+
+    if (type === "pulley_rope") {
+      if (selectedPulleyNode) {
+        this.drawPulleyRope(
+          nodeA,
+          selectedPulleyNode,
+          { position: targetPos, type: "preview" },
+          { isDashed: true }
+        );
+      } else {
+        const endpoints = this.getConnectionEndpoints(nodeA, { position: targetPos, type: "preview" });
+        this.drawRope(endpoints.p1, endpoints.p2, { isDashed: true });
+      }
+      return;
+    }
+
     const endpoints = this.getConnectionEndpoints(nodeA, { position: targetPos, type: "preview" });
 
     if (type === "spring") {
       this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 10, amplitude: 10 });
+    } else if (type === "damper") {
+      this.drawDamper(endpoints.p1, endpoints.p2, null, false, false);
     } else if (type === "rod") {
       this.drawRod(endpoints.p1, endpoints.p2, { isDashed: true });
     } else if (type === "rope") {
@@ -1281,6 +1608,9 @@ export class Renderer {
 
     const ctx = this.ctx;
     ctx.save();
+    // Capa de rótulos: todo texto se encola y se ubica al final, por encima de la escena
+    const useLabels = !!this.beginLabelCapture;
+    if (useLabels) this.beginLabelCapture();
 
     try {
       // Aplicar transformación 2D de la cámara (Pan y Zoom)
@@ -1288,17 +1618,95 @@ export class Renderer {
       ctx.translate(this.camera.x, this.camera.y);
       ctx.scale(this.camera.zoom, this.camera.zoom);
 
-      this.drawSheet(engine.referenceFrame);
-      this.drawReferenceFrame(engine.referenceFrame, inputState);
+      const fixedPolicy = { priority: 0, movable: false, droppable: true, refFrame: true };
+      if (useLabels) {
+        this.withLabelPolicy(fixedPolicy, () => {
+          this.drawSheet(engine.referenceFrame);
+          this.drawReferenceFrame(engine.referenceFrame, inputState);
+        });
+      } else {
+        this.drawSheet(engine.referenceFrame);
+        this.drawReferenceFrame(engine.referenceFrame, inputState);
+      }
 
       const isDeleteMode = inputState.activeTool === "delete";
+      const viz = this.viz || {};
+      const instruments = engine.instruments || [];
 
-      // 1. Dibujar conectores (resortes y varillas)
+      // 0a. Medios y regiones de campo (fluidos, cubeta de ondas, placas, campo magnético) por detrás de todo
+      const BACKGROUND = ["fluid", "ripple", "efield", "bfield"];
+      for (const inst of instruments) {
+        if (BACKGROUND.includes(inst.type)) {
+          this.drawBackgroundInstrument(inst, engine, inputState.hoveredInstrument === inst, inputState.selectedEntity === inst, isDeleteMode);
+        }
+      }
+      // 0b. Campo eléctrico (equipotenciales, líneas, vectores) y rastros de trayectoria
+      if (viz.equipotentials) this.drawEquipotentials(engine);
+      if (viz.fieldLines) this.drawFieldLines(engine);
+      if (viz.efield && this.drawElectricField) this.drawElectricField(engine);
+      if (this.drawTrails) this.drawTrails(engine, viz);
+
+      // Pares resorte–amortiguador en paralelo: se dibujan desplazados lateralmente
+      const pairKey = (c) => [c.nodeA.id, c.nodeB.id].sort().join("|");
+      const springPairs = new Set(engine.connectors.filter((c) => c.type === "spring").map(pairKey));
+      const damperPairs = new Set(engine.connectors.filter((c) => c.type === "damper").map(pairKey));
+
+      // 1. Dibujar conectores (resortes, varillas, cuerdas y cuerdas de polea)
       for (const conn of engine.connectors) {
-        if (!conn || !conn.nodeA || !conn.nodeB) continue;
+        if (!conn) continue;
         const isHovered = inputState.hoveredConnector === conn;
         const isSelected = inputState.selectedEntity === conn;
+
+        if (conn.type === "damper") {
+          let { p1, p2 } = this.getConnectionEndpoints(conn.nodeA, conn.nodeB);
+          if (springPairs.has(pairKey(conn))) {
+            const d = Vector2D.sub(p2, p1);
+            const len = d.mag() || 1;
+            const off = new Vector2D((-d.y / len) * 11, (d.x / len) * 11);
+            p1 = Vector2D.add(p1, off);
+            p2 = Vector2D.add(p2, off);
+          }
+          this.drawDamper(p1, p2, conn, isHovered || isSelected, isDeleteMode);
+          continue;
+        }
+
+        if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
+          const pulleys = (conn.pulleyNodes && conn.pulleyNodes.length > 0)
+            ? conn.pulleyNodes
+            : (conn.pulleyNode ? [conn.pulleyNode] : []);
+          this.drawPulleyRope(
+            conn.nodeA,
+            pulleys,
+            conn.nodeB,
+            { isTaut: conn.isTaut },
+            isHovered || isSelected,
+            isDeleteMode
+          );
+          continue;
+        }
+
+        if (!conn.nodeA || !conn.nodeB) continue;
         const endpoints = this.getConnectionEndpoints(conn.nodeA, conn.nodeB);
+
+        if (conn.type === "spring" && damperPairs.has(pairKey(conn))) {
+          const d = Vector2D.sub(endpoints.p2, endpoints.p1);
+          const len = d.mag() || 1;
+          const off = new Vector2D((d.y / len) * 11, (-d.x / len) * 11);
+          // Yugos de unión de los elementos en paralelo
+          const ctxY = this.ctx;
+          ctxY.save();
+          ctxY.strokeStyle = this.strokeColor;
+          ctxY.lineWidth = 1.6;
+          ctxY.beginPath();
+          ctxY.moveTo(endpoints.p1.x + off.x, endpoints.p1.y + off.y);
+          ctxY.lineTo(endpoints.p1.x - off.x, endpoints.p1.y - off.y);
+          ctxY.moveTo(endpoints.p2.x + off.x, endpoints.p2.y + off.y);
+          ctxY.lineTo(endpoints.p2.x - off.x, endpoints.p2.y - off.y);
+          ctxY.stroke();
+          ctxY.restore();
+          endpoints.p1 = Vector2D.add(endpoints.p1, off);
+          endpoints.p2 = Vector2D.add(endpoints.p2, off);
+        }
 
         if (conn.type === "spring") {
           this.drawSpring(
@@ -1340,33 +1748,70 @@ export class Renderer {
         }
       }
 
-      // 2. Previsualización de conexión activa (arrastrando hacia nodo B)
-      if (inputState.selectedNodeA && inputState.currentMousePos) {
+      // 2. Previsualización de conexión activa (arrastrando hacia nodo B o poleas)
+      const hasRopeNodes = inputState.selectedRopeNodes && inputState.selectedRopeNodes.length > 0;
+      const previewStart = hasRopeNodes ? inputState.selectedRopeNodes[0] : inputState.selectedNodeA;
+      if (previewStart && inputState.currentMousePos) {
         this.drawConnectingPreview(
-          inputState.selectedNodeA,
+          previewStart,
           inputState.currentMousePos,
-          inputState.activeTool
+          inputState.activeTool,
+          inputState.selectedPulleyNode || null,
+          inputState.selectedRopeNodes || null
         );
       }
 
-      // 3. Dibujar nodos (soportes fijos y masas)
+      // 3. Dibujar nodos (soportes fijos, masas, rieles y poleas)
       for (const node of engine.nodes) {
         if (!node || !node.position) continue;
         const isHovered = inputState.hoveredNode === node;
-        const isSelected = inputState.selectedNodeA === node || inputState.selectedEntity === node;
+        const isInRopeChain = inputState.selectedRopeNodes && inputState.selectedRopeNodes.includes(node);
+        const isSelected = inputState.selectedNodeA === node || inputState.selectedPulleyNode === node || isInRopeChain || inputState.selectedEntity === node;
 
         if (node.type === "anchor") {
           this.drawAnchor(node, isHovered, isSelected, isDeleteMode);
         } else if (node.type === "body") {
           this.drawBody(node, isHovered, isSelected, isDeleteMode);
+          if (node.charge) this.drawBodyCharge(node);
         } else if (node.type === "slider") {
           this.drawSlider(node, isHovered, isSelected, isDeleteMode);
+        } else if (node.type === "pulley") {
+          this.drawPulley(node, isHovered, isSelected, isDeleteMode);
+        } else if (node.type === "charge") {
+          this.drawPointCharge(node, isHovered, isSelected, isDeleteMode);
+        } else if (node.type === "attractor") {
+          this.drawAttractor(node, isHovered, isSelected, isDeleteMode);
         }
       }
+
+      // 4. Instrumentos de medición y dispositivos
+      for (const inst of instruments) {
+        if (["fluid", "ripple", "efield", "bfield"].includes(inst.type)) continue;
+        this.drawInstrument(inst, engine, inputState.hoveredInstrument === inst, inputState.selectedEntity === inst, isDeleteMode);
+      }
+
+      // 5. Capas didácticas: vectores, condiciones iniciales y diagrama de cuerpo libre
+      this.drawInitialVelocities(engine);
+      if (viz.velocity || viz.acceleration) this.drawMotionVectors(engine, viz, inputState);
+      if (viz.freeBody) this.drawFreeBodyDiagrams(engine, inputState);
     } catch (err) {
       console.error("Renderer error during render loop:", err);
     } finally {
       ctx.restore();
+      if (useLabels) this.endLabelCapture();
+    }
+    // Leyenda de capas en coordenadas de pantalla (independiente del zoom y del desplazamiento)
+    try {
+      this._legendRect = null;
+      if (this.drawVizLegend) this.drawVizLegend(engine, inputState);
+    } catch (err) {
+      console.error("Legend error:", err);
+    }
+    // Rótulos: por encima de todo, legibles y sin obstrucciones
+    try {
+      if (useLabels) this.layoutAndDrawLabels(engine);
+    } catch (err) {
+      console.error("Label layout error:", err);
     }
   }
 }

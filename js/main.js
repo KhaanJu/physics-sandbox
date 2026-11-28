@@ -5,12 +5,16 @@
  */
 
 import { Vector2D } from "./vector.js";
-import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope } from "./entities.js";
+import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope, Pulley, PulleyRope } from "./entities.js";
 import { ReferenceFrame } from "./reference_frame.js";
 import { PhysicsEngine } from "./physics.js";
 import { Renderer } from "./renderer.js";
-import { InputController } from "./input.js";
+import { InputController, PLACEMENT_TOOLS, CONNECTOR_TOOLS } from "./input.js";
 import { DataTableManager } from "./table.js";
+import { Damper, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler } from "./lab_entities.js";
+import "./lab_renderer.js";
+import { installLabUI } from "./lab_ui.js";
+import { FEATURES } from "./features.js";
 
 if (typeof window !== "undefined") {
   window.Slider = Slider;
@@ -20,14 +24,31 @@ if (typeof window !== "undefined") {
   window.Spring = Spring;
   window.Rod = Rod;
   window.Rope = Rope;
+  window.Pulley = Pulley;
+  window.PulleyRope = PulleyRope;
   window.Vector2D = Vector2D;
   window.ReferenceFrame = ReferenceFrame;
+  window.Damper = Damper;
+  window.PointCharge = PointCharge;
+  window.Attractor = Attractor;
+  window.Launcher = Launcher;
+  window.FluidTank = FluidTank;
+  window.Photogate = Photogate;
+  window.Ruler = Ruler;
 }
 
 class PhysicsSandboxApp {
   constructor() {
     this.canvas = document.getElementById("canvas");
     this.engine = new PhysicsEngine();
+    // Estado inicial: lienzo en blanco, sin sistema de referencia visible (se activa desde 📐 Referencia)
+    const rfInit = this.engine.referenceFrame;
+    if (rfInit) {
+      rfInit.showAxes = false;
+      rfInit.showGrid = false;
+      rfInit.showPotentialZero = false;
+      rfInit.showCursorCoords = false;
+    }
     this.renderer = new Renderer(this.canvas);
     this.input = new InputController(
       this.canvas,
@@ -63,6 +84,7 @@ class PhysicsSandboxApp {
       }
       this.updateDynamicParametersUI();
       if (this.tableManager) this.tableManager.updateTargetList();
+      if (this.graph) this.graph.updateTargetList();
     };
 
     this.lastTime = performance.now();
@@ -70,10 +92,14 @@ class PhysicsSandboxApp {
     this.isRewinding = false;
 
     this.initDOM();
-    this.setupDefaultScene();
+    installLabUI(this);
+    // Sin montaje predeterminado: el laboratorio arranca con el lienzo vacío
     this.engine.saveSnapshot();
     this.centerView();
     this.updateZoomUI(this.renderer.camera.zoom);
+    if (this.tableManager) this.tableManager.updateTargetList();
+    if (this.graph) this.graph.updateTargetList();
+    this.showWelcome();
 
     const urlParams = typeof window !== "undefined" && window.location ? new URLSearchParams(window.location.search) : null;
     if (urlParams) {
@@ -111,13 +137,17 @@ class PhysicsSandboxApp {
         }
       }
 
-      if (urlParams.get("table") === "1" && this.tableManager) {
+      if (urlParams.get("table") === "1" && this.tableManager && FEATURES.dataTable) {
         this.tableManager.open();
         if (urlParams.get("tabulate") === "1") {
           setTimeout(() => {
             this.tableManager.generateFromHistory();
           }, 1400);
         }
+      }
+
+      if (urlParams.get("exp")) {
+        this.loadExperiment(urlParams.get("exp"));
       }
 
       if (urlParams.get("refFrame") === "1") {
@@ -218,6 +248,158 @@ class PhysicsSandboxApp {
     this.renderer.render(this.engine, this.input);
   }
 
+  setupAtwoodMachineScene() {
+    this.engine.clear();
+    const cx = this.engine.sheet ? Math.floor(this.engine.sheet.width / 2) : 700;
+    const cy = 200;
+    const r = 24;
+
+    // Polea fija anclada al techo
+    const pulley = new Pulley({
+      position: new Vector2D(cx, cy),
+      isStatic: true,
+      radius: r,
+      mountAngle: -Math.PI / 2
+    });
+
+    // Masa 1 a la izquierda: m1 = 2.0 kg
+    const mass1 = new Body({
+      position: new Vector2D(cx - r, cy + 180),
+      mass: 2.0,
+      radius: 20
+    });
+
+    // Masa 2 a la derecha: m2 = 3.0 kg
+    const mass2 = new Body({
+      position: new Vector2D(cx + r, cy + 120),
+      mass: 3.0,
+      radius: 20
+    });
+
+    // Cuerda continua pasando por la polea fija
+    const totalLen = (180) + (120);
+    const rope = new PulleyRope(mass1, pulley, mass2, { length: totalLen });
+
+    this.engine.addNode(pulley);
+    this.engine.addNode(mass1);
+    this.engine.addNode(mass2);
+    this.engine.addConnector(rope);
+
+    // Sistema de referencia
+    if (this.engine.referenceFrame) {
+      this.engine.referenceFrame.setOrigin(cx, cy + 200);
+      this.engine.referenceFrame.setPotentialZeroY(cy + 300);
+      this.updateReferenceFrameUI();
+    }
+
+    this.engine.damping = 0;
+    const sliderDamping = document.getElementById("slider-damping");
+    const valDamping = document.getElementById("val-damping");
+    if (sliderDamping) sliderDamping.value = 0;
+    if (valDamping) valDamping.textContent = "0.00 N·s/m";
+
+    this.engine.isPaused = false;
+    this.engine.simulationTime = 0;
+    this.engine.history = [];
+    this.engine.historyIndex = -1;
+    this.updateTimelineUI();
+    this.updateDynamicParametersUI();
+
+    this.input.selectedEntity = rope;
+    if (this.tableManager) {
+      this.tableManager.updateTargetList();
+      this.tableManager.selectedTargetId = rope.id;
+      const select = document.getElementById("table-target-select");
+      if (select) select.value = rope.id;
+      this.tableManager.updateColumns();
+      this.tableManager.clearTable();
+    }
+
+    this.updateInspectorValues(rope);
+    this.updateTelemetry();
+    this.renderer.render(this.engine, this.input);
+  }
+
+  setupMovablePulleyScene() {
+    this.engine.clear();
+    const cx = this.engine.sheet ? Math.floor(this.engine.sheet.width / 2) : 700;
+    const cy = 180;
+
+    // Soporte fijo en el techo a la izquierda
+    const ceilingAnchor = new Anchor({
+      position: new Vector2D(cx - 50, cy),
+      hatchAngle: -Math.PI / 2
+    });
+
+    // Polea móvil suspendida con carga
+    const movablePulley = new Pulley({
+      position: new Vector2D(cx, cy + 180),
+      isStatic: false,
+      mass: 0.5,
+      radius: 22
+    });
+
+    // Carga suspendida de la polea móvil: 3.5 kg (carga total = 4.0 kg)
+    const loadMass = new Body({
+      position: new Vector2D(cx, cy + 260),
+      mass: 3.5,
+      radius: 22
+    });
+    const rod = new Rod(movablePulley, loadMass, { length: 80 });
+
+    // Masa de contrapeso / esfuerzo a la derecha: m = 2.5 kg (para levantar carga de 4.0 kg con ventaja 2:1)
+    const effortMass = new Body({
+      position: new Vector2D(cx + 60, cy + 80),
+      mass: 2.5,
+      radius: 20
+    });
+
+    // Cuerda continua de polea: Techo -> Polea Móvil -> Masa de Esfuerzo
+    const d1 = ceilingAnchor.position.dist(movablePulley.position);
+    const d2 = effortMass.position.dist(movablePulley.position);
+    const rope = new PulleyRope(ceilingAnchor, movablePulley, effortMass, { length: d1 + d2 });
+
+    this.engine.addNode(ceilingAnchor);
+    this.engine.addNode(movablePulley);
+    this.engine.addNode(loadMass);
+    this.engine.addNode(effortMass);
+    this.engine.addConnector(rod);
+    this.engine.addConnector(rope);
+
+    if (this.engine.referenceFrame) {
+      this.engine.referenceFrame.setOrigin(cx, cy + 300);
+      this.engine.referenceFrame.setPotentialZeroY(cy + 350);
+      this.updateReferenceFrameUI();
+    }
+
+    this.engine.damping = 0;
+    const sliderDamping = document.getElementById("slider-damping");
+    const valDamping = document.getElementById("val-damping");
+    if (sliderDamping) sliderDamping.value = 0;
+    if (valDamping) valDamping.textContent = "0.00 N·s/m";
+
+    this.engine.isPaused = false;
+    this.engine.simulationTime = 0;
+    this.engine.history = [];
+    this.engine.historyIndex = -1;
+    this.updateTimelineUI();
+    this.updateDynamicParametersUI();
+
+    this.input.selectedEntity = movablePulley;
+    if (this.tableManager) {
+      this.tableManager.updateTargetList();
+      this.tableManager.selectedTargetId = movablePulley.id;
+      const select = document.getElementById("table-target-select");
+      if (select) select.value = movablePulley.id;
+      this.tableManager.updateColumns();
+      this.tableManager.clearTable();
+    }
+
+    this.updateInspectorValues(movablePulley);
+    this.updateTelemetry();
+    this.renderer.render(this.engine, this.input);
+  }
+
   syncToolbarUI(activeTool) {
     const btnHand = document.getElementById("btn-tool-hand");
     const btnDelete = document.getElementById("btn-tool-delete");
@@ -244,29 +426,44 @@ class PhysicsSandboxApp {
     }
 
     // 3. Estado del menú de agregar objetos
-    const isAdding = ["anchor", "slider", "motorized_slider", "mass", "spring", "rod", "rope"].includes(activeTool);
+    const isAdding = PLACEMENT_TOOLS.includes(activeTool) || CONNECTOR_TOOLS.includes(activeTool);
     if (btnAddToggle && addToggleText) {
       if (isAdding) {
         btnAddToggle.classList.add("active");
         const labels = {
-          anchor: "➕ Soporte Fijo",
-          slider: "➕ Riel con Plataforma",
-          motorized_slider: "➕ Riel Motorizado",
-          mass: "➕ Masa Libre",
-          spring: "➕ Conectando Resorte",
-          rod: "➕ Conectando Varilla",
-          rope: "➕ Conectando Cuerda"
+          anchor: "Clic: Soporte Fijo",
+          slider: "Clic: Riel",
+          motorized_slider: "Clic: Riel Motorizado",
+          mass: "Clic: Masa Libre",
+          charged_mass: "Clic: Masa con Carga",
+          pulley: "Clic: Polea Fija",
+          mobile_pulley: "Clic: Polea Móvil",
+          fixed_charge: "Clic: Carga Fija",
+          attractor: "Clic: Astro Central",
+          fluid: "Clic: Tanque de Fluido",
+          particle: "Clic: Partícula Cargada",
+          efield: "Clic: Placas Paralelas",
+          bfield: "Clic: Campo Magnético",
+          string: "Clic: Cuerda Tensa",
+          ripple: "Clic: Cubeta de Ondas",
+          launcher: "Clic: Lanzador",
+          photogate: "Clic: Fotopuerta",
+          ruler: "Arrastra: Cinta Métrica",
+          spring: "Une 2 nodos: Resorte",
+          damper: "Une 2 nodos: Amortiguador",
+          rod: "Une 2 nodos: Varilla",
+          rope: "Cuerda: inicio → poleas → fin"
         };
-        addToggleText.textContent = labels[activeTool] || "Agregar Objeto";
+        addToggleText.textContent = labels[activeTool] || "Agregar";
       } else {
         btnAddToggle.classList.remove("active");
-        addToggleText.textContent = "Agregar Objeto";
+        addToggleText.textContent = "Agregar";
         if (dropdown) dropdown.classList.remove("is-open");
       }
     }
 
     // Resaltar ítem del dropdown si aplica
-    const dropdownItems = document.querySelectorAll(".dropdown-item");
+    const dropdownItems = document.querySelectorAll("#add-menu .dropdown-item");
     dropdownItems.forEach((item) => {
       if (item.dataset.tool === activeTool) {
         item.classList.add("active");
@@ -313,6 +510,7 @@ class PhysicsSandboxApp {
         const val = parseFloat(e.target.value);
         this.engine.setGravity(val, this.engine.isPaused);
         valG.textContent = `${val.toFixed(2)} m/s²`;
+        document.querySelectorAll("#gravity-presets .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.g) - val) < 0.005));
       });
     }
 
@@ -402,6 +600,11 @@ class PhysicsSandboxApp {
       btnClear.addEventListener("click", () => {
         this.engine.clear();
         this.hasModifiedSetup = true;
+        if (this.graph) {
+          this.graph.updateTargetList();
+          this.graph.clear();
+        }
+        if (this.showWelcome) this.showWelcome();
         this.input.selectedNodeA = null;
         this.input.setTool("select");
         this.updateDynamicParametersUI();
@@ -442,13 +645,17 @@ class PhysicsSandboxApp {
         if (!ent) return;
         this.closeInspector();
         this.input.selectEntity(null);
-        if (ent.type === "anchor" || ent.type === "body" || ent.type === "slider") {
+        if (this.engine.nodes.includes(ent)) {
           this.engine.removeNode(ent);
+        } else if (this.engine.instruments.includes(ent)) {
+          this.engine.removeInstrument(ent);
         } else {
           this.engine.removeConnector(ent);
         }
         this.hasModifiedSetup = true;
         if (this.engine.isPaused) this.engine.saveSnapshot();
+        if (this.tableManager) this.tableManager.updateTargetList();
+        if (this.graph) this.graph.updateTargetList();
         this.updateDynamicParametersUI();
         this.renderer.render(this.engine, this.input);
         this.updateTelemetry();
@@ -771,6 +978,115 @@ class PhysicsSandboxApp {
       });
     }
 
+    // Controles de inspección de Polea (Fija / Móvil)
+    const btnPulleyToggleStatic = document.getElementById("btn-insp-pulley-toggle-static");
+    if (btnPulleyToggleStatic) {
+      btnPulleyToggleStatic.addEventListener("click", () => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          ent.setStatic(!ent.isStatic);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const sliderPulleyMass = document.getElementById("slider-insp-pulley-mass");
+    if (sliderPulleyMass) {
+      sliderPulleyMass.addEventListener("input", (e) => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley" && !ent.isStatic) {
+          ent.setMass(parseFloat(e.target.value), this.engine.isPaused);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const sliderPulleyRadius = document.getElementById("slider-insp-pulley-radius");
+    if (sliderPulleyRadius) {
+      sliderPulleyRadius.addEventListener("input", (e) => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          ent.radius = parseFloat(e.target.value);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const sliderPulleyAngle = document.getElementById("slider-insp-pulley-angle");
+    if (sliderPulleyAngle) {
+      sliderPulleyAngle.addEventListener("input", (e) => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          ent.mountAngle = parseFloat(e.target.value) * (Math.PI / 180);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const btnPulleyRotate = document.getElementById("btn-insp-pulley-rotate");
+    if (btnPulleyRotate) {
+      btnPulleyRotate.addEventListener("click", () => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          let deg = Math.round((ent.mountAngle || -Math.PI / 2) * (180 / Math.PI)) + 45;
+          if (deg > 180) deg -= 360;
+          ent.mountAngle = deg * (Math.PI / 180);
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          if (this.engine.isPaused) this.engine.saveSnapshot();
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
+    const pulleyPresets = document.querySelectorAll("#inspector-pulley-presets .preset-btn");
+    pulleyPresets.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && ent.type === "pulley") {
+          const deg = parseFloat(btn.dataset.angle);
+          if (!isNaN(deg)) {
+            ent.mountAngle = deg * (Math.PI / 180);
+            this.updateInspectorValues(ent);
+            this.hasModifiedSetup = true;
+            if (this.engine.isPaused) this.engine.saveSnapshot();
+            this.renderer.render(this.engine, this.input);
+          }
+        }
+      });
+    });
+
+    const sliderPulleyRopeLen = document.getElementById("slider-insp-pulley-rope-len");
+    if (sliderPulleyRopeLen) {
+      sliderPulleyRopeLen.addEventListener("input", (e) => {
+        const ent = this.editingEntity || this.input.selectedEntity;
+        if (ent && (ent.type === "pulley_rope" || ent.type === "rope")) {
+          const val = parseFloat(e.target.value);
+          if (ent.setLength) ent.setLength(val, this.engine.isPaused);
+          else ent.length = val;
+          if (this.engine.isPaused) {
+            this.engine.solveConstraints(false);
+            this.engine.saveSnapshot();
+          }
+          this.updateInspectorValues(ent);
+          this.hasModifiedSetup = true;
+          this.renderer.render(this.engine, this.input);
+        }
+      });
+    }
+
     // Inicializar Gestor de Tabla de Datos Temporales
     if (this.tableManager) {
       this.tableManager.initDOM();
@@ -863,7 +1179,7 @@ class PhysicsSandboxApp {
   initDropdown() {
     const dropdown = document.getElementById("dropdown-add");
     const toggleBtn = document.getElementById("btn-add-toggle");
-    const items = document.querySelectorAll(".dropdown-item");
+    const items = document.querySelectorAll("#add-menu .dropdown-item");
 
     if (!dropdown || !toggleBtn) return;
 
@@ -880,9 +1196,7 @@ class PhysicsSandboxApp {
       item.addEventListener("click", (e) => {
         e.stopPropagation();
         const tool = item.dataset.tool;
-        if (tool === "preset_pendulum") {
-          this.setupSimplePendulumScene();
-        } else {
+        if (tool) {
           this.input.setTool(tool);
         }
         dropdown.classList.remove("is-open");
@@ -1033,19 +1347,22 @@ class PhysicsSandboxApp {
       groupDamping.classList.toggle("is-hidden", !params.canVaryDamping);
     }
 
+    // 2b. Choques y rozamiento con el suelo (sólo con masas libres)
+    ["group-restitution", "group-floor-friction", "group-collisions"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("is-hidden", !params.canVaryCollisions);
+    });
+
     // 3. Aviso de estado vacío y contador dinámico de parámetros globales activos
     const totalActive = (params.canVaryGravity ? 1 : 0) +
-                        (params.canVaryDamping ? 1 : 0);
+                        (params.canVaryDamping ? 1 : 0) +
+                        (params.canVaryCollisions ? 3 : 0);
 
     if (emptyNotice) {
       emptyNotice.classList.toggle("is-hidden", totalActive > 0);
     }
 
-    if (title) {
-      title.textContent = totalActive > 0
-        ? `Parámetros Globales (${totalActive})`
-        : `Parámetros Globales (0)`;
-    }
+    if (title) title.textContent = "Parámetros globales";
   }
 
   /**
@@ -1079,6 +1396,8 @@ class PhysicsSandboxApp {
     const secBody = document.getElementById("inspector-sec-body");
     const secSpring = document.getElementById("inspector-sec-spring");
     const secConn = document.getElementById("inspector-sec-connector");
+    const secPulley = document.getElementById("inspector-sec-pulley");
+    const secPulleyRope = document.getElementById("inspector-sec-pulley-rope");
 
     if (!panel) return;
 
@@ -1087,6 +1406,8 @@ class PhysicsSandboxApp {
     if (secBody) secBody.classList.add("is-hidden");
     if (secSpring) secSpring.classList.add("is-hidden");
     if (secConn) secConn.classList.add("is-hidden");
+    if (secPulley) secPulley.classList.add("is-hidden");
+    if (secPulleyRope) secPulleyRope.classList.add("is-hidden");
 
     if (entity.type === "anchor") {
       if (title) title.textContent = "SOPORTE FIJO";
@@ -1121,10 +1442,10 @@ class PhysicsSandboxApp {
       if (title) title.textContent = "VARILLA RÍGIDA";
       if (badge) badge.textContent = "CONST-L";
       if (secConn) secConn.classList.remove("is-hidden");
-    } else if (entity.type === "rope") {
-      if (title) title.textContent = "CUERDA FLEXIBLE";
-      if (badge) badge.textContent = "INELÁSTICA";
-      if (secConn) secConn.classList.remove("is-hidden");
+    } else if (entity.type === "rope" || entity.type === "pulley_rope") {
+      if (title) title.textContent = "CUERDA INELÁSTICA";
+      if (badge) badge.textContent = "LIGADURA";
+      if (secPulleyRope) secPulleyRope.classList.remove("is-hidden");
     }
 
     this.updateInspectorValues(entity);
@@ -1267,6 +1588,7 @@ class PhysicsSandboxApp {
       }
     } else if (entity.type === "slider") {
       const ppm = this.engine.pixelsPerMeter || 100;
+      const rf = this.engine.referenceFrame;
 
       const sliderMass = document.getElementById("slider-insp-slider-mass");
       const valMass = document.getElementById("val-insp-slider-mass");
@@ -1355,6 +1677,94 @@ class PhysicsSandboxApp {
           }
         }
       }
+    } else if (entity.type === "pulley") {
+      const btnToggleStatic = document.getElementById("btn-insp-pulley-toggle-static");
+      const indStatic = document.getElementById("pulley-type-indicator");
+      const txtStatic = document.getElementById("pulley-type-text");
+      const subStatic = document.getElementById("pulley-type-sub");
+      const grpMass = document.getElementById("grp-insp-pulley-mass");
+      const sliderMass = document.getElementById("slider-insp-pulley-mass");
+      const valMass = document.getElementById("val-insp-pulley-mass");
+      const sliderRadius = document.getElementById("slider-insp-pulley-radius");
+      const valRadius = document.getElementById("val-insp-pulley-radius");
+      const grpMount = document.getElementById("grp-insp-pulley-mount");
+      const sliderAngle = document.getElementById("slider-insp-pulley-angle");
+      const valAngle = document.getElementById("val-insp-pulley-angle");
+      const presets = document.querySelectorAll("#inspector-pulley-presets .preset-btn");
+      const valPos = document.getElementById("val-insp-pulley-pos");
+      const valVel = document.getElementById("val-insp-pulley-vel");
+
+      if (btnToggleStatic) {
+        btnToggleStatic.classList.toggle("is-locked", !!entity.isStatic);
+        if (indStatic) indStatic.textContent = entity.isStatic ? "[ANCLADA]" : "[MÓVIL]";
+        if (txtStatic) txtStatic.textContent = entity.isStatic ? "Polea Fija" : "Polea Móvil";
+        if (subStatic) subStatic.textContent = entity.isStatic ? "[Redirige fuerza 1:1]" : "[Ventaja mecánica 2:1]";
+      }
+
+      if (grpMass) {
+        if (entity.isStatic) grpMass.classList.add("is-hidden");
+        else grpMass.classList.remove("is-hidden");
+      }
+      if (sliderMass && !entity.isStatic) sliderMass.value = (entity.mass || 1.0).toFixed(1);
+      if (valMass && !entity.isStatic) valMass.textContent = `${(entity.mass || 1.0).toFixed(2)} kg`;
+
+      if (sliderRadius) sliderRadius.value = entity.radius || 22;
+      if (valRadius) valRadius.textContent = `${entity.radius || 22} px`;
+
+      if (grpMount) {
+        if (entity.isStatic) grpMount.classList.remove("is-hidden");
+        else grpMount.classList.add("is-hidden");
+      }
+
+      let deg = Math.round((entity.mountAngle !== undefined ? entity.mountAngle : -Math.PI / 2) * 180 / Math.PI);
+      while (deg > 180) deg -= 360;
+      while (deg < -180) deg += 360;
+
+      let orient = "";
+      if (Math.abs(deg - (-90)) <= 8) orient = " (Techo)";
+      else if (Math.abs(deg - 90) <= 8) orient = " (Suelo)";
+      else if (Math.abs(deg - 0) <= 8) orient = " (Pared Der)";
+      else if (Math.abs(Math.abs(deg) - 180) <= 8) orient = " (Pared Izq)";
+
+      if (valAngle) valAngle.textContent = `${deg}°${orient}`;
+      if (sliderAngle) sliderAngle.value = deg;
+
+      presets.forEach((btn) => {
+        const bAngle = parseInt(btn.dataset.angle, 10);
+        const match = Math.abs(bAngle - deg) < 8 || (Math.abs(bAngle) === 180 && Math.abs(deg) === 180);
+        btn.classList.toggle("active", match);
+      });
+
+      const ppm = this.engine.pixelsPerMeter || 100;
+      const rf = this.engine.referenceFrame;
+      if (valPos) {
+        if (rf) {
+          const xM = rf.toPhysicalX(entity.position.x);
+          const yM = rf.toPhysicalY(entity.position.y);
+          valPos.textContent = `X: ${xM >= 0 ? "+" : ""}${xM.toFixed(2)} m, Y: ${yM >= 0 ? "+" : ""}${yM.toFixed(2)} m`;
+        } else {
+          valPos.textContent = `X: ${(entity.position.x / ppm).toFixed(2)} m, Y: ${(entity.position.y / ppm).toFixed(2)} m`;
+        }
+      }
+      if (valVel) {
+        const speed = (entity.velocity.mag() / ppm).toFixed(2);
+        valVel.textContent = `${speed} m/s`;
+      }
+    } else if (entity.type === "rope" || entity.type === "pulley_rope") {
+      const sliderLen = document.getElementById("slider-insp-pulley-rope-len");
+      const valLen = document.getElementById("val-insp-pulley-rope-len");
+      const valTension = document.getElementById("val-insp-pulley-rope-tension");
+      const valState = document.getElementById("val-insp-pulley-rope-state");
+      const valPulleys = document.getElementById("val-insp-pulley-rope-pulleys");
+
+      const ppm = this.engine.pixelsPerMeter || 100;
+      if (sliderLen) sliderLen.value = entity.length.toFixed(0);
+      if (valLen) valLen.textContent = `${(entity.length / ppm).toFixed(2)} m (${Math.round(entity.length)} px)`;
+      if (valTension) valTension.textContent = `${(entity.tension || 0).toFixed(2)} N`;
+      if (valState) valState.textContent = entity.isTaut ? "Tensa" : "Floja (Slack)";
+      if (valPulleys) {
+        valPulleys.textContent = "0";
+      }
     }
   }
 
@@ -1374,6 +1784,32 @@ class PhysicsSandboxApp {
     if (elEp) elEp.textContent = `${data.potentialEnergy.toFixed(2)} J`;
     if (elEnergy) elEnergy.textContent = `${data.totalEnergy.toFixed(2)} J`;
     if (elSpeed) elSpeed.textContent = `${data.avgSpeed.toFixed(2)} m/s`;
+    const elDiss = document.getElementById("tel-diss");
+    const elTot = document.getElementById("tel-etotal");
+    const elP = document.getElementById("tel-momentum");
+    const fE = (v) => {
+      const a = Math.abs(v);
+      return a >= 100 ? `${v.toFixed(1)} J` : (a >= 1 || a === 0 ? `${v.toFixed(2)} J` : `${(v * 1000).toFixed(2)} mJ`);
+    };
+    if (elEk) elEk.textContent = fE(data.kineticEnergy);
+    if (elEp) elEp.textContent = fE(data.potentialEnergy);
+    if (elEnergy) elEnergy.textContent = fE(data.totalEnergy);
+    if (elDiss) elDiss.textContent = fE(data.dissipatedEnergy);
+    const elW = document.getElementById("tel-wext");
+    if (elW) elW.textContent = fE(data.externalWork || 0);
+    if (elTot) elTot.textContent = fE(data.totalEnergy + data.dissipatedEnergy - (data.externalWork || 0));
+    if (elP) {
+      const pm = Math.hypot(data.momentumX, data.momentumY);
+      elP.textContent = `${pm.toFixed(2)} kg·m/s`;
+      elP.title = `p = (${data.momentumX.toFixed(3)}, ${data.momentumY.toFixed(3)}) kg·m/s`;
+    }
+    // Filas de balance energético: sólo cuando hay disipación o trabajo externo que mostrar
+    const hasDiss = Math.abs(data.dissipatedEnergy) > 1e-6;
+    const hasW = Math.abs(data.externalWork || 0) > 1e-6;
+    const toggleRow = (id, show) => { const el = document.getElementById(id); if (el) el.classList.toggle("is-hidden", !show); };
+    toggleRow("row-diss", hasDiss);
+    toggleRow("row-wext", hasW);
+    toggleRow("row-balance", hasDiss || hasW);
 
     // Sincronizar parámetros detectables en tiempo real
     this.updateDynamicParametersUI();
@@ -1669,11 +2105,12 @@ class PhysicsSandboxApp {
     const rf = this.engine.referenceFrame;
     const pill = document.getElementById("cursor-coords-pill");
     if (!rf || !rf.showCursorCoords || !pill) return;
-    const formatted = rf.formatPosition(pos.x, pos.y);
+    const xM = rf.toPhysicalX(pos.x);
+    const yM = rf.toPhysicalY(pos.y);
     const elX = document.getElementById("cursor-coord-x");
     const elY = document.getElementById("cursor-coord-y");
-    if (elX) elX.textContent = formatted.x;
-    if (elY) elY.textContent = formatted.y;
+    if (elX) elX.textContent = `${xM >= 0 ? "+" : ""}${xM.toFixed(2)} m`;
+    if (elY) elY.textContent = `${yM >= 0 ? "+" : ""}${yM.toFixed(2)} m`;
   }
 
   setRewindMode(enable) {
@@ -1783,7 +2220,15 @@ class PhysicsSandboxApp {
   }
 
   doResetState() {
+    // Los proyectiles disparados durante la ejecución no forman parte del montaje inicial
+    if (this.engine.snapshot && this.engine.snapshot.nodes) {
+      const initial = new Set(this.engine.snapshot.nodes.map((it) => it.node));
+      this.engine.nodes.filter((n) => n.isProjectile && !initial.has(n)).forEach((n) => this.engine.removeNode(n));
+      if (this.tableManager) this.tableManager.updateTargetList();
+      if (this.graph) this.graph.updateTargetList();
+    }
     this.engine.restoreSnapshot();
+    if (this.graph) this.graph.clear();
     this.pauseSimulation();
     this.hasModifiedSetup = false;
     this.renderer.render(this.engine, this.input);
@@ -1837,6 +2282,9 @@ class PhysicsSandboxApp {
             if (this.tableManager) {
               this.tableManager.onSimulationStep();
             }
+            if (this.graph && FEATURES.liveGraph) {
+              this.graph.onSimulationStep();
+            }
           }
           this.accumulator -= fixedDt;
         }
@@ -1847,9 +2295,13 @@ class PhysicsSandboxApp {
           this.updateInspectorValues(this.editingEntity);
         }
 
-        // 3. Telemetría y scrubber de tiempo
+        // 3. Telemetría, gráfica y scrubber de tiempo
         this.updateTelemetry();
         this.updateTimelineUI();
+        if (this.graph && this.graph.isOpen) {
+          this.graph.syncWithTime();
+          this.graph.draw();
+        }
       } catch (loopErr) {
         console.error("LOOP EXCEPTION:", loopErr);
       } finally {
@@ -1863,7 +2315,7 @@ class PhysicsSandboxApp {
 
 // Arrancar cuando el DOM esté listo en entorno navegador
 if (typeof window !== "undefined") {
-  window.Physics = { Vector2D, Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider };
+  window.Physics = { Vector2D, Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider, Pulley, PulleyRope, Damper, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler };
   if (document.readyState === "loading") {
     window.addEventListener("DOMContentLoaded", () => {
       window.app = new PhysicsSandboxApp();

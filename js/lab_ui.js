@@ -1,0 +1,785 @@
+/**
+ * ============================================================================
+ * lab_ui.js — Interfaz del Laboratorio: experimentos guiados, guía teórica,
+ * capas de visualización, parámetros de choques/rozamiento e inspector de los
+ * objetos nuevos (amortiguador, carga, astro, lanzador, fluido, fotopuerta, cinta).
+ * ============================================================================
+ */
+
+import { EXPERIMENTS, WELCOME_GUIDE, AREAS } from "./experiments.js";
+import { FLUID_PRESETS, K_COULOMB, G_NEWTON } from "./lab_entities.js";
+import { GraphPanel } from "./graph.js";
+import { FEATURES } from "./features.js";
+
+const $ = (id) => document.getElementById(id);
+
+/** Preferencias de visualización y gráfica por experimento */
+const EXP_UI = {
+  caida_libre: { graph: (c) => ({ id: c.ball.id, k1: "y", k2: "vy" }), viz: { velocity: true } },
+  tiro_parabolico: { graph: (c) => ({ id: c.launcher.lastShot ? c.launcher.lastShot.body.id : "system", k1: "vx", k2: "vy" }), viz: { velocity: true, acceleration: true } },
+  plano_inclinado: { graph: (c) => ({ id: c.rail.id, k1: "vs", k2: "s" }), viz: {} },
+  atwood: { graph: (c) => ({ id: c.m2.id, k1: "vy", k2: "" }), viz: { freeBody: true }, select: (c) => c.m2 },
+  polea_movil: { graph: (c) => ({ id: c.effort.id, k1: "vy", k2: "" }), viz: { freeBody: true }, select: (c) => c.effort },
+  pendulo_simple: { graph: (c) => ({ id: c.rope.id, k1: "angle", k2: "" }), viz: { velocity: true } },
+  masa_resorte: { graph: (c) => ({ id: c.mass.id, k1: "y", k2: "vy" }), viz: { velocity: true, acceleration: true } },
+  amortiguado: { graph: (c) => ({ id: c.mass.id, k1: "y", k2: "" }), viz: {} },
+  pendulo_doble: { graph: () => ({ id: "system", k1: "ek", k2: "ep" }), viz: { trails: true } },
+  choques: { graph: () => ({ id: "system", k1: "px", k2: "ek" }), viz: { velocity: true } },
+  cuna_newton: { graph: () => ({ id: "system", k1: "em", k2: "ek" }), viz: {} },
+  orbita: { graph: (c) => ({ id: c.planet.id, k1: "x", k2: "y" }), viz: { velocity: true, acceleration: true } },
+  arquimedes: { graph: (c) => ({ id: c.balls[1].id, k1: "y", k2: "" }), viz: { freeBody: true }, select: (c) => c.balls[2] },
+  coulomb: { graph: (c) => ({ id: c.right.id, k1: "x", k2: "" }), viz: { fieldLines: true, freeBody: true }, select: (c) => c.right },
+  lineas_campo: { graph: (c) => ({ id: c.test.id, k1: "v", k2: "" }), viz: { fieldLines: true, equipotentials: true, acceleration: true } },
+  deflexion_electrica: { graph: (c) => ({ id: c.p.id, k1: "y", k2: "vy" }), viz: { velocity: true, freeBody: true }, select: (c) => c.p },
+  ciclotron: { graph: (c) => ({ id: c.p.id, k1: "vx", k2: "vy" }), viz: { velocity: true, freeBody: true }, select: (c) => c.p },
+  selector_velocidades: { graph: (c) => ({ id: c.p.id, k1: "y", k2: "" }), viz: { freeBody: true }, select: (c) => c.p },
+  ondas_estacionarias: { graph: (c) => ({ id: c.s.id, k1: "yp", k2: "" }), viz: {} },
+  pulso_reflexion: { graph: (c) => ({ id: c.s.id, k1: "yp", k2: "y0" }), viz: {} },
+  interferencia: { viz: {} },
+  doble_rendija: { viz: {} },
+  difraccion: { viz: {} }
+};
+
+export function installLabUI(app) {
+  const engine = app.engine;
+
+  // ---------------- Gráfica en tiempo real (idea a futuro: desactivada por FEATURES) ----------------
+  app.graph = new GraphPanel(engine, app.tableManager);
+  app.graph.initDOM();
+  const hide = (id) => { const el = $(id); if (el) el.classList.add("is-hidden"); };
+  if (!FEATURES.liveGraph) {
+    hide("btn-tool-graph");
+    hide("graph-panel");
+  }
+  if (!FEATURES.dataTable) {
+    hide("btn-tool-table");
+    hide("data-table-panel");
+    hide("divider-data");
+  }
+  app.setupDraggableWindow("graph-panel", "graph-header", "btn-minimize-graph");
+  app.setupDraggableWindow("guide-panel", "guide-header", "btn-minimize-guide");
+
+  // ---------------- Menús desplegables ----------------
+  const allDropdowns = ["dropdown-add", "dropdown-experiments", "dropdown-viz"];
+  const closeOthers = (keepId) => {
+    allDropdowns.forEach((id) => {
+      if (id === keepId) return;
+      const d = $(id);
+      if (d) d.classList.remove("is-open");
+    });
+  };
+  const addToggle = $("btn-add-toggle");
+  if (addToggle) addToggle.addEventListener("click", () => closeOthers("dropdown-add"));
+  initDropdown("dropdown-experiments", "btn-experiments-toggle", closeOthers, true);
+  initDropdown("dropdown-viz", "btn-viz-toggle", closeOthers, false);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeOthers(null);
+  });
+
+  buildExperimentsMenu(app);
+  initVizToggles(app);
+  initGlobalLabParams(app);
+  initLabInspector(app);
+  initGuide(app);
+
+  app.currentExperiment = null;
+
+  app.loadExperiment = (id) => {
+    const def = EXPERIMENTS.find((e) => e.id === id);
+    if (!def) return;
+    app.closeInspector();
+    app.input.setTool("select");
+    app.input.selectEntity(null);
+    const ctx = def.build(engine);
+    engine.saveSnapshot();
+    app.hasModifiedSetup = false;
+    app.pauseSimulation();
+    app.currentExperiment = { def, ctx };
+
+    // Capas de visualización recomendadas para el experimento (escalas de vectores recalculadas)
+    const ui = EXP_UI[def.id] || {};
+    Object.keys(app.renderer.viz).forEach((k) => (app.renderer.viz[k] = !!(ui.viz && ui.viz[k])));
+    app.renderer.resetVizScales();
+    syncVizCheckboxes(app);
+    if (ui.select) app.input.selectEntity(ui.select(ctx));
+
+    app.syncGlobalParamsUI();
+    app.updateReferenceFrameUI();
+    app.updateDynamicParametersUI();
+    app.updateTimelineUI();
+    if (app.tableManager) {
+      app.tableManager.updateTargetList();
+      app.tableManager.clearTable();
+    }
+    if (ui.graph) {
+      const g = ui.graph(ctx);
+      app.graph.setSelection(g.id, g.k1, g.k2);
+    } else {
+      app.graph.updateTargetList();
+      app.graph.clear();
+    }
+    app.showGuide(def.title, def.category, def.guide, ctx);
+    app.centerView();
+    app.updateZoomUI(app.renderer.camera.zoom);
+    app.updateTelemetry();
+    app.renderer.render(engine, app.input);
+  };
+
+  app.showWelcome = () => {
+    app.currentExperiment = null;
+    app.showGuide(WELCOME_GUIDE.title, WELCOME_GUIDE.category, WELCOME_GUIDE.guide, null);
+  };
+
+  /** Dispara el lanzador y registra el proyectil en el montaje */
+  app.fireLauncher = (launcher) => {
+    launcher.fire(engine);
+    app.input.triggerSceneModified();
+    if (app.graph && app.currentExperiment && app.currentExperiment.def.id === "tiro_parabolico") {
+      const body = launcher.lastShot.body;
+      app.graph.setSelection(body.id, "vx", "vy");
+    }
+  };
+
+  // Pantallas estrechas (móvil): los paneles arrancan minimizados para dejar ver el lienzo
+  if (window.innerWidth <= 640) {
+    [["telemetry-panel", "btn-minimize-telemetry"], ["hud-panel", "btn-minimize-panel"], ["timescale-panel", "btn-minimize-timescale"]].forEach(([pid, bid]) => {
+      const p = $(pid);
+      if (p) p.classList.add("is-minimized");
+      const b = $(bid);
+      if (b) b.textContent = "□";
+    });
+  }
+
+  // Refresco periódico de la tabla teoría vs. medición
+  setInterval(() => app.refreshGuide(), 250);
+}
+
+/* ==========================================================================
+   MENÚS
+   ========================================================================== */
+function initDropdown(dropdownId, toggleId, closeOthers, closeOnItem) {
+  const dd = $(dropdownId);
+  const toggle = $(toggleId);
+  if (!dd || !toggle) return;
+  toggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeOthers(dropdownId);
+    dd.classList.toggle("is-open");
+    toggle.setAttribute("aria-expanded", dd.classList.contains("is-open"));
+  });
+  document.addEventListener("click", (e) => {
+    if (!dd.contains(e.target)) {
+      dd.classList.remove("is-open");
+      toggle.setAttribute("aria-expanded", "false");
+    }
+  });
+  if (closeOnItem) {
+    dd.addEventListener("click", (e) => {
+      if (e.target.closest(".dropdown-item")) {
+        dd.classList.remove("is-open");
+        toggle.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+}
+
+function buildExperimentsMenu(app) {
+  const menu = $("experiments-menu");
+  if (!menu) return;
+  const active = EXPERIMENTS.filter((e) => !e.disabled);
+  const item = (e) => {
+    return `<button class="dropdown-item" data-exp="${e.id}" type="button" title="${escapeHtml(e.guide.objetivo)}">
+      <span class="item-icon">${e.icon || "•"}</span><span class="item-text">${escapeHtml(e.title)}</span>
+    </button>`;
+  };
+  menu.innerHTML = AREAS.map((area) => {
+    const cats = area.categories.map((cat) => {
+      const items = active.filter((e) => e.category === cat);
+      if (!items.length) return "";
+      return `<div class="menu-category"><div class="menu-category-title">${escapeHtml(cat)}</div>${items.map(item).join("")}</div>`;
+    }).join("");
+    return `<div class="menu-area-column"><div class="menu-area-title">${escapeHtml(area.title)}</div>${cats}</div>`;
+  }).join("");
+  menu.querySelectorAll("[data-exp]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      $("dropdown-experiments").classList.remove("is-open");
+      app.loadExperiment(btn.dataset.exp);
+    });
+  });
+}
+
+const VIZ_STORAGE_KEY = "lab-fisica.viz";
+const VIZ_SHORTCUTS = { v: "velocity", a: "acceleration", t: "trails", f: "freeBody", l: "fieldLines", e: "equipotentials" };
+
+function saveVizPrefs(app) {
+  try {
+    if (!app.currentExperiment) localStorage.setItem(VIZ_STORAGE_KEY, JSON.stringify(app.renderer.viz));
+  } catch (err) { /* almacenamiento no disponible: se ignora */ }
+}
+
+function setVizLayer(app, key, on) {
+  app.renderer.viz[key] = on;
+  if (key === "velocity" || key === "acceleration" || key === "freeBody") app.renderer.resetVizScales();
+  syncVizCheckboxes(app);
+  saveVizPrefs(app);
+}
+
+function initVizToggles(app) {
+  // Preferencias del modo libre recordadas entre sesiones (por navegador)
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIZ_STORAGE_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      Object.keys(app.renderer.viz).forEach((k) => { if (k in saved) app.renderer.viz[k] = !!saved[k]; });
+    }
+  } catch (err) { /* sin preferencias guardadas */ }
+
+  document.querySelectorAll("#viz-menu input[data-viz]").forEach((chk) => {
+    chk.addEventListener("change", () => setVizLayer(app, chk.dataset.viz, chk.checked));
+  });
+
+  // Atajos de teclado: V, A, T, F, L, E (no actúan mientras se escribe en un campo)
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement ? document.activeElement.tagName : "";
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    const key = VIZ_SHORTCUTS[e.key.toLowerCase()];
+    if (!key) return;
+    e.preventDefault();
+    setVizLayer(app, key, !app.renderer.viz[key]);
+  });
+  syncVizCheckboxes(app);
+}
+
+function syncVizCheckboxes(app) {
+  document.querySelectorAll("#viz-menu input[data-viz]").forEach((chk) => {
+    chk.checked = !!app.renderer.viz[chk.dataset.viz];
+  });
+  const btn = $("btn-viz-toggle");
+  if (btn) btn.classList.toggle("active", Object.values(app.renderer.viz).some(Boolean));
+}
+
+/* ==========================================================================
+   PARÁMETROS GLOBALES (gravedad, choques, rozamiento)
+   ========================================================================== */
+function initGlobalLabParams(app) {
+  const engine = app.engine;
+  const sRest = $("slider-restitution");
+  const sFric = $("slider-floor-friction");
+  const chk = $("chk-collisions");
+  if (sRest) sRest.addEventListener("input", (e) => {
+    engine.restitution = parseFloat(e.target.value);
+    $("val-restitution").textContent = engine.restitution.toFixed(2);
+  });
+  if (sFric) sFric.addEventListener("input", (e) => {
+    engine.floorFriction = parseFloat(e.target.value);
+    $("val-floor-friction").textContent = engine.floorFriction.toFixed(2);
+  });
+  if (chk) chk.addEventListener("change", (e) => {
+    engine.collisionsEnabled = e.target.checked;
+  });
+  document.querySelectorAll("#gravity-presets .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const g = parseFloat(btn.dataset.g);
+      engine.setGravity(g, engine.isPaused);
+      app.syncGlobalParamsUI(g);
+      if (engine.isPaused) engine.saveSnapshot();
+    });
+  });
+
+  app.syncGlobalParamsUI = (gOverride) => {
+    const g = gOverride !== undefined ? gOverride : (engine.targetGravityVal !== undefined ? engine.targetGravityVal : engine.gravityVal);
+    const sG = $("slider-gravity");
+    if (sG) sG.value = g;
+    const vG = $("val-gravity");
+    if (vG) vG.textContent = `${g.toFixed(2)} m/s²`;
+    document.querySelectorAll("#gravity-presets .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.g) - g) < 0.005));
+    const sC = $("slider-damping");
+    if (sC) sC.value = engine.defaultDamping;
+    const vC = $("val-damping");
+    if (vC) vC.textContent = `${engine.defaultDamping.toFixed(2)} N·s/m`;
+    if (sRest) sRest.value = engine.restitution;
+    $("val-restitution").textContent = engine.restitution.toFixed(2);
+    if (sFric) sFric.value = engine.floorFriction;
+    $("val-floor-friction").textContent = engine.floorFriction.toFixed(2);
+    if (chk) chk.checked = engine.collisionsEnabled;
+  };
+  app.syncGlobalParamsUI();
+}
+
+/* ==========================================================================
+   GUÍA DEL EXPERIMENTO
+   ========================================================================== */
+function initGuide(app) {
+  const panel = $("guide-panel");
+  const btnTool = $("btn-tool-guide");
+  const btnClose = $("btn-close-guide");
+  const btnReload = $("btn-guide-reload");
+  const setVisible = (v) => {
+    if (!panel) return;
+    panel.classList.toggle("is-hidden", !v);
+    if (btnTool) btnTool.classList.toggle("active", v);
+    if (v) app.refreshGuide();
+  };
+  if (btnTool) btnTool.addEventListener("click", () => setVisible(panel.classList.contains("is-hidden")));
+  if (btnClose) btnClose.addEventListener("click", () => setVisible(false));
+  if (btnReload) btnReload.addEventListener("click", () => {
+    if (app.currentExperiment) app.loadExperiment(app.currentExperiment.def.id);
+  });
+
+  app.showGuide = (title, category, guide, ctx) => {
+    app._guide = { guide, ctx };
+    $("guide-title").textContent = title.toUpperCase();
+    $("guide-badge").textContent = category;
+    $("guide-objetivo").textContent = guide.objetivo;
+    $("guide-teoria").textContent = guide.teoria;
+    $("guide-ecuaciones").innerHTML = (guide.ecuaciones || []).map((e) => `<span class="eq">${escapeHtml(e)}</span>`).join("");
+    $("guide-pasos").innerHTML = (guide.pasos || []).map((p) => `<li>${escapeHtml(p)}</li>`).join("");
+    if (btnReload) btnReload.classList.toggle("is-hidden", !app.currentExperiment);
+    // En pantallas bajas la bienvenida arranca minimizada para no tapar el lienzo
+    const compact = (!app.currentExperiment && window.innerHeight < 860) || window.innerWidth <= 640;
+    if (panel) panel.classList.toggle("is-minimized", compact);
+    const gb = $("guide-body");
+    if (gb) gb.scrollTop = 0;
+    const minBtn = $("btn-minimize-guide");
+    if (minBtn) minBtn.textContent = compact ? "□" : "—";
+    setVisible(true);
+  };
+
+  app.refreshGuide = () => {
+    if (!app._guide || !panel || panel.classList.contains("is-hidden") || panel.classList.contains("is-minimized")) return;
+    const body = $("guide-compare-body");
+    if (!body) return;
+    let rows = [];
+    try {
+      rows = app._guide.guide.live ? app._guide.guide.live(app.engine, app._guide.ctx) : [];
+    } catch (err) {
+      rows = [];
+    }
+    body.innerHTML = rows.map((r) => `<tr><td>${escapeHtml(r.label)}</td><td class="theo">${escapeHtml(String(r.theo))}</td><td class="meas">${escapeHtml(String(r.meas))}</td></tr>`).join("") ||
+      `<tr class="table-empty-row"><td colspan="3">Sin magnitudes comparables.</td></tr>`;
+  };
+}
+
+/* ==========================================================================
+   INSPECTOR DE LOS OBJETOS DEL LABORATORIO
+   ========================================================================== */
+const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple"];
+
+function initLabInspector(app) {
+  const engine = app.engine;
+  const ent = () => app.editingEntity || app.input.selectedEntity;
+  const modified = (e) => {
+    app.hasModifiedSetup = true;
+    if (engine.isPaused) engine.saveSnapshot();
+    if (e) app.updateInspectorValues(e);
+    app.renderer.render(engine, app.input);
+  };
+  const bindRange = (id, type, fn) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("input", (e) => {
+      const target = ent();
+      if (!target || (Array.isArray(type) ? !type.includes(target.type) : target.type !== type)) return;
+      fn(target, parseFloat(e.target.value));
+      modified(target);
+    });
+  };
+
+  // ---- Masa: carga y condición inicial ----
+  bindRange("slider-insp-charge", "body", (b, v) => (b.charge = v));
+  bindRange("slider-insp-v0", "body", (b, v) => (b.v0Speed = v));
+  bindRange("slider-insp-v0angle", "body", (b, v) => (b.v0Angle = v));
+  document.querySelectorAll("#inspector-v0-presets .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const b = ent();
+      if (!b || b.type !== "body") return;
+      b.v0Angle = parseFloat(btn.dataset.angle);
+      if (!(b.v0Speed > 0)) b.v0Speed = 2.0;
+      modified(b);
+    });
+  });
+
+  // ---- Amortiguador ----
+  bindRange("slider-insp-damper-c", "damper", (d, v) => d.setCoefficient(v));
+
+  // ---- Carga fija ----
+  bindRange("slider-insp-fcharge", "charge", (q, v) => (q.charge = v));
+
+  // ---- Astro ----
+  bindRange("slider-insp-att-mass", "attractor", (a, v) => (a.massKg = v * 1e11));
+  bindRange("slider-insp-att-radius", "attractor", (a, v) => (a.radius = v));
+
+  // ---- Lanzador ----
+  bindRange("slider-insp-launcher-angle", "launcher", (l, v) => (l.angleDeg = v));
+  bindRange("slider-insp-launcher-speed", "launcher", (l, v) => (l.speed = v));
+  bindRange("slider-insp-launcher-mass", "launcher", (l, v) => (l.projMass = v));
+  const chkTheory = $("chk-insp-launcher-theory");
+  if (chkTheory) chkTheory.addEventListener("change", (e) => {
+    const l = ent();
+    if (l && l.type === "launcher") {
+      l.showTheory = e.target.checked;
+      app.renderer.render(engine, app.input);
+    }
+  });
+  const btnFire = $("btn-insp-launcher-fire");
+  if (btnFire) btnFire.addEventListener("click", () => {
+    const l = ent();
+    if (l && l.type === "launcher") app.fireLauncher(l);
+  });
+  const btnClearProj = $("btn-insp-launcher-clear");
+  if (btnClearProj) btnClearProj.addEventListener("click", () => {
+    engine.nodes.filter((n) => n.isProjectile).forEach((n) => engine.removeNode(n));
+    app.input.triggerSceneModified();
+  });
+
+  // ---- Fluido ----
+  const presetBox = $("inspector-fluid-presets");
+  if (presetBox) {
+    presetBox.innerHTML = FLUID_PRESETS.map((f) => `<button type="button" class="preset-btn" data-rho="${f.density}" data-name="${f.name}">${f.name}</button>`).join("");
+    presetBox.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const t = ent();
+        if (!t || t.type !== "fluid") return;
+        t.density = parseFloat(btn.dataset.rho);
+        t.fluidName = btn.dataset.name;
+        modified(t);
+      });
+    });
+  }
+  bindRange("slider-insp-fluid-rho", "fluid", (t, v) => {
+    t.density = v;
+    const match = FLUID_PRESETS.find((f) => Math.abs(f.density - v) < 3);
+    t.fluidName = match ? match.name : "Fluido";
+  });
+  bindRange("slider-insp-fluid-cd", "fluid", (t, v) => (t.dragCoeff = v));
+  bindRange("slider-insp-fluid-h", "fluid", (t, v) => (t.height = Math.min(v, engine.sheet.height - 2 * engine.sheet.padding - 60)));
+  bindRange("slider-insp-fluid-w", "fluid", (t, v) => {
+    t.width = Math.min(v, engine.sheet.width - engine.sheet.padding - t.x);
+  });
+
+  // ---- Fotopuerta ----
+  document.querySelectorAll("#inspector-gate-presets .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const g = ent();
+      if (!g || g.type !== "photogate") return;
+      g.angleDeg = parseFloat(btn.dataset.angle);
+      g.resetReadings();
+      modified(g);
+    });
+  });
+  bindRange("slider-insp-gate-len", "photogate", (g, v) => {
+    g.beamLength = v;
+    g.resetReadings();
+  });
+  const btnGateReset = $("btn-insp-gate-reset");
+  if (btnGateReset) btnGateReset.addEventListener("click", () => {
+    const g = ent();
+    if (g && g.type === "photogate") g.resetReadings();
+  });
+
+  // ---- Masa: valores exactos (masas muy pequeñas o cargas grandes) ----
+  const numMass = $("num-insp-mass");
+  if (numMass) numMass.addEventListener("change", (e) => {
+    const b = ent();
+    const v = parseFloat(e.target.value);
+    if (b && b.type === "body" && v > 0) { b.setMass(v, engine.isPaused); modified(b); }
+  });
+  const numCharge = $("num-insp-charge");
+  if (numCharge) numCharge.addEventListener("change", (e) => {
+    const b = ent();
+    const v = parseFloat(e.target.value);
+    if (b && b.type === "body" && !isNaN(v)) { b.charge = v; modified(b); }
+  });
+
+  // ---- Placas paralelas ----
+  bindRange("slider-insp-ef-mag", "efield", (r, v) => (r.magnitude = v));
+  document.querySelectorAll("#inspector-ef-dir .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const r = ent();
+    if (r && r.type === "efield") { r.direction = btn.dataset.dir; modified(r); }
+  }));
+
+  // ---- Campo magnético ----
+  bindRange("slider-insp-bf", "bfield", (r, v) => (r.bz = v));
+  document.querySelectorAll("#inspector-bf-sign .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const r = ent();
+    if (r && r.type === "bfield") { r.bz = Math.abs(r.bz || 1) * parseFloat(btn.dataset.sign); modified(r); }
+  }));
+
+  // ---- Cuerda tensa ----
+  bindRange("slider-insp-str-f", "string", (st, v) => (st.frequency = v));
+  bindRange("slider-insp-str-a", "string", (st, v) => (st.amplitude = v));
+  bindRange("slider-insp-str-t", "string", (st, v) => (st.tension = v));
+  bindRange("slider-insp-str-mu", "string", (st, v) => (st.mu = v));
+  bindRange("slider-insp-str-g", "string", (st, v) => (st.damping = v));
+  bindRange("slider-insp-str-l", "string", (st, v) => {
+    st.length = Math.min(v, engine.sheet.width - engine.sheet.padding - st.x0 - 50);
+    st.setRest();
+  });
+  document.querySelectorAll("#inspector-str-left .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const st = ent();
+    if (!st || st.type !== "string") return;
+    if (btn.dataset.left === "pulse") st.sendPulse(engine.simulationTime);
+    else st.leftMode = btn.dataset.left;
+    modified(st);
+  }));
+  document.querySelectorAll("#inspector-str-right .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const st = ent();
+    if (st && st.type === "string") { st.rightMode = btn.dataset.right; modified(st); }
+  }));
+  document.querySelectorAll("#inspector-str-harm .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const st = ent();
+    if (!st || st.type !== "string") return;
+    st.leftMode = "sine";
+    st.frequency = st.harmonic(parseInt(btn.dataset.n, 10), engine.pixelsPerMeter);
+    st.envelope.fill(0);
+    modified(st);
+  }));
+  const btnPulse = $("btn-insp-str-pulse");
+  if (btnPulse) btnPulse.addEventListener("click", () => {
+    const st = ent();
+    if (st && st.type === "string") { st.sendPulse(engine.simulationTime); app.updateInspectorValues(st); }
+  });
+  const btnRest = $("btn-insp-str-rest");
+  if (btnRest) btnRest.addEventListener("click", () => {
+    const st = ent();
+    if (st && st.type === "string") { st.setRest(); modified(st); }
+  });
+
+  // ---- Cubeta de ondas ----
+  bindRange("slider-insp-rip-f", "ripple", (t, v) => { t.frequency = v; t.intensity.fill(0); });
+  bindRange("slider-insp-rip-c", "ripple", (t, v) => { t.speed = v; t.intensity.fill(0); });
+  bindRange("slider-insp-rip-d", "ripple", (t, v) => { t.separation = v; t.buildWalls(); t.intensity.fill(0); });
+  bindRange("slider-insp-rip-a", "ripple", (t, v) => { t.slitWidth = v; t.buildWalls(); t.intensity.fill(0); });
+  bindRange("slider-insp-rip-ph", "ripple", (t, v) => { t.phase = (v * Math.PI) / 180; t.intensity.fill(0); });
+  document.querySelectorAll("#inspector-rip-mode .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const t = ent();
+    if (t && t.type === "ripple") { t.setMode(btn.dataset.mode); modified(t); }
+  }));
+  const chkInt = $("chk-insp-rip-int");
+  if (chkInt) chkInt.addEventListener("change", (e) => {
+    const t = ent();
+    if (t && t.type === "ripple") t.showIntensity = e.target.checked;
+  });
+  const chkTh = $("chk-insp-rip-th");
+  if (chkTh) chkTh.addEventListener("change", (e) => {
+    const t = ent();
+    if (t && t.type === "ripple") t.showTheory = e.target.checked;
+  });
+  const btnRipClear = $("btn-insp-rip-clear");
+  if (btnRipClear) btnRipClear.addEventListener("click", () => {
+    const t = ent();
+    if (t && t.type === "ripple") t.clear();
+  });
+
+  // ---- Ampliación del inspector original ----
+  const baseOpen = app.openInspector.bind(app);
+  app.openInspector = (entity) => {
+    if (!entity) return;
+    LAB_SECTIONS.forEach((id) => $(id) && $(id).classList.add("is-hidden"));
+    baseOpen(entity);
+    const title = $("inspector-title");
+    const badge = $("inspector-badge");
+    const show = (sec, t, b) => {
+      if ($(sec)) $(sec).classList.remove("is-hidden");
+      if (title) title.textContent = t;
+      if (badge) badge.textContent = b;
+    };
+    switch (entity.type) {
+      case "pulley": show("inspector-sec-pulley", entity.isStatic ? "POLEA FIJA" : "POLEA MÓVIL", "POLEA"); break;
+      case "damper": show("inspector-sec-damper", "AMORTIGUADOR", "VISCOSO"); break;
+      case "charge": show("inspector-sec-charge", "CARGA FIJA", "COULOMB"); break;
+      case "attractor": show("inspector-sec-attractor", "ASTRO CENTRAL", "NEWTON"); break;
+      case "launcher": show("inspector-sec-launcher", "LANZADOR", "PROYECTIL"); break;
+      case "fluid": show("inspector-sec-fluid", "TANQUE DE FLUIDO", "ARQUÍMEDES"); break;
+      case "photogate": show("inspector-sec-photogate", "FOTOPUERTA", "SENSOR"); break;
+      case "ruler": show("inspector-sec-ruler", "CINTA MÉTRICA", "MEDIDA"); break;
+      case "efield": show("inspector-sec-efield", "PLACAS PARALELAS", "CAMPO E"); break;
+      case "bfield": show("inspector-sec-bfield", "CAMPO MAGNÉTICO", "LORENTZ"); break;
+      case "string": show("inspector-sec-string", "CUERDA TENSA", "ONDA 1D"); break;
+      case "ripple": show("inspector-sec-ripple", "CUBETA DE ONDAS", "ONDA 2D"); break;
+      case "body":
+        if (entity.charge && title) title.textContent = entity.mass < 0.1 ? "PARTÍCULA CARGADA" : "ESFERA CARGADA";
+        break;
+      default: break;
+    }
+    app.updateInspectorValues(entity);
+  };
+
+  const baseUpdate = app.updateInspectorValues.bind(app);
+  app.updateInspectorValues = (entity) => {
+    if (!entity) return;
+    baseUpdate(entity);
+    updateLabInspectorValues(app, entity);
+  };
+}
+
+function setText(id, txt) {
+  const el = $(id);
+  if (el) el.textContent = txt;
+}
+
+function setVal(id, v) {
+  const el = $(id);
+  if (el && document.activeElement !== el) el.value = v;
+}
+
+function fx(v, d = 2) {
+  return v === null || v === undefined || !isFinite(v) ? "—" : v.toFixed(d);
+}
+
+function updateLabInspectorValues(app, e) {
+  const engine = app.engine;
+  const ppm = engine.pixelsPerMeter;
+  switch (e.type) {
+    case "body": {
+      setVal("num-insp-mass", +e.mass.toPrecision(4));
+      setVal("num-insp-charge", e.charge || 0);
+      setVal("slider-insp-charge", e.charge || 0);
+      setText("val-insp-charge", e.charge ? `${e.charge > 0 ? "+" : ""}${Math.abs(e.charge) >= 1000 ? (e.charge / 1000).toFixed(2) + " mC" : e.charge.toFixed(0) + " µC"}` : "0 µC");
+      if (e.mass < 0.1) setText("val-insp-mass", `${(e.mass * 1000).toFixed(2)} g`);
+      setVal("slider-insp-v0", e.v0Speed || 0);
+      setText("val-insp-v0", `${(e.v0Speed || 0).toFixed(2)} m/s`);
+      setVal("slider-insp-v0angle", e.v0Angle || 0);
+      setText("val-insp-v0angle", `${(e.v0Angle || 0).toFixed(0)}°`);
+      setText("val-insp-body-acc", `${(Math.hypot(e.aMeasX || 0, e.aMeasY || 0) / ppm).toFixed(2)} m/s²`);
+      setText("val-insp-body-p", `${(e.mass * e.velocity.mag() / ppm).toFixed(2)} kg·m/s`);
+      setText("val-insp-body-rho", `${e.getDensity ? e.getDensity(ppm).toFixed(0) : "—"} kg/m³`);
+      break;
+    }
+    case "damper":
+      setVal("slider-insp-damper-c", e.coefficient);
+      setText("val-insp-damper-c", `${e.coefficient.toFixed(1)} N·s/m`);
+      setText("val-insp-damper-v", `${fx(e.relSpeed)} m/s`);
+      setText("val-insp-damper-f", `${fx(e.currentForce)} N`);
+      setText("val-insp-damper-p", `${fx(e.power)} W`);
+      break;
+    case "charge":
+      setVal("slider-insp-fcharge", e.charge);
+      setText("val-insp-fcharge", `${e.charge > 0 ? "+" : ""}${e.charge.toFixed(0)} µC`);
+      setText("val-insp-fcharge-e", `${(K_COULOMB * Math.abs(e.charge) * 1e-6).toExponential(2)} N/C`);
+      break;
+    case "attractor": {
+      setVal("slider-insp-att-mass", e.massKg / 1e11);
+      const exp = Math.floor(Math.log10(e.massKg));
+      setText("val-insp-att-mass", `${(e.massKg / Math.pow(10, exp)).toFixed(2)}×10^${exp} kg`);
+      setVal("slider-insp-att-radius", e.radius);
+      setText("val-insp-att-radius", `${e.radius} px (${(e.radius / ppm).toFixed(2)} m)`);
+      setText("val-insp-att-mu", `${(G_NEWTON * e.massKg).toFixed(2)} m³/s²`);
+      setText("val-insp-att-vc", `${Math.sqrt((G_NEWTON * e.massKg) / 2).toFixed(2)} m/s`);
+      setText("val-insp-att-T", e.periods.length ? `${e.periods[e.periods.length - 1].toFixed(3)} s` : "—");
+      break;
+    }
+    case "launcher": {
+      setVal("slider-insp-launcher-angle", e.angleDeg);
+      setText("val-insp-launcher-angle", `${e.angleDeg.toFixed(0)}°`);
+      setVal("slider-insp-launcher-speed", e.speed);
+      setText("val-insp-launcher-speed", `${e.speed.toFixed(1)} m/s`);
+      setVal("slider-insp-launcher-mass", e.projMass);
+      setText("val-insp-launcher-mass", `${e.projMass.toFixed(1)} kg`);
+      const chk = $("chk-insp-launcher-theory");
+      if (chk) chk.checked = e.showTheory;
+      const s = e.lastShot;
+      setText("val-insp-launcher-h", s ? `${s.maxH.toFixed(2)} m` : "—");
+      setText("val-insp-launcher-r", s && s.range !== null ? `${s.range.toFixed(2)} m` : "—");
+      setText("val-insp-launcher-t", s && s.tFlight !== null ? `${s.tFlight.toFixed(3)} s` : "—");
+      break;
+    }
+    case "fluid":
+      setVal("slider-insp-fluid-rho", e.density);
+      setText("val-insp-fluid-rho", `${e.density.toFixed(0)} kg/m³ (${e.fluidName})`);
+      setVal("slider-insp-fluid-cd", e.dragCoeff);
+      setText("val-insp-fluid-cd", e.dragCoeff.toFixed(2));
+      setVal("slider-insp-fluid-h", e.height);
+      setText("val-insp-fluid-h", `${(e.height / ppm).toFixed(2)} m`);
+      setVal("slider-insp-fluid-w", e.width);
+      setText("val-insp-fluid-w", `${(e.width / ppm).toFixed(2)} m`);
+      setText("val-insp-fluid-p", `${(e.density * engine.gravityVal * e.height / ppm).toFixed(0)} Pa (manométrica)`);
+      document.querySelectorAll("#inspector-fluid-presets .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.rho) - e.density) < 1));
+      break;
+    case "photogate":
+      setVal("slider-insp-gate-len", e.beamLength);
+      setText("val-insp-gate-len", `${e.beamLength} px`);
+      setText("val-insp-gate-n", `${e.crossings.length}`);
+      setText("val-insp-gate-tb", e.lastBlockTime !== null ? `${e.lastBlockTime.toFixed(4)} s` : "—");
+      setText("val-insp-gate-v", e.lastGateSpeed !== null ? `${e.lastGateSpeed.toFixed(3)} m/s` : "—");
+      setText("val-insp-gate-dt", e.interval !== null ? `${e.interval.toFixed(4)} s` : "—");
+      setText("val-insp-gate-T", e.period !== null ? `${e.period.toFixed(4)} s` : "—");
+      setText("val-insp-gate-list", e.crossings.length ? e.crossings.slice(-4).map((c) => c.t.toFixed(3)).join(", ") + " s" : "—");
+      document.querySelectorAll("#inspector-gate-presets .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.angle) - e.angleDeg) < 1));
+      break;
+    case "ruler": {
+      const dx = (e.p2.x - e.p1.x) / ppm;
+      const dy = -(e.p2.y - e.p1.y) / ppm;
+      setText("val-insp-ruler-d", `${Math.hypot(dx, dy).toFixed(3)} m`);
+      setText("val-insp-ruler-dxy", `${dx.toFixed(3)} / ${dy.toFixed(3)} m`);
+      setText("val-insp-ruler-ang", `${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1)}°`);
+      break;
+    }
+    case "efield": {
+      setVal("slider-insp-ef-mag", e.magnitude);
+      setText("val-insp-ef-mag", `${e.magnitude.toFixed(1)} N/C`);
+      const d = e.gapPx / ppm;
+      setText("val-insp-ef-d", `${d.toFixed(2)} m`);
+      setText("val-insp-ef-dv", `${(e.magnitude * d).toFixed(2)} V`);
+      document.querySelectorAll("#inspector-ef-dir .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.dir === e.direction));
+      break;
+    }
+    case "bfield":
+      setVal("slider-insp-bf", e.bz);
+      setText("val-insp-bf", `${Math.abs(e.bz).toFixed(2)} T ${e.bz >= 0 ? "(saliente ⊙)" : "(entrante ⊗)"}`);
+      document.querySelectorAll("#inspector-bf-sign .preset-btn").forEach((b) => b.classList.toggle("active", Math.sign(parseFloat(b.dataset.sign)) === Math.sign(e.bz || 1)));
+      break;
+    case "string": {
+      setVal("slider-insp-str-f", e.frequency);
+      setText("val-insp-str-f", `${e.frequency.toFixed(3)} Hz`);
+      setVal("slider-insp-str-a", e.amplitude);
+      setText("val-insp-str-a", `${e.amplitude.toFixed(3)} m`);
+      setVal("slider-insp-str-t", e.tension);
+      setText("val-insp-str-t", `${e.tension.toFixed(1)} N`);
+      setVal("slider-insp-str-mu", e.mu);
+      setText("val-insp-str-mu", `${e.mu.toFixed(3)} kg/m`);
+      setVal("slider-insp-str-g", e.damping);
+      setText("val-insp-str-g", `${e.damping.toFixed(2)} 1/s`);
+      setVal("slider-insp-str-l", e.length);
+      setText("val-insp-str-l", `${(e.length / ppm).toFixed(2)} m`);
+      setText("val-insp-str-v", `${e.speed.toFixed(3)} m/s`);
+      setText("val-insp-str-lam", e.frequency > 0 ? `${(e.speed / e.frequency).toFixed(3)} m` : "—");
+      setText("val-insp-str-f1", `${e.harmonic(1, ppm).toFixed(3)} Hz`);
+      const vm = e.measuredSpeed(ppm);
+      setText("val-insp-str-vm", vm ? `${vm.toFixed(3)} m/s` : "—");
+      setText("val-insp-str-e", `${e.energy(ppm, engine._subDt).total.toFixed(4)} J`);
+      document.querySelectorAll("#inspector-str-left .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.left === e.leftMode));
+      document.querySelectorAll("#inspector-str-right .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.right === e.rightMode));
+      document.querySelectorAll("#inspector-str-harm .preset-btn").forEach((b) => b.classList.toggle("active", e.leftMode === "sine" && Math.abs(e.harmonic(parseInt(b.dataset.n, 10), ppm) - e.frequency) < 1e-3));
+      break;
+    }
+    case "ripple": {
+      setVal("slider-insp-rip-f", e.frequency);
+      setText("val-insp-rip-f", `${e.frequency.toFixed(2)} Hz`);
+      setVal("slider-insp-rip-c", e.speed);
+      setText("val-insp-rip-c", `${e.speed.toFixed(2)} m/s`);
+      setVal("slider-insp-rip-d", e.separation);
+      setText("val-insp-rip-d", `${e.separation.toFixed(2)} m`);
+      setVal("slider-insp-rip-a", e.slitWidth);
+      setText("val-insp-rip-a", `${e.slitWidth.toFixed(2)} m`);
+      setVal("slider-insp-rip-ph", Math.round((e.phase * 180) / Math.PI));
+      setText("val-insp-rip-ph", `${Math.round((e.phase * 180) / Math.PI)}°`);
+      const ci = $("chk-insp-rip-int");
+      if (ci) ci.checked = e.showIntensity;
+      const ct = $("chk-insp-rip-th");
+      if (ct) ct.checked = e.showTheory;
+      setText("val-insp-rip-lam", `${e.wavelength.toFixed(3)} m`);
+      setText("val-insp-rip-cond", e.mode === "single_slit" ? "mínimos: a·senθ = mλ" : (e.mode === "one_source" ? "frentes circulares" : "máximos: d·senθ = mλ"));
+      document.querySelectorAll("#inspector-rip-mode .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === e.mode));
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
