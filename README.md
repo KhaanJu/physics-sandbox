@@ -35,7 +35,7 @@ npm install            # Capacitor y esbuild (una sola vez)
 npm run android:apk    # genera www/, sincroniza y compila el APK de depuración
 ```
 
-El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk` (instalable con `adb install -r` o copiándolo al teléfono). Para publicar en Google Play: `npm run android:release` (genera un `.aab`; antes hay que configurar una clave de firma en `android/app/build.gradle`).
+El APK de depuración queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 - `npm run build:www` — sólo genera `www/` (bundle y CSS minificados, manifiesto e iconos).
 - `npx cap open android` — abre el proyecto en Android Studio.
