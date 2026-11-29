@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
   <title>Laboratorio de Física 2D</title>
   <meta name="description" content="Laboratorio interactivo de física: construye montajes, mide y compara con la teoría.">
-  <link rel="stylesheet" href="style.css?v=lab31">
+  <link rel="stylesheet" href="style.css?v=lab36">
 </head>
 <body>
 
@@ -869,6 +869,11 @@
       <span class="tool-label">Referencia</span>
     </button>
 
+    <button class="tool-btn" id="btn-tool-settings" title="Configuración del laboratorio" aria-label="Configuración" type="button">
+      <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg></span>
+      <span class="tool-label">Ajustes</span>
+    </button>
+
     <!-- Ayuda: abre la guía del experimento actual (o la bienvenida) sólo cuando se pide -->
     <button class="tool-btn tool-help" id="btn-tool-guide" title="Recorrido breve por el laboratorio" aria-label="Ayuda" type="button">?</button>
   </nav>
@@ -1127,6 +1132,56 @@
     </div>
   </aside>
 
+  <aside class="hud-panel settings-panel is-hidden" id="settings-panel" aria-label="Configuración del laboratorio">
+    <div class="panel-header" id="settings-header" title="Arrastra desde aquí para mover la ventana">
+      <div class="panel-header-left">
+        <span class="drag-handle-grip" title="Arrastrar ventana">⋮⋮</span>
+        <span class="panel-header-title">CONFIGURACIÓN</span>
+      </div>
+      <div class="panel-header-right">
+        <button class="panel-ctrl-btn" id="btn-minimize-settings" title="Minimizar / Expandir ventana" aria-label="Minimizar ventana" type="button">—</button>
+        <button class="panel-ctrl-btn panel-close-btn" id="btn-close-settings" title="Cerrar [Esc]" aria-label="Cerrar ventana" type="button">✕</button>
+      </div>
+    </div>
+    <div class="panel-body rf-body" id="settings-body">
+      <section class="rf-section">
+        <div class="rf-head"><span>Colocar objetos</span></div>
+        <label class="st-row" title="Al elegir un objeto puedes colocar varios seguidos; la mano o Esc terminan">
+          <span><b>Colocación continua</b><small>Seguir colocando el mismo objeto hasta pulsar la mano</small></span>
+          <input type="checkbox" class="st-switch" data-setting="continuousPlacement">
+        </label>
+        <label class="st-row" title="Líneas punteadas al coincidir en x o en y con otro objeto (Alt las desactiva al momento)">
+          <span><b>Guías de alineación</b><small>Ajustar en horizontal y vertical con otros objetos</small></span>
+          <input type="checkbox" class="st-switch" data-setting="alignGuides">
+        </label>
+        <label class="st-row" title="Ajusta el objeto a la misma distancia de otros dos y muestra las cotas">
+          <span><b>Centrar entre objetos</b><small>Punto medio entre dos objetos, con sus distancias</small></span>
+          <input type="checkbox" class="st-switch" data-setting="midpointSnap">
+        </label>
+      </section>
+      <section class="rf-section">
+        <div class="rf-head"><span>Simulación</span></div>
+        <div class="st-label">Precisión del cálculo</div>
+        <div class="rf-seg rf-seg-3" id="st-precision" role="group" aria-label="Precisión del cálculo">
+          <button type="button" class="preset-btn" data-substeps="8" title="8 subpasos por fotograma: más ligera en equipos lentos">Rápida</button>
+          <button type="button" class="preset-btn" data-substeps="16" title="16 subpasos por fotograma (recomendada)">Normal</button>
+          <button type="button" class="preset-btn" data-substeps="32" title="32 subpasos por fotograma: choques y resortes rígidos más exactos">Alta</button>
+        </div>
+      </section>
+      <section class="rf-section">
+        <div class="rf-head"><span>Idioma</span></div>
+        <div class="rf-seg rf-seg-2" id="st-lang" role="group" aria-label="Idioma">
+          <button type="button" class="preset-btn" data-lang="es" lang="es">Español</button>
+          <button type="button" class="preset-btn" data-lang="en" lang="en">English</button>
+        </div>
+      </section>
+      <section class="rf-section">
+        <button type="button" class="schematic-btn btn-clear-full st-reset" id="btn-settings-reset" title="Volver a los valores de fábrica de esta ventana">Restablecer ajustes</button>
+      </section>
+    </div>
+  </aside>
+
+
   <!-- Panel de Parámetros Deslizable por toda la pantalla y Minimizable -->
   <aside class="hud-panel" id="hud-panel" aria-label="Panel de configuración física">
     <div class="panel-header" id="panel-header" title="Arrastra desde aquí para mover el panel por la pantalla">
@@ -1270,6 +1325,6 @@
     <span class="coord-tag">Y:</span> <span id="cursor-coord-y">+0.00 m</span>
   </div>
 
-  <script src="bundle.js?v=lab31"></script>
+  <script src="bundle.js?v=lab36"></script>
 </body>
 </html>

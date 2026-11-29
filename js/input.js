@@ -26,6 +26,8 @@ export class InputController {
 
     // Herramientas disponibles: 'select', 'anchor', 'mass', 'slider', 'motorized_slider', 'pulley', 'mobile_pulley', 'spring', 'rod', 'rope', 'pulley_rope', 'delete'
     this.activeTool = "select";
+    // Preferencias del usuario (panel de Configuración)
+    this.prefs = { continuousPlacement: true, alignGuides: true, midpointSnap: true };
 
     // Estados de interacción
     this.hoveredNode = null;
@@ -232,7 +234,7 @@ export class InputController {
    */
   computeAlignment(movingPts, exclude = [], disabled = false) {
     this.alignGuides = [];
-    if (disabled || !movingPts.length || !this.engine) return { dx: 0, dy: 0 };
+    if (disabled || !(this.prefs.alignGuides || this.prefs.midpointSnap) || !movingPts.length || !this.engine) return { dx: 0, dy: 0 };
     const zoom = this.renderer ? this.renderer.camera.zoom : 1;
     const T = 7 / zoom;
     const ex = new Set(exclude);
@@ -240,30 +242,67 @@ export class InputController {
     // Sólo objetos reales y visibles en pantalla (no el centro de la hoja, instrumentos ocultos u objetos lejanos)
     const V = this.renderer && this.renderer.viewRect ? this.renderer.viewRect() : null;
     const visible = (p) => !V || (p.x >= V.l && p.x <= V.r && p.y >= V.t && p.y <= V.b);
-    for (const n of this.engine.nodes) if (!ex.has(n)) targets.push(...this.alignPointsOf(n).filter(visible));
+    // Centro de cada objeto visible (para centrar entre dos objetos)
+    const centers = [];
+    const addObj = (o) => {
+      const ps = this.alignPointsOf(o).filter(visible);
+      if (!ps.length) return;
+      targets.push(...ps);
+      centers.push({ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.y, 0) / ps.length });
+    };
+    for (const n of this.engine.nodes) if (!ex.has(n)) addObj(n);
     for (const inst of this.engine.instruments || []) {
       if (ex.has(inst) || inst.hidden) continue;
-      targets.push(...this.alignPointsOf(inst).filter(visible));
+      addObj(inst);
     }
     if (!targets.length) return { dx: 0, dy: 0 };
 
     let bestX = null;
     let bestY = null;
-    for (const m of movingPts) {
+    for (const m of this.prefs.alignGuides ? movingPts : []) {
       for (const t of targets) {
         const ddx = t.x - m.x;
         const ddy = t.y - m.y;
-        if (Math.abs(ddx) < T && (!bestX || Math.abs(ddx) < Math.abs(bestX))) bestX = ddx;
-        if (Math.abs(ddy) < T && (!bestY || Math.abs(ddy) < Math.abs(bestY))) bestY = ddy;
+        if (Math.abs(ddx) < T && (bestX === null || Math.abs(ddx) < Math.abs(bestX))) bestX = ddx;
+        if (Math.abs(ddy) < T && (bestY === null || Math.abs(ddy) < Math.abs(bestY))) bestY = ddy;
       }
+    }
+
+    // Punto medio entre dos objetos: el objeto que se mueve queda a la misma distancia de ambos
+    const mc = { x: movingPts.reduce((s, p) => s + p.x, 0) / movingPts.length, y: movingPts.reduce((s, p) => s + p.y, 0) / movingPts.length };
+    let midX = null, midY = null, mid2 = null;
+    const C = centers.length > 40 ? centers.slice(0, 40) : centers;
+    const minGap = 4 * T;
+    for (let i = 0; this.prefs.midpointSnap && i < C.length; i++) {
+      for (let j = i + 1; j < C.length; j++) {
+        const A = C[i], B = C[j];
+        const Mx = (A.x + B.x) / 2, My = (A.y + B.y) / 2;
+        const ddx = Mx - mc.x, ddy = My - mc.y;
+        const spanX = Math.abs(B.x - A.x) > minGap, spanY = Math.abs(B.y - A.y) > minGap;
+        // Punto medio exacto (los dos ejes a la vez)
+        if (spanX && spanY && Math.hypot(ddx, ddy) < T * 1.4 && (!mid2 || Math.hypot(ddx, ddy) < mid2.d)) mid2 = { A, B, dx: ddx, dy: ddy, d: Math.hypot(ddx, ddy) };
+        // Centrado sólo en x (entre dos objetos separados horizontalmente)
+        if (spanX && Math.abs(ddx) < T && Math.min(A.x, B.x) < mc.x && mc.x < Math.max(A.x, B.x) && (!midX || Math.abs(ddx) < Math.abs(midX.d))) midX = { A, B, d: ddx };
+        if (spanY && Math.abs(ddy) < T && Math.min(A.y, B.y) < mc.y && mc.y < Math.max(A.y, B.y) && (!midY || Math.abs(ddy) < Math.abs(midY.d))) midY = { A, B, d: ddy };
+      }
+    }
+    const spacing = [];
+    if (mid2) {
+      bestX = mid2.dx; bestY = mid2.dy;
+      spacing.push({ kind: "mid", A: mid2.A, B: mid2.B });
+    } else {
+      if (midX && (bestX === null || Math.abs(midX.d) <= Math.abs(bestX) + 0.5)) { bestX = midX.d; spacing.push({ kind: "eqx", A: midX.A, B: midX.B }); }
+      if (midY && (bestY === null || Math.abs(midY.d) <= Math.abs(bestY) + 0.5)) { bestY = midY.d; spacing.push({ kind: "eqy", A: midY.A, B: midY.B }); }
     }
     const dx = bestX || 0;
     const dy = bestY || 0;
+    const ppm = this.engine.pixelsPerMeter || 100;
+    for (const g of spacing) { g.M = { x: mc.x + dx, y: mc.y + dy }; g.ppm = ppm; }
     // Guías: una línea por coordenada alineada, desde el objeto movido hasta los objetos con los que coincide
     const eps = 0.5;
     const vx = new Map();
     const hy = new Map();
-    for (const m0 of movingPts) {
+    for (const m0 of this.prefs.alignGuides ? movingPts : []) {
       const m = { x: m0.x + dx, y: m0.y + dy };
       for (const t of targets) {
         if (bestX !== null && Math.abs(t.x - m.x) < eps) {
@@ -282,8 +321,14 @@ export class InputController {
     }
     for (const g of vx.values()) this.alignGuides.push({ kind: "v", x: g.x, a: g.y1, b: g.y2, pts: g.pts });
     for (const g of hy.values()) this.alignGuides.push({ kind: "h", y: g.y, a: g.x1, b: g.x2, pts: g.pts });
+    this.alignGuides.push(...spacing);
 
     return { dx, dy };
+  }
+
+  /** Tras colocar o conectar: sigue la herramienta (colocación continua) o vuelve a la mano */
+  afterPlacement() {
+    if (!this.prefs.continuousPlacement) this.setTool("select");
   }
 
   /** Herramientas que colocan un objeto con un clic (se alinean al colocarlas) */
@@ -360,7 +405,7 @@ export class InputController {
     if (!created) return true;
     if (isInstrument) this.engine.addInstrument(created);
     this.triggerSceneModified();
-    this.setTool("select");
+    this.afterPlacement();
     this.selectEntity(created);
     if (tool === "ruler") {
       // Clic y arrastre para tender la cinta métrica
@@ -544,8 +589,8 @@ export class InputController {
           });
           this.engine.addNode(anchor);
           this.triggerSceneModified();
-          // Regresar de inmediato a la mano (arrastrar) y seleccionar el soporte para editarlo
-          this.setTool("select");
+          // Seleccionar el soporte para editarlo (la herramienta sigue activa)
+          this.afterPlacement();
           this.selectEntity(anchor);
         }
         return;
@@ -567,7 +612,7 @@ export class InputController {
           });
           this.engine.addNode(slider);
           this.triggerSceneModified();
-          this.setTool("select");
+          this.afterPlacement();
           this.selectEntity(slider);
           // Sujetar la plataforma para permitir desplazarla de inmediato
           this.draggedNode = slider;
@@ -600,7 +645,7 @@ export class InputController {
           });
           this.engine.addNode(slider);
           this.triggerSceneModified();
-          this.setTool("select");
+          this.afterPlacement();
           this.selectEntity(slider);
           this.draggedNode = slider;
           slider.isDragging = true;
@@ -633,7 +678,7 @@ export class InputController {
         });
         this.engine.addNode(body);
         this.triggerSceneModified();
-        this.setTool("select");
+        this.afterPlacement();
         this.selectEntity(body);
         // Sujetar la masa para permitir arrastrarla de inmediato si se mantiene el puntero
         this.draggedNode = body;
@@ -696,8 +741,8 @@ export class InputController {
             }
             this.triggerSceneModified();
             this.selectedNodeA = null;
-            // Regresar a la mano tras conectar con éxito y seleccionar el nuevo conector
-            this.setTool("select");
+            // Seleccionar el nuevo conector (la herramienta sigue activa para conectar más)
+            this.afterPlacement();
             if (newConn) this.selectEntity(newConn);
           } else if (targetNode === this.selectedNodeA) {
             // Clic en el mismo nodo: deseleccionar sin salir de la herramienta
@@ -740,7 +785,7 @@ export class InputController {
           this.triggerSceneModified();
           this.selectedRopeNodes = [];
           this.selectedNodeA = null;
-          this.setTool("select");
+          this.afterPlacement();
           this.selectEntity(newConn);
         }
         return;

@@ -3,6 +3,8 @@ import path from "path";
 
 const files = [
   "js/features.js",
+  "js/i18n_en.js",
+  "js/i18n.js",
   "js/vector.js",
   "js/entities.js",
   "js/lab_entities.js",
@@ -19,6 +21,7 @@ const files = [
   "js/table.js",
   "js/graph.js",
   "js/experiments.js",
+  "js/settings.js",
   "js/lab_ui.js",
   "js/main.js"
 ];

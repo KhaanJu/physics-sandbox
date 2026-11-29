@@ -1990,3 +1990,63 @@ html, body {
   #dropdown-experiments .dropdown-menu.mega-menu { top: 58px; max-height: calc(100dvh - 150px); overflow-y: auto; }
   .viz-menu { position: fixed; left: 12px; right: 12px; top: 58px; }
 }
+
+/* ---------- Configuración ---------- */
+.settings-panel {
+  top: 72px;
+  left: calc(50% - 150px);
+  right: auto;
+  width: 300px;
+  max-width: 95vw;
+  z-index: 38;
+}
+.settings-panel.is-minimized { width: auto; }
+.rf-seg-3 { grid-template-columns: repeat(3, 1fr); }
+.st-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.st-row b { display: block; font-size: 11px; }
+.st-row small { display: block; margin-top: 2px; font-size: 10px; color: var(--accent-gray); line-height: 1.3; }
+.st-label {
+  margin: 4px 0 6px;
+  font-size: 10px;
+  color: var(--accent-gray);
+}
+.st-label ~ .st-label { margin-top: 12px; }
+/* Interruptor minimalista */
+.st-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid var(--line-color);
+  background: #fff;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.st-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  background: var(--line-color);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.st-switch:checked { background: var(--line-color); }
+.st-switch:checked::after { transform: translateX(14px); background: #fff; }
+.st-switch:focus-visible { outline: 2px solid #1565c0; outline-offset: 2px; }
+.st-reset { width: 100%; }
+@media (max-width: 640px) {
+  #settings-panel { top: 64px; left: 8px !important; right: auto !important; width: calc(100vw - 16px); max-height: calc(100vh - 140px); overflow-y: auto; }
+  #settings-panel.is-minimized { width: auto; }
+}

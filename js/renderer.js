@@ -1718,6 +1718,7 @@ export class Renderer {
     ctx.lineWidth = 1 / z;
     ctx.setLineDash([5 / z, 4 / z]);
     for (const g of guides) {
+      if (g.kind === "mid" || g.kind === "eqx" || g.kind === "eqy") continue;
       ctx.beginPath();
       if (g.kind === "v") {
         ctx.moveTo(g.x, g.a - ext);
@@ -1732,6 +1733,7 @@ export class Renderer {
     ctx.fillStyle = "#e91e63";
     const m = 2.5 / z;
     for (const g of guides) {
+      if (!g.pts) continue;
       for (const p of g.pts) {
         ctx.beginPath();
         ctx.moveTo(p.x - m, p.y - m); ctx.lineTo(p.x + m, p.y + m);
@@ -1739,6 +1741,66 @@ export class Renderer {
         ctx.stroke();
       }
     }
+    for (const g of guides) if (g.M) this.drawSpacingGuide(g, z);
+    ctx.restore();
+  }
+
+  /** Cotas de distancia igual: el objeto que se mueve queda centrado entre otros dos */
+  drawSpacingGuide(g, z) {
+    const ctx = this.ctx;
+    const { A, B, M } = g;
+    const col = "#e91e63";
+    const fmt = (px) => {
+      const m = px / (g.ppm || 100);
+      return m >= 1 ? m.toFixed(2) + " m" : (m * 100).toFixed(1) + " cm";
+    };
+    const tick = 5 / z;
+    // Segmento con topes en los extremos y rótulo con la distancia
+    const dim = (P, Q) => {
+      const L = Math.hypot(Q.x - P.x, Q.y - P.y);
+      if (L < 1e-6) return;
+      const ux = (Q.x - P.x) / L, uy = (Q.y - P.y) / L;
+      const nx = -uy * tick, ny = ux * tick;
+      ctx.beginPath();
+      ctx.moveTo(P.x, P.y); ctx.lineTo(Q.x, Q.y);
+      ctx.moveTo(P.x + nx, P.y + ny); ctx.lineTo(P.x - nx, P.y - ny);
+      ctx.moveTo(Q.x + nx, Q.y + ny); ctx.lineTo(Q.x - nx, Q.y - ny);
+      ctx.stroke();
+      const cx = (P.x + Q.x) / 2 + nx * 2.4, cy = (P.y + Q.y) / 2 + ny * 2.4;
+      const txt = fmt(L);
+      ctx.font = `${11 / z}px system-ui, sans-serif`;
+      const w = ctx.measureText(txt).width + 8 / z, h = 15 / z;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+      ctx.strokeRect(cx - w / 2, cy - h / 2, w, h);
+      ctx.fillStyle = col;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(txt, cx, cy);
+    };
+    const thin = (P, Q) => { ctx.save(); ctx.setLineDash([3 / z, 3 / z]); ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(Q.x, Q.y); ctx.stroke(); ctx.restore(); };
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.2 / z;
+    ctx.setLineDash([]);
+    if (g.kind === "mid") {
+      dim(A, M); dim(M, B);
+    } else if (g.kind === "eqx") {
+      // Cotas horizontales a la altura del objeto centrado
+      const y = M.y;
+      const a = { x: A.x, y }, b = { x: B.x, y };
+      if (Math.abs(A.y - y) > 1) thin(A, a);
+      if (Math.abs(B.y - y) > 1) thin(B, b);
+      dim(a.x < b.x ? a : b, M); dim(M, a.x < b.x ? b : a);
+    } else {
+      const x = M.x;
+      const a = { x, y: A.y }, b = { x, y: B.y };
+      if (Math.abs(A.x - x) > 1) thin(A, a);
+      if (Math.abs(B.x - x) > 1) thin(B, b);
+      dim(a.y < b.y ? a : b, M); dim(M, a.y < b.y ? b : a);
+    }
+    // Marca del punto medio
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(M.x, M.y, 3 / z, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 

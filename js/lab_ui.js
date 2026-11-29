@@ -106,6 +106,8 @@ export function installLabUI(app) {
   initGuide(app);
   initTour(app);
   initKeyboardValues(app);
+  app.setupDraggableWindow("settings-panel", "settings-header", "btn-minimize-settings");
+  initSettings(app);
 
   app.currentExperiment = null;
 
@@ -409,7 +411,7 @@ function initGlobalLabParams(app) {
    ========================================================================== */
 const TOUR_STEPS = [
   { sel: ".toolbar", title: "Barra de herramientas", text: "Desde aquí se construye, se mide y se visualiza todo. Pasa el puntero sobre un botón para ver qué hace." },
-  { sel: "#btn-add-toggle", title: "Agregar", text: "Elige un objeto (cuerpos, soportes, conectores, cargas, campos, instrumentos) y haz clic en la hoja para colocarlo. Las guías punteadas ayudan a alinearlo; Alt las desactiva." },
+  { sel: "#btn-add-toggle", title: "Agregar", text: "Elige un objeto (cuerpos, soportes, conectores, cargas, campos, instrumentos) y haz clic en la hoja para colocarlo; puedes colocar varios seguidos hasta pulsar la mano. Las guías punteadas lo alinean o lo centran entre otros dos; Alt las desactiva." },
   { sel: "#btn-experiments-toggle", title: "Experimentos", text: "Carga un montaje listo de mecánica, ondas o electromagnetismo, con su teoría y la comparación teoría–medición." },
   { sel: "#canvas", title: "La hoja", text: "Arrastra un objeto para moverlo. Doble clic (en pantallas táctiles, doble toque o mantener pulsado) abre su ventana para editar valores con la barra o escribiéndolos. Rueda o pellizco: zoom. Arrastrar el fondo: mover la vista.", area: "center" },
   { sel: "#btn-tool-delete", title: "Borrar", text: "Actívalo y toca los objetos que quieras quitar. También puedes seleccionar uno y pulsar Supr." },
@@ -420,6 +422,7 @@ const TOUR_STEPS = [
   { sel: "#timescale-panel", title: "Control del tiempo", text: "Reproducir o pausar (Espacio), avanzar o retroceder fotograma a fotograma, rebobinar, reiniciar y elegir la velocidad." },
   { sel: "#telemetry-panel", title: "Telemetría", text: "Energía cinética, potencial y mecánica del conjunto y momento lineal, en vivo. Los paneles se mueven arrastrando su cabecera y se minimizan con — (quedan como una burbuja; tócala para abrirla)." },
   { sel: "#hud-panel", title: "Parámetros globales", text: "Gravedad (con presets Tierra, Luna, Marte, Júpiter, 0 g), amortiguamiento del aire, restitución de los choques, rozamiento con el suelo y choques entre masas. También «Limpiar lienzo»." },
+  { sel: "#btn-tool-settings", title: "Ajustes", text: "Colocación continua, guías de alineación y centrado entre objetos, precisión del cálculo e idioma (español o inglés). Se guardan en este dispositivo." },
   { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras. Con un experimento cargado, «Ver guía» abre su teoría y sus pasos." }
 ];
 

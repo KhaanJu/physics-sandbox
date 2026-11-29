@@ -1471,8 +1471,8 @@ export class DataTableManager {
 
   /** Texto de la tabla separado por tabuladores (se pega directo en una hoja de cálculo) */
   toTSV() {
-    const lines = [this.columns.map((c) => c.label).join("\t")];
-    for (const row of this.rows) lines.push(this.columns.map((c) => (row[c.key] !== undefined ? row[c.key] : "")).join("\t"));
+    const lines = [this.columns.map((c) => I18N.t(c.label)).join("\t")];
+    for (const row of this.rows) lines.push(this.columns.map((c) => (row[c.key] !== undefined ? I18N.t(row[c.key]) : "")).join("\t"));
     return lines.join("\n");
   }
 
@@ -1509,12 +1509,12 @@ export class DataTableManager {
   exportCSV() {
     if (this.rows.length === 0) return this.flash("Tabla vacía");
 
-    const headers = this.columns.map(c => `"${c.label.replace(/"/g, '""')}"`);
+    const headers = this.columns.map(c => `"${I18N.t(c.label).replace(/"/g, '""')}"`);
     const csvLines = [headers.join(",")];
 
     for (const row of this.rows) {
       const line = this.columns.map(c => {
-        const val = row[c.key] !== undefined ? row[c.key] : "";
+        const val = row[c.key] !== undefined ? I18N.t(row[c.key]) : "";
         return `"${val}"`;
       });
       csvLines.push(line.join(","));

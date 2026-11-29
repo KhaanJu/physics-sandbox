@@ -427,7 +427,7 @@ export class GraphPanel {
     const keys = ["t"];
     if (this.xKey !== "t") keys.push(this.xKey);
     for (const k of this.series) if (!keys.includes(k)) keys.push(k);
-    const head = keys.map((k) => `"${(k === "t" ? "t (s)" : this.labels[k] || k).replace(/"/g, '""')}"`).join(",");
+    const head = keys.map((k) => `"${I18N.t(k === "t" ? "t (s)" : this.labels[k] || k).replace(/"/g, '""')}"`).join(",");
     const rows = this.keyRows(keys);
     const lines = [head];
     for (const r of rows) {
