@@ -2,11 +2,14 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
   <title>Laboratorio de Física 2D</title>
   <meta name="description" content="Laboratorio interactivo de física: construye montajes, mide y compara con la teoría.">
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=lab3">
+  <link rel="stylesheet" href="style.css?v=lab17">
 </head>
 <body>
 
@@ -46,6 +49,15 @@
             <span class="param-val" id="val-insp-radius">20 px</span>
           </div>
           <input type="range" id="slider-insp-radius" min="8" max="36" step="1" value="20">
+        </div>
+
+        <div class="insp-chips">
+          <label class="rf-chip" title="La masa queda inmóvil en su posición (como un soporte), conservando su masa y su carga">
+            <input type="checkbox" id="chk-insp-pin"><span class="rf-chip-icon">◉</span><span>Fijar</span>
+          </label>
+          <label class="rf-chip" title="Mostrar u ocultar la trayectoria de esta masa">
+            <input type="checkbox" id="chk-insp-trail"><span class="rf-chip-icon">⋯</span><span>Trayectoria</span>
+          </label>
         </div>
 
         <div class="inspector-section-label" style="margin-top: 10px;">Carga</div>
@@ -94,10 +106,10 @@
           <span class="param-val" id="val-insp-anchor-angle">-90° (Techo)</span>
         </div>
         <div class="timescale-presets" id="inspector-anchor-presets" style="margin-top: 6px;">
-          <button type="button" class="preset-btn" data-angle="-90" title="Montaje en techo (-90°)">⬆ Techo</button>
-          <button type="button" class="preset-btn" data-angle="0" title="Montaje pared der (0°)">➡ Pared Der</button>
-          <button type="button" class="preset-btn" data-angle="90" title="Montaje en suelo (+90°)">⬇ Suelo</button>
-          <button type="button" class="preset-btn" data-angle="180" title="Montaje pared izq (180°)">⬅ Pared Izq</button>
+          <button type="button" class="preset-btn" data-angle="-90" title="Montaje en techo (-90°)">↑ Techo</button>
+          <button type="button" class="preset-btn" data-angle="0" title="Montaje pared der (0°)">→ Pared Der</button>
+          <button type="button" class="preset-btn" data-angle="90" title="Montaje en suelo (+90°)">↓ Suelo</button>
+          <button type="button" class="preset-btn" data-angle="180" title="Montaje pared izq (180°)">← Pared Izq</button>
         </div>
         <div class="control-group" style="margin-top: 10px;">
           <div class="control-label">
@@ -160,7 +172,7 @@
             <span>Longitud (<span class="param-sym">L</span>)</span>
             <span class="param-val" id="val-insp-rail-length">4.00 m</span>
           </div>
-          <input type="range" id="slider-insp-rail-length" min="150" max="800" step="10" value="400">
+          <input type="range" id="slider-insp-rail-length" data-unit-scale="ppm" min="150" max="800" step="10" value="400">
         </div>
 
         <div class="control-group">
@@ -230,7 +242,7 @@
             <span>Longitud natural (<span class="param-sym">L₀</span>)</span>
             <span class="param-val" id="val-insp-restlength">1.70 m</span>
           </div>
-          <input type="range" id="slider-insp-restlength" min="50" max="350" step="5" value="170">
+          <input type="range" id="slider-insp-restlength" data-unit-scale="ppm" min="50" max="350" step="5" value="170">
         </div>
         <div class="inspector-telemetry-mini">
           <div class="mini-row"><span>Deformación Δx:</span> <span id="val-insp-spring-dx">0.00 m</span></div>
@@ -245,7 +257,7 @@
             <span>Longitud geométrica (<span class="param-sym">L</span>)</span>
             <span class="param-val" id="val-insp-length">1.50 m</span>
           </div>
-          <input type="range" id="slider-insp-length" min="50" max="400" step="5" value="150">
+          <input type="range" id="slider-insp-length" data-unit-scale="ppm" min="50" max="400" step="5" value="150">
         </div>
         <div class="inspector-telemetry-mini">
           <div class="mini-row"><span>Tipo:</span> <span id="val-insp-conn-type">Varilla Rígida</span></div>
@@ -259,7 +271,7 @@
             <span>Longitud total (<span class="param-sym">L_total</span>)</span>
             <span class="param-val" id="val-insp-pulley-rope-len">3.50 m</span>
           </div>
-          <input type="range" id="slider-insp-pulley-rope-len" min="20" max="1200" step="5" value="350">
+          <input type="range" id="slider-insp-pulley-rope-len" data-unit-scale="ppm" min="20" max="1200" step="5" value="350">
         </div>
         <div class="inspector-telemetry-mini">
           <div class="mini-row"><span>Tensión estimada:</span> <span id="val-insp-pulley-rope-tension">0.00 N</span></div>
@@ -294,10 +306,10 @@
             <span class="param-val" id="val-insp-pulley-angle">-90° (Techo)</span>
           </div>
           <div class="timescale-presets" id="inspector-pulley-presets" style="margin-top: 4px;">
-            <button type="button" class="preset-btn" data-angle="-90">⬆ Techo</button>
-            <button type="button" class="preset-btn" data-angle="0">➡ Pared</button>
-            <button type="button" class="preset-btn" data-angle="90">⬇ Suelo</button>
-            <button type="button" class="preset-btn" data-angle="180">⬅ Pared</button>
+            <button type="button" class="preset-btn" data-angle="-90">↑ Techo</button>
+            <button type="button" class="preset-btn" data-angle="0">→ Pared</button>
+            <button type="button" class="preset-btn" data-angle="90">↓ Suelo</button>
+            <button type="button" class="preset-btn" data-angle="180">← Pared</button>
           </div>
           <input type="range" id="slider-insp-pulley-angle" min="-180" max="180" step="5" value="-90" style="margin-top: 6px;">
         </div>
@@ -362,7 +374,7 @@
 
       <!-- 10. Editor de Lanzador de proyectiles -->
       <div class="inspector-props is-hidden" id="inspector-sec-launcher">
-        <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-launcher-fire" style="margin: 0 0 10px 0; font-weight: 700;">🔥 Disparar proyectil</button>
+        <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-launcher-fire" style="margin: 0 0 10px 0; font-weight: 700;">Disparar proyectil</button>
         <div class="control-group">
           <div class="control-label">
             <span>Ángulo (<span class="param-sym">θ</span>)</span>
@@ -391,7 +403,7 @@
         <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-launcher-clear">Retirar proyectiles</button>
         <div class="inspector-telemetry-mini">
           <div class="mini-row"><span>Último disparo — h_máx:</span> <span id="val-insp-launcher-h">—</span></div>
-          <div class="mini-row"><span>Alcance hasta el suelo:</span> <span id="val-insp-launcher-r">—</span></div>
+          <div class="mini-row"><span>Alcance:</span> <span id="val-insp-launcher-r">—</span></div>
           <div class="mini-row"><span>Tiempo de vuelo:</span> <span id="val-insp-launcher-t">—</span></div>
         </div>
       </div>
@@ -419,14 +431,14 @@
             <span>Profundidad</span>
             <span class="param-val" id="val-insp-fluid-h">2.40 m</span>
           </div>
-          <input type="range" id="slider-insp-fluid-h" min="60" max="700" step="5" value="240">
+          <input type="range" id="slider-insp-fluid-h" data-unit-scale="ppm" min="60" max="700" step="5" value="240">
         </div>
         <div class="control-group">
           <div class="control-label">
             <span>Ancho</span>
             <span class="param-val" id="val-insp-fluid-w">3.60 m</span>
           </div>
-          <input type="range" id="slider-insp-fluid-w" min="120" max="1300" step="10" value="360">
+          <input type="range" id="slider-insp-fluid-w" data-unit-scale="ppm" min="120" max="1300" step="10" value="360">
         </div>
         <div class="inspector-telemetry-mini">
           <div class="mini-row"><span>Presión en el fondo:</span> <span id="val-insp-fluid-p">0 Pa</span></div>
@@ -460,10 +472,56 @@
 
       <!-- 13. Cinta métrica -->
       <div class="inspector-props is-hidden" id="inspector-sec-ruler">
+        <div class="rf-fields ruler-fields">
+          <label class="rf-field" for="num-insp-ruler-len"><span>d</span><input type="number" id="num-insp-ruler-len" class="schematic-num-input" step="0.01" min="0" title="Longitud de la cinta (m)"><span class="rf-unit">m</span></label>
+          <label class="rf-field" for="num-insp-ruler-ang"><span>θ</span><input type="number" id="num-insp-ruler-ang" class="schematic-num-input" step="1" title="Ángulo con +X (°)"><span class="rf-unit">°</span></label>
+        </div>
         <div class="inspector-telemetry-mini" style="margin-top: 0;">
           <div class="mini-row"><span>Distancia d:</span> <span id="val-insp-ruler-d">—</span></div>
           <div class="mini-row"><span>Δx / Δy:</span> <span id="val-insp-ruler-dxy">—</span></div>
           <div class="mini-row"><span>Ángulo con +X:</span> <span id="val-insp-ruler-ang">—</span></div>
+        </div>
+      </div>
+
+      <!-- Capacitor de placas paralelas + capacímetro -->
+      <div class="inspector-props is-hidden" id="inspector-sec-capacitor">
+        <div class="control-group">
+          <div class="control-label">
+            <span>Área de cada placa (<span class="param-sym">A</span>)</span>
+            <span class="param-val" id="val-insp-cap-area">5000 mm²</span>
+          </div>
+          <input type="range" id="slider-insp-cap-area" min="1000" max="50000" step="100" value="5000">
+        </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Separación (<span class="param-sym">d</span>)</span>
+            <span class="param-val" id="val-insp-cap-gap">0.5 mm</span>
+          </div>
+          <input type="range" id="slider-insp-cap-gap" min="0.5" max="10" step="0.1" value="0.5">
+        </div>
+        <div class="inspector-section-label" style="margin-top: 10px;">Dieléctrico</div>
+        <div class="timescale-presets cap-grid-3" id="inspector-cap-diel">
+          <button type="button" class="preset-btn" data-diel="air">Aire</button>
+          <button type="button" class="preset-btn" data-diel="mica">Mica</button>
+          <button type="button" class="preset-btn" data-diel="paper">Papel</button>
+          <button type="button" class="preset-btn" data-diel="paraffin">Parafina</button>
+          <button type="button" class="preset-btn" data-diel="porcelain">Porcelana</button>
+          <button type="button" class="preset-btn" data-diel="glass">Vidrio</button>
+        </div>
+        <div class="inspector-section-label" style="margin-top: 10px;">Escala del capacímetro</div>
+        <div class="timescale-presets cap-grid-4" id="inspector-cap-range">
+          <button type="button" class="preset-btn" data-range="-1">OFF</button>
+          <button type="button" class="preset-btn" data-range="0">200 pF</button>
+          <button type="button" class="preset-btn" data-range="1">2000 pF</button>
+          <button type="button" class="preset-btn" data-range="2">20 nF</button>
+          <button type="button" class="preset-btn" data-range="3">200 nF</button>
+          <button type="button" class="preset-btn" data-range="4">2 µF</button>
+          <button type="button" class="preset-btn" data-range="5">20 µF</button>
+          <button type="button" class="preset-btn" data-range="6">200 µF</button>
+        </div>
+        <div class="inspector-telemetry-mini">
+          <div class="mini-row"><span>Lectura:</span> <span id="val-insp-cap-read">—</span></div>
+          <div class="mini-row"><span>Resolución:</span> <span id="val-insp-cap-res">—</span></div>
         </div>
       </div>
 
@@ -561,7 +619,7 @@
             <span>Longitud (<span class="param-sym">L</span>)</span>
             <span class="param-val" id="val-insp-str-l">6.00 m</span>
           </div>
-          <input type="range" id="slider-insp-str-l" min="200" max="1100" step="10" value="600">
+          <input type="range" id="slider-insp-str-l" data-unit-scale="ppm" min="200" max="1100" step="10" value="600">
         </div>
         <div class="inspector-section-label" style="margin-top: 8px;">Extremo</div>
         <div class="timescale-presets" id="inspector-str-right">
@@ -634,7 +692,7 @@
 
       <!-- Botón de eliminación -->
       <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-delete" style="margin-top: 12px; border-color: #d32f2f; color: #d32f2f;" title="Eliminar este objeto del montaje">
-        <span>🗑 Eliminar Objeto</span>
+        <span>Eliminar Objeto</span>
       </button>
     </div>
   </aside>
@@ -643,7 +701,7 @@
   <nav class="toolbar" aria-label="Herramientas del Sandbox">
     <!-- Mano / Arrastrar (herramienta activa por defecto) -->
     <button class="tool-btn active" id="btn-tool-hand" data-tool="select" title="Mano para interactuar y arrastrar (Activa por defecto)">
-      <span class="tool-icon">✋</span>
+      <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5v10.5l2.8-2.6 2 4.1 1.6-.8-2-4h3.9z"/></svg></span>
       <span class="tool-label">Arrastrar</span>
     </button>
 
@@ -652,7 +710,7 @@
     <!-- Menú plegable para agregar objetos (clasificado por categorías) -->
     <div class="dropdown" id="dropdown-add">
       <button class="tool-btn dropdown-toggle" id="btn-add-toggle" title="Agregar objetos al lienzo, organizados por categorías" aria-expanded="false" type="button">
-        <span class="tool-icon">➕</span>
+        <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3 8h10"/></svg></span>
         <span id="add-toggle-text">Agregar</span>
         <span class="dropdown-chevron">▾</span>
       </button>
@@ -669,7 +727,7 @@
             <span class="item-icon">⏥</span><span class="item-text">Riel / Plano Inclinado</span>
           </button>
           <button class="dropdown-item" data-tool="motorized_slider" type="button" title="Actuador lineal con vaivén armónico">
-            <span class="item-icon">⚙</span><span class="item-text">Riel Motorizado</span>
+            <span class="item-icon">⇋</span><span class="item-text">Riel Motorizado</span>
           </button>
         </div>
         <div class="menu-category">
@@ -687,7 +745,7 @@
         <div class="menu-category">
           <div class="menu-category-title">Conectores</div>
           <button class="dropdown-item" data-tool="spring" type="button" title="Une dos nodos: ley de Hooke">
-            <span class="item-icon">〰</span><span class="item-text">Resorte</span>
+            <span class="item-icon">∼</span><span class="item-text">Resorte</span>
           </button>
           <button class="dropdown-item" data-tool="damper" type="button" title="Une dos nodos: amortiguador viscoso">
             <span class="item-icon">⫴</span><span class="item-text">Amortiguador</span>
@@ -716,6 +774,9 @@
           <button class="dropdown-item" data-tool="bfield" type="button" title="Región de campo magnético uniforme perpendicular al plano">
             <span class="item-icon">⊙</span><span class="item-text">Campo Magnético (B)</span>
           </button>
+          <button class="dropdown-item" data-tool="capacitor" type="button" title="Capacitor de placas paralelas con capacímetro digital: C = κ·ε₀·A/d">
+            <span class="item-icon">⊣⊢</span><span class="item-text">Capacitor y Capacímetro</span>
+          </button>
         </div>
         <div class="menu-category">
           <div class="menu-category-title">Medios ondulatorios</div>
@@ -735,7 +796,7 @@
             <span class="item-icon">⦚</span><span class="item-text">Fotopuerta</span>
           </button>
           <button class="dropdown-item" data-tool="ruler" type="button" title="Clic y arrastra para medir distancias">
-            <span class="item-icon">📏</span><span class="item-text">Cinta Métrica</span>
+            <span class="item-icon">⟷</span><span class="item-text">Cinta Métrica</span>
           </button>
         </div>
       </div>
@@ -744,7 +805,7 @@
     <!-- Menú de experimentos guiados -->
     <div class="dropdown" id="dropdown-experiments">
       <button class="tool-btn dropdown-toggle" id="btn-experiments-toggle" title="Cargar un experimento guiado con su teoría" aria-expanded="false" type="button">
-        <span class="tool-icon">🧪</span>
+        <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h4M7 2.5v4L3.6 12.6a1 1 0 0 0 .9 1.4h7a1 1 0 0 0 .9-1.4L9 6.5v-4M5 10h6"/></svg></span>
         <span class="tool-label">Experimentos</span>
         <span class="dropdown-chevron">▾</span>
       </button>
@@ -755,7 +816,7 @@
 
     <!-- Botón de Borrar Objetos -->
     <button class="tool-btn btn-delete" id="btn-tool-delete" data-tool="delete" title="Eliminar nodo, conector o instrumento" type="button">
-      <span class="tool-icon">✕</span>
+      <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></span>
       <span class="tool-label">Borrar</span>
     </button>
 
@@ -763,20 +824,20 @@
 
     <!-- Botón Tabla de Datos Temporales (idea a futuro: oculto por FEATURES.dataTable) -->
     <button class="tool-btn" id="btn-tool-table" title="Tabla de datos frente al tiempo" type="button">
-      <span class="tool-icon">📊</span>
+      <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11v9h-11zM2.5 6.5h11M2.5 9.5h11M6.5 3.5v9"/></svg></span>
       <span class="tool-label">Tabla</span>
     </button>
 
     <!-- Botón Gráfica en tiempo real -->
     <button class="tool-btn" id="btn-tool-graph" title="Gráfica en tiempo real de una magnitud frente al tiempo" type="button">
-      <span class="tool-icon">📈</span>
+      <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5v11h11M4.5 11l3-4 2.5 2 3.5-5"/></svg></span>
       <span class="tool-label">Gráfica</span>
     </button>
 
     <!-- Menú de capas de visualización -->
     <div class="dropdown" id="dropdown-viz">
       <button class="tool-btn dropdown-toggle" id="btn-viz-toggle" title="Mostrar vectores, trayectorias, fuerzas y campos" aria-expanded="false" type="button">
-        <span class="tool-icon">👁</span>
+        <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg></span>
         <span class="tool-label">Visualizar</span>
         <span class="dropdown-chevron">▾</span>
       </button>
@@ -797,15 +858,12 @@
 
     <!-- Botón Sistema de Referencia Global -->
     <button class="tool-btn" id="btn-tool-ref-frame" title="Sistema de referencia: origen, escala y nivel cero de energía potencial" type="button">
-      <span class="tool-icon">📐</span>
+      <span class="tool-icon"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13V2.5M3.5 13H14M2 4l1.5-1.5L5 4M12.5 11.5 14 13l-1.5 1.5"/></svg></span>
       <span class="tool-label">Referencia</span>
     </button>
 
-    <!-- Botón Guía del experimento -->
-    <button class="tool-btn" id="btn-tool-guide" title="Mostrar la guía teórica del experimento actual" type="button">
-      <span class="tool-icon">📘</span>
-      <span class="tool-label">Guía</span>
-    </button>
+    <!-- Ayuda: abre la guía del experimento actual (o la bienvenida) sólo cuando se pide -->
+    <button class="tool-btn tool-help" id="btn-tool-guide" title="Ayuda: guía del experimento actual" aria-label="Ayuda" type="button">?</button>
   </nav>
 
   <!-- Ventana Flotante: Gráfica en tiempo real -->
@@ -838,13 +896,13 @@
       <canvas id="graph-canvas" class="graph-canvas"></canvas>
       <div class="graph-footer">
         <span id="graph-readout" class="graph-readout">—</span>
-        <button type="button" class="preset-btn" id="btn-graph-clear">🗑 Limpiar</button>
+        <button type="button" class="preset-btn" id="btn-graph-clear">Limpiar</button>
       </div>
     </div>
   </aside>
 
   <!-- Ventana Flotante: Guía teórica del experimento -->
-  <aside class="hud-panel guide-panel" id="guide-panel" aria-label="Guía del experimento">
+  <aside class="hud-panel guide-panel is-hidden" id="guide-panel" aria-label="Guía del experimento">
     <div class="panel-header" id="guide-header" title="Arrastra desde aquí para mover la guía">
       <div class="panel-header-left">
         <span class="drag-handle-grip">⋮⋮</span>
@@ -925,16 +983,16 @@
       <!-- Barra de acciones: Grabar en vivo, Generar desde Historial, Limpiar, Exportar -->
       <div class="table-actions-bar">
         <button class="schematic-btn table-action-btn" id="btn-table-record" type="button" title="Iniciar o pausar captura continua mientras se ejecuta la simulación">
-          <span id="btn-table-record-icon">⏺</span> <span id="btn-table-record-text">Grabar en Vivo</span>
+          <span id="btn-table-record-icon">●</span> <span id="btn-table-record-text">Grabar en Vivo</span>
         </button>
         <button class="schematic-btn table-action-btn" id="btn-table-generate-history" type="button" title="Generar la tabla muestreando el historial grabado a saltos de Δt">
-          <span>⚡ Tabular Historial</span>
+          <span>Tabular Historial</span>
         </button>
         <button class="schematic-btn table-action-btn" id="btn-table-clear" type="button" title="Vaciar filas de la tabla">
-          <span>🗑 Limpiar</span>
+          <span>Limpiar</span>
         </button>
         <button class="schematic-btn table-action-btn" id="btn-table-export-csv" type="button" title="Descargar archivo CSV compatible con Excel, Google Sheets o Python">
-          <span>📥 Exportar CSV</span>
+          <span>Exportar CSV</span>
         </button>
       </div>
 
@@ -971,84 +1029,76 @@
       </div>
     </div>
 
-    <div class="panel-body" id="reference-frame-body">
-      <!-- Visibilidad y capas -->
-      <div class="section-title">Visualización</div>
-      <div class="ref-toggle-grid">
-        <label class="ref-checkbox-label">
-          <input type="checkbox" id="chk-rf-axes">
-          <span>Ejes Cartesianos (X, Y)</span>
-        </label>
-        <label class="ref-checkbox-label">
-          <input type="checkbox" id="chk-rf-grid">
-          <span>Cuadrícula Métrica</span>
-        </label>
-        <label class="ref-checkbox-label">
-          <input type="checkbox" id="chk-rf-datum">
-          <span>Nivel Cero (E_p = 0)</span>
-        </label>
-        <label class="ref-checkbox-label">
-          <input type="checkbox" id="chk-rf-cursor">
-          <span>Coordenadas en Cursor</span>
-        </label>
-      </div>
+    <div class="panel-body rf-body" id="reference-frame-body">
+      <!-- Capas visibles -->
+      <section class="rf-section">
+        <div class="rf-head"><span>Mostrar</span></div>
+        <div class="rf-toggles">
+          <label class="rf-chip" title="Ejes cartesianos X e Y con marcas en metros">
+            <input type="checkbox" id="chk-rf-axes"><span class="rf-chip-icon">⊹</span><span>Ejes</span>
+          </label>
+          <label class="rf-chip" title="Cuadrícula métrica">
+            <input type="checkbox" id="chk-rf-grid"><span class="rf-chip-icon">▦</span><span>Cuadrícula</span>
+          </label>
+          <label class="rf-chip" title="Línea del nivel cero de energía potencial (E_p = 0)">
+            <input type="checkbox" id="chk-rf-datum"><span class="rf-chip-icon">⏤</span><span>Nivel cero</span>
+          </label>
+          <label class="rf-chip" title="Coordenadas físicas del puntero">
+            <input type="checkbox" id="chk-rf-cursor"><span class="rf-chip-icon">⌖</span><span>Cursor</span>
+          </label>
+        </div>
+      </section>
 
-      <!-- Origen de Coordenadas (0, 0) -->
-      <div class="section-title" style="margin-top: 12px;">Origen de Coordenadas (0, 0)</div>
-      <div class="ref-coord-inputs">
-        <div class="ref-coord-item">
-          <label for="input-rf-origin-x">X₀ (px):</label>
-          <input type="number" id="input-rf-origin-x" step="10" value="700" class="schematic-num-input">
+      <!-- Hoja de trabajo -->
+      <section class="rf-section">
+        <div class="rf-head"><span>Hoja</span></div>
+        <div class="rf-seg rf-seg-2" id="rf-sheet-mode" role="group" aria-label="Tipo de hoja">
+          <button type="button" class="preset-btn" data-sheet="finite" title="Hoja de 14 × 9 m con bordes">Finita</button>
+          <button type="button" class="preset-btn" data-sheet="infinite" title="Sin bordes: desplaza y aleja la vista libremente">∞ Infinita</button>
         </div>
-        <div class="ref-coord-item">
-          <label for="input-rf-origin-y">Y₀ (px):</label>
-          <input type="number" id="input-rf-origin-y" step="10" value="800" class="schematic-num-input">
-        </div>
-      </div>
-      <div class="timescale-presets" style="margin-top: 6px;">
-        <button type="button" class="preset-btn" id="btn-rf-origin-center" title="Centrar origen en la hoja de trabajo">Centrar</button>
-        <button type="button" class="preset-btn" id="btn-rf-origin-bottom-left" title="Colocar origen en esquina inferior izquierda">Esquina Inf.</button>
-        <button type="button" class="preset-btn" id="btn-rf-origin-align-obj" title="Alinear origen con el objeto actualmente seleccionado">Alinear a Objeto</button>
-        <button type="button" class="preset-btn" id="btn-rf-origin-lowest" title="Alinear origen (0,0) con el punto más bajo del péndulo o sistema">Punto más bajo</button>
-      </div>
+      </section>
 
-      <!-- Escala de Conversión (Píxeles por Metro) -->
-      <div class="section-title" style="margin-top: 12px;">Escala Métrica</div>
-      <div class="control-group">
-        <div class="control-label">
-          <span>Escala (<span class="param-sym">PPM</span>)</span>
-          <span class="param-val" id="val-rf-ppm">100 px/m (1 m = 100 px)</span>
+      <!-- Origen de coordenadas -->
+      <section class="rf-section">
+        <div class="rf-head"><span>Origen (0, 0)</span><span class="rf-unit">px</span></div>
+        <div class="rf-fields">
+          <label class="rf-field" for="input-rf-origin-x"><span>x₀</span><input type="number" id="input-rf-origin-x" step="10" value="700" class="schematic-num-input"></label>
+          <label class="rf-field" for="input-rf-origin-y"><span>y₀</span><input type="number" id="input-rf-origin-y" step="10" value="800" class="schematic-num-input"></label>
         </div>
-        <input type="range" id="slider-rf-ppm" min="30" max="250" step="5" value="100">
-      </div>
-      <div class="timescale-presets" id="rf-ppm-presets" style="margin-top: 4px;">
-        <button type="button" class="preset-btn" data-ppm="50">50 px/m</button>
-        <button type="button" class="preset-btn active" data-ppm="100">100 px/m</button>
-        <button type="button" class="preset-btn" data-ppm="150">150 px/m</button>
-        <button type="button" class="preset-btn" data-ppm="200">200 px/m</button>
-      </div>
+        <div class="rf-seg">
+          <button type="button" class="preset-btn" id="btn-rf-origin-center" title="Centrar el origen en la hoja">Centro</button>
+          <button type="button" class="preset-btn" id="btn-rf-origin-bottom-left" title="Origen en la esquina inferior izquierda">Esquina</button>
+          <button type="button" class="preset-btn" id="btn-rf-origin-align-obj" title="Origen en el objeto seleccionado">Objeto</button>
+          <button type="button" class="preset-btn" id="btn-rf-origin-lowest" title="Origen en el punto más bajo del sistema">Más bajo</button>
+        </div>
+      </section>
 
-      <!-- Nivel Cero de Energía Potencial Gravitatoria (Datum) -->
-      <div class="section-title" style="margin-top: 12px;">Nivel Cero de Energía Potencial (E_p = 0)</div>
-      <div class="control-group">
-        <div class="control-label">
-          <span>Posición física (<span class="param-sym">Y_ref</span>)</span>
-          <span class="param-val" id="val-rf-datum-phys">0.00 m</span>
+      <!-- Escala (sólo editable con los ejes o la cuadrícula visibles) -->
+      <section class="rf-section" id="rf-scale-section">
+        <div class="rf-head"><span>Escala</span><span class="rf-val" id="val-rf-ppm">100 px/m</span></div>
+        <input type="range" id="slider-rf-ppm" min="30" max="250" step="5" value="100" aria-label="Píxeles por metro">
+        <div class="rf-seg" id="rf-ppm-presets">
+          <button type="button" class="preset-btn" data-ppm="50">50</button>
+          <button type="button" class="preset-btn active" data-ppm="100">100</button>
+          <button type="button" class="preset-btn" data-ppm="150">150</button>
+          <button type="button" class="preset-btn" data-ppm="200">200</button>
         </div>
-        <div class="ref-coord-inputs" style="margin-bottom: 6px; align-items: flex-end;">
-          <div class="ref-coord-item" style="flex: 1;">
-            <label for="input-rf-datum-phys">Y_ref (m):</label>
-            <input type="number" id="input-rf-datum-phys" step="0.1" value="0.0" class="schematic-num-input">
-          </div>
-          <button type="button" class="preset-btn" id="btn-rf-datum-zero-direct" title="Fijar nivel cero exactamente en 0.00 m (Cero Absoluto)" style="font-weight: bold; height: 30px; padding: 0 10px; margin-left: 6px; background: #e8f5e9; color: #1b5e20; border: 1px solid #2e7d32;">0.00 m</button>
+      </section>
+
+      <!-- Nivel cero de energía potencial -->
+      <section class="rf-section">
+        <div class="rf-head"><span>Nivel cero E<sub>p</sub></span><span class="rf-val" id="val-rf-datum-phys">0.00 m</span></div>
+        <div class="rf-fields">
+          <label class="rf-field" for="input-rf-datum-phys"><span>y<sub>ref</sub></span><input type="number" id="input-rf-datum-phys" step="0.1" value="0.0" class="schematic-num-input"><span class="rf-unit">m</span></label>
         </div>
-      </div>
-      <div class="timescale-presets">
-        <button type="button" class="preset-btn" id="btn-rf-datum-align-origin" title="Hacer que Ep = 0 coincida con el origen cartesiano Y = 0" style="font-weight: bold; color: #1b5e20;">En Origen (Y=0)</button>
-        <button type="button" class="preset-btn" id="btn-rf-datum-lowest" title="Alinear Ep = 0 con el punto más bajo del péndulo o sistema (Ep = 0 en la parte más baja)">Punto más bajo (Péndulo)</button>
-        <button type="button" class="preset-btn" id="btn-rf-datum-align-floor" title="Colocar Ep = 0 en el suelo o base de la hoja de trabajo">En Suelo</button>
-        <button type="button" class="preset-btn" id="btn-rf-datum-align-obj" title="Hacer que Ep = 0 coincida con la altura del objeto seleccionado">En Objeto</button>
-      </div>
+        <div class="rf-seg rf-seg-5">
+          <button type="button" class="preset-btn" id="btn-rf-datum-zero-direct" title="Nivel cero en y = 0.00 m">0 m</button>
+          <button type="button" class="preset-btn" id="btn-rf-datum-align-origin" title="Nivel cero en el origen (y = 0)">Origen</button>
+          <button type="button" class="preset-btn" id="btn-rf-datum-lowest" title="Nivel cero en el punto más bajo del sistema">Más bajo</button>
+          <button type="button" class="preset-btn" id="btn-rf-datum-align-floor" title="Nivel cero en el suelo de la hoja">Suelo</button>
+          <button type="button" class="preset-btn" id="btn-rf-datum-align-obj" title="Nivel cero a la altura del objeto seleccionado">Objeto</button>
+        </div>
+      </section>
     </div>
   </aside>
 
@@ -1060,7 +1110,7 @@
         <span class="panel-header-title">PARÁMETROS FÍSICOS</span>
       </div>
       <div class="panel-header-right">
-        <span class="badge" id="badge-status">RUNNING</span>
+        <span class="badge" id="badge-status" style="background:#fff3cd">PAUSED</span>
         <button class="panel-ctrl-btn" id="btn-minimize-panel" title="Minimizar / Expandir panel" aria-label="Minimizar panel" type="button">—</button>
       </div>
     </div>
@@ -1071,7 +1121,7 @@
 
       <!-- Aviso cuando no hay parámetros globales configurables en pantalla -->
       <div class="params-empty-notice" id="params-empty-notice">
-        <span class="empty-icon">⚙</span>
+        
         <div class="empty-text">Sin parámetros globales</div>
       </div>
 
@@ -1125,60 +1175,36 @@
 
       <!-- Botón de Limpiar Lienzo -->
       <button class="schematic-btn btn-clear-full" id="btn-clear" type="button" title="Limpiar todos los elementos del lienzo">
-        <span>🗑 Limpiar Lienzo</span>
+        <span>Limpiar Lienzo</span>
       </button>
     </div>
   </aside>
 
   <!-- Ventana de Control Temporal y Retroceso Deslizable y Minimizable -->
-  <aside class="hud-panel timescale-panel" id="timescale-panel" aria-label="Ventana de control temporal y retroceso">
-    <div class="panel-header" id="timescale-header" title="Arrastra desde aquí para mover el control temporal por la pantalla">
-      <div class="panel-header-left">
-        <span class="drag-handle-grip" title="Arrastrar ventana">⋮⋮</span>
-        <span class="panel-header-title">CONTROL TEMPORAL</span>
-      </div>
-      <div class="panel-header-right">
-        <button class="panel-ctrl-btn" id="btn-minimize-timescale" title="Minimizar / Expandir control temporal" aria-label="Minimizar control temporal" type="button">—</button>
-      </div>
+  <div class="time-bar" id="timescale-panel" role="toolbar" aria-label="Control temporal">
+    <div class="transport-row">
+      <button class="transport-btn" id="btn-reset-state" type="button" title="Reiniciar al estado inicial [Z]" aria-label="Reiniciar"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.5v2.6h2.6"/></svg></button>
+      <button class="transport-btn" id="btn-step-back" type="button" title="Retroceder un fotograma [,]" aria-label="Retroceder un fotograma"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v10M12.5 3.5 6 8l6.5 4.5z"/></svg></button>
+      <button class="transport-btn" id="btn-rewind" type="button" title="Rebobinar [B]" aria-label="Rebobinar"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5 2 8l6 4.5zM14 3.5 8 8l6 4.5z"/></svg></button>
+      <button class="transport-btn transport-play" id="btn-pause" type="button" title="Reproducir / pausar [Espacio]">
+        <span id="btn-pause-text"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" stroke="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5v11l9-5.5z"/></svg></span>
+      </button>
+      <button class="transport-btn" id="btn-step" type="button" title="Avanzar un fotograma [.]" aria-label="Avanzar un fotograma"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10M3.5 3.5 10 8l-6.5 4.5z"/></svg></button>
     </div>
-
-    <div class="panel-body" id="timescale-body">
-      <!-- Escala Temporal / Velocidad de Simulación -->
-      <div class="control-group" id="group-timescale">
-        <div class="control-label">
-          <span>Velocidad (<span class="param-sym">Escala</span>)</span>
-          <span class="param-val" id="val-timescale">1.00x</span>
-        </div>
-        <input type="range" id="slider-timescale" min="0.05" max="1.50" step="0.05" value="1.00">
-        <div class="timescale-presets" id="timescale-presets" role="group" aria-label="Velocidades predeterminadas">
-          <button type="button" class="preset-btn" data-scale="0.10" title="Cámara lenta a 0.10x">0.1x</button>
-          <button type="button" class="preset-btn" data-scale="0.25" title="Cámara lenta a 0.25x">0.25x</button>
-          <button type="button" class="preset-btn" data-scale="0.50" title="Cámara lenta a 0.50x">0.5x</button>
-          <button type="button" class="preset-btn active" data-scale="1.00" title="Velocidad normal a 1.00x">1.0x</button>
-        </div>
-      </div>
-
-      <!-- Línea de Tiempo / Historial de Movimiento -->
-      <div class="control-group" id="group-timeline">
-        <div class="control-label">
-          <span>Línea de tiempo</span>
-          <span class="param-val" id="val-sim-time">0.00 s</span>
-        </div>
-        <input type="range" id="slider-timeline" min="0" max="0" value="0" step="1" title="Desplazar manualmente por el historial grabado">
-      </div>
-
-      <!-- Barra de Transporte Temporal (Pasos, Retroceso, Pausa/Play, Reinicio) -->
-      <div class="transport-row">
-        <button class="transport-btn" id="btn-reset-state" type="button" title="Reiniciar al estado inicial [Z]">↺</button>
-        <button class="transport-btn" id="btn-step-back" type="button" title="Paso atrás / Retroceder un fotograma [,]">⏮</button>
-        <button class="transport-btn" id="btn-rewind" type="button" title="Rebobinar / Retroceder movimiento continuamente [B]">◀◀</button>
-        <button class="transport-btn transport-play" id="btn-pause" type="button" title="Pausar o reanudar simulación [Espacio]">
-          <span id="btn-pause-text">⏸</span>
-        </button>
-        <button class="transport-btn" id="btn-step" type="button" title="Paso adelante / Avanzar un fotograma [.]">⏭</button>
-      </div>
+    <div class="time-bar-timeline" id="group-timeline">
+      <input type="range" id="slider-timeline" min="0" max="0" value="0" step="1" title="Desplazarse por el historial grabado" aria-label="Línea de tiempo">
+      <span class="time-bar-value" id="val-sim-time">0.00 s</span>
     </div>
-  </aside>
+    <div class="timescale-presets" id="timescale-presets" role="group" aria-label="Velocidad de la simulación">
+      <button type="button" class="preset-btn" data-scale="0.10" title="Cámara lenta 0.1×">0.1×</button>
+      <button type="button" class="preset-btn" data-scale="0.25" title="Cámara lenta 0.25×">0.25×</button>
+      <button type="button" class="preset-btn" data-scale="0.50" title="Cámara lenta 0.5×">0.5×</button>
+      <button type="button" class="preset-btn active" data-scale="1.00" title="Velocidad normal">1×</button>
+    </div>
+    <!-- Escala continua (usada por los atajos y la lógica existente; no se muestra) -->
+    <input type="range" id="slider-timescale" min="0.05" max="1.50" step="0.05" value="1.00" hidden>
+    <span id="val-timescale" hidden>1.00x</span>
+  </div>
 
   <!-- Ventana de Telemetría Mecánica Deslizable y Minimizable -->
   <aside class="hud-panel telemetry-panel" id="telemetry-panel" aria-label="Ventana de telemetría mecánica">
@@ -1219,6 +1245,6 @@
     <span class="coord-tag">Y:</span> <span id="cursor-coord-y">+0.00 m</span>
   </div>
 
-  <script src="bundle.js?v=lab3"></script>
+  <script src="bundle.js?v=lab17"></script>
 </body>
 </html>

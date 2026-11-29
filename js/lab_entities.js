@@ -201,22 +201,28 @@ export class Launcher {
     });
     body.velocity.set(dir.x * this.speed * ppm, dir.y * this.speed * ppm);
     engine.addNode(body);
-    this.lastShot = { body, t0: null, x0: muzzle.x, y0: muzzle.y, maxH: 0, landed: false, range: null, tFlight: null };
+    this.lastShot = { body, t0: null, x0: muzzle.x, y0: muzzle.y, maxH: 0, landed: false, range: null, tFlight: null, levelTime: null, levelRange: null, prev: null };
     return body;
   }
 
   resetReadings() {
     if (this.lastShot) {
       const b = this.lastShot.body;
-      this.lastShot = { body: b, t0: null, x0: this.lastShot.x0, y0: this.lastShot.y0, maxH: 0, landed: false, range: null, tFlight: null };
+      this.lastShot = { body: b, t0: null, x0: this.lastShot.x0, y0: this.lastShot.y0, maxH: 0, landed: false, range: null, tFlight: null, levelTime: null, levelRange: null, prev: null };
     }
   }
 
-  /** Registra altura máxima, alcance y tiempo de vuelo del último proyectil */
+  /**
+   * Registra altura máxima, alcance y tiempo de vuelo del último proyectil:
+   *  · al volver a la altura de la boca (bajando): válido en la hoja finita y en la infinita;
+   *  · al tocar el suelo: sólo en la hoja finita (la infinita no tiene suelo).
+   */
   onSubStep(engine, t, subDt) {
     const shot = this.lastShot;
     if (!shot) return;
     if (!engine.nodes.includes(shot.body)) {
+      // Perdido en el vacío (hoja infinita): se conservan las mediciones ya tomadas
+      if (engine.lostNodes && engine.lostNodes.has(shot.body)) return;
       this.lastShot = null;
       return;
     }
@@ -225,7 +231,15 @@ export class Launcher {
     if (shot.t0 === null) shot.t0 = t - subDt;
     const h = (shot.y0 - b.position.y) / ppm;
     if (h > shot.maxH) shot.maxH = h;
-    const floorY = engine.sheet.height - engine.sheet.padding;
+    // Paso por la altura de la boca al descender (interpolado dentro del sub-paso)
+    const pv = shot.prev;
+    if (shot.levelTime === null && pv && t - shot.t0 > 0.03 && pv.y < shot.y0 && b.position.y >= shot.y0) {
+      const f = (shot.y0 - pv.y) / Math.max(1e-12, b.position.y - pv.y);
+      shot.levelTime = t - subDt + f * subDt - shot.t0;
+      shot.levelRange = (pv.x + f * (b.position.x - pv.x) - shot.x0) / ppm;
+    }
+    shot.prev = { x: b.position.x, y: b.position.y };
+    const floorY = engine.limits().maxY;
     if (!shot.landed && t - shot.t0 > 0.03 && b.position.y + b.radius >= floorY - 0.6) {
       shot.landed = true;
       shot.range = (b.position.x - shot.x0) / ppm;
@@ -233,9 +247,9 @@ export class Launcher {
     }
   }
 
-  hitTest(p) {
-    if (p.dist(this.getMuzzle()) <= 11) return "aim";
-    if (p.dist(this.position) <= 24) return "body";
+  hitTest(p, k = 1) {
+    if (p.dist(this.getMuzzle()) <= 11 * k) return "aim";
+    if (p.dist(this.position) <= 24 + 6 * (k - 1)) return "body";
     return null;
   }
 
@@ -249,11 +263,7 @@ export class Launcher {
       deg = Math.max(-80, Math.min(90, Math.round(deg)));
       this.angleDeg = deg;
     } else {
-      const sheet = engine.sheet;
-      this.position.set(
-        Math.max(sheet.padding + 30, Math.min(sheet.width - sheet.padding - 30, state.pos.x + delta.x)),
-        Math.max(sheet.padding + 30, Math.min(sheet.height - sheet.padding - 14, state.pos.y + delta.y))
-      );
+      this.position.set(engine.clampX(state.pos.x + delta.x, 30), engine.clampY(state.pos.y + delta.y, 30, 14));
     }
   }
 }
@@ -311,10 +321,10 @@ export class FluidTank {
     return rho * g * (capInt(2 * R) + V * (h - 2 * R));
   }
 
-  hitTest(p) {
-    const inX = p.x >= this.x - 6 && p.x <= this.x + this.width + 6;
-    if (Math.abs(p.x - (this.x + this.width)) <= 8 && p.y >= this.top - this.rimHeight && p.y <= this.bottom) return "resize-w";
-    if (inX && Math.abs(p.y - this.top) <= 7) return "resize-h";
+  hitTest(p, k = 1) {
+    const inX = p.x >= this.x - 6 * k && p.x <= this.x + this.width + 6 * k;
+    if (Math.abs(p.x - (this.x + this.width)) <= 8 * k && p.y >= this.top - this.rimHeight && p.y <= this.bottom) return "resize-w";
+    if (inX && Math.abs(p.y - this.top) <= 7 * k) return "resize-h";
     if (inX && p.y >= this.top - this.rimHeight && p.y <= this.bottom) return "body";
     return null;
   }
@@ -324,14 +334,13 @@ export class FluidTank {
   }
 
   applyDrag(handle, p, delta, state, engine) {
-    const sheet = engine.sheet;
-    const pad = sheet.padding;
+    const L = engine.limits();
     if (handle === "resize-w") {
-      this.width = Math.max(120, Math.min(sheet.width - pad - this.x, state.width + delta.x));
+      this.width = Math.max(120, Math.min(L.maxX - this.x, state.width + delta.x));
     } else if (handle === "resize-h") {
-      this.height = Math.max(60, Math.min(sheet.height - 2 * pad - 60, state.height - delta.y));
+      this.height = Math.max(60, Math.min(L.maxY - L.minY - 60, state.height - delta.y));
     } else {
-      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
+      this.x = engine.clampX(state.x + delta.x, 0, this.width);
     }
   }
 }
@@ -433,10 +442,10 @@ export class Photogate {
     this.blockedNow = anyBlocked;
   }
 
-  hitTest(p) {
+  hitTest(p, k = 1) {
     const { p1, p2 } = this.getEnds();
-    if (p.dist(p1) <= 12 || p.dist(p2) <= 12) return "body";
-    if (distPointToSegment(p, p1, p2) <= 7) return "body";
+    if (p.dist(p1) <= 14 * k || p.dist(p2) <= 14 * k) return "body";
+    if (distPointToSegment(p, p1, p2) <= 9 * k) return "body";
     return null;
   }
 
@@ -445,11 +454,7 @@ export class Photogate {
   }
 
   applyDrag(handle, p, delta, state, engine) {
-    const sheet = engine.sheet;
-    this.position.set(
-      Math.max(sheet.padding, Math.min(sheet.width - sheet.padding, state.pos.x + delta.x)),
-      Math.max(sheet.padding, Math.min(sheet.height - sheet.padding, state.pos.y + delta.y))
-    );
+    this.position.set(engine.clampX(state.pos.x + delta.x), engine.clampY(state.pos.y + delta.y));
     this.resetReadings();
   }
 }
@@ -466,10 +471,10 @@ export class Ruler {
     this.isDragging = false;
   }
 
-  hitTest(p) {
-    if (p.dist(this.p1) <= 9) return "p1";
-    if (p.dist(this.p2) <= 9) return "p2";
-    if (distPointToSegment(p, this.p1, this.p2) <= 8) return "body";
+  hitTest(p, k = 1) {
+    if (p.dist(this.p1) <= 10 * k) return "p1";
+    if (p.dist(this.p2) <= 10 * k) return "p2";
+    if (distPointToSegment(p, this.p1, this.p2) <= 10 * k) return "body";
     return null;
   }
 
@@ -530,13 +535,14 @@ class FieldRegion {
     return p.x >= this.x && p.x <= this.x + this.width && p.y >= this.y && p.y <= this.y + this.height;
   }
 
-  hitTest(p) {
+  hitTest(p, k = 1) {
     const cx = this.x + this.width;
     const cy = this.y + this.height;
-    if (Math.abs(p.x - cx) <= 9 && Math.abs(p.y - cy) <= 9) return "resize";
-    const nearEdge = (Math.abs(p.x - this.x) <= 6 || Math.abs(p.x - cx) <= 6) && p.y >= this.y - 6 && p.y <= cy + 6;
-    const nearEdgeH = (Math.abs(p.y - this.y) <= 6 || Math.abs(p.y - cy) <= 6) && p.x >= this.x - 6 && p.x <= cx + 6;
-    if (nearEdge || nearEdgeH) return "body";
+    const t = 7 * k;
+    if (Math.abs(p.x - cx) <= 10 * k && Math.abs(p.y - cy) <= 10 * k) return "resize";
+    // Toda la región (no sólo su borde) sirve para seleccionarla, editarla, moverla o borrarla;
+    // las cargas que estén dentro tienen prioridad porque se buscan antes que los instrumentos
+    if (p.x >= this.x - t && p.x <= cx + t && p.y >= this.y - t && p.y <= cy + t) return "body";
     return null;
   }
 
@@ -545,14 +551,13 @@ class FieldRegion {
   }
 
   applyDrag(handle, p, delta, state, engine) {
-    const sheet = engine.sheet;
-    const pad = sheet.padding;
+    const L = engine.limits();
     if (handle === "resize") {
-      this.width = Math.max(80, Math.min(sheet.width - pad - this.x, state.width + delta.x));
-      this.height = Math.max(60, Math.min(sheet.height - pad - this.y, state.height + delta.y));
+      this.width = Math.max(80, Math.min(L.maxX - this.x, state.width + delta.x));
+      this.height = Math.max(60, Math.min(L.maxY - this.y, state.height + delta.y));
     } else {
-      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
-      this.y = Math.max(pad, Math.min(sheet.height - pad - this.height, state.y + delta.y));
+      this.x = engine.clampX(state.x + delta.x, 0, this.width);
+      this.y = engine.clampY(state.y + delta.y, 0, this.height);
     }
   }
 }

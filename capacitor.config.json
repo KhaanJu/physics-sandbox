@@ -1,0 +1,8 @@
+{
+  "appId": "com.khaanju.laboratoriofisica",
+  "appName": "Laboratorio de Física",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ebebe7"
+  }
+}

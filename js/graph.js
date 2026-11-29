@@ -145,7 +145,7 @@ export class GraphPanel {
 
   draw() {
     if (!this.isOpen || !this.canvas || !this.ctx) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const rect = this.canvas.getBoundingClientRect();
     const W = Math.max(200, rect.width);
     const H = Math.max(120, rect.height);

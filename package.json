@@ -1,0 +1,22 @@
+{
+  "name": "laboratorio-fisica",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Laboratorio de Física 2D: mecánica, electromagnetismo y ondas",
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "serve": "node server.js",
+    "test": "node tests/physics_validation.mjs && node tests/experiments_validation.mjs",
+    "build:www": "node scripts/build-www.mjs",
+    "android:sync": "npm run build:www && npx cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "android:release": "npm run android:sync && cd android && ./gradlew bundleRelease"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/cli": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "esbuild": "^0.25.0"
+  }
+}

@@ -13,7 +13,7 @@ export class Renderer {
     this.canvas = canvas;
     // willReadFrequently fuerza un canvas por software: evita fallos de rasterizado por GPU en Firefox/Linux
     this.ctx = canvas.getContext("2d", { willReadFrequently: true });
-    this.dpr = (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    this.dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1);
 
     // Hoja técnica finita de dibujo (1400 x 900 mm)
     this.sheet = {
@@ -36,7 +36,7 @@ export class Renderer {
     this.strokeColor = "#111111";
     this.accentDeleteColor = "#d32f2f";
 
-    // Capas de visualización didáctica (activables desde el menú 👁 Visualizar)
+    // Capas de visualización didáctica (activables desde el menú Visualizar)
     this.viz = {
       velocity: false,
       acceleration: false,
@@ -97,6 +97,7 @@ export class Renderer {
    */
   clampCamera() {
     this.validateCamera();
+    if (this.sheet && this.sheet.infinite) return; // hoja infinita: navegación libre
     const zoom = this.camera.zoom;
     const w = this.width > 0 ? this.width : (typeof window !== "undefined" ? window.innerWidth : 1280);
     const h = this.height > 0 ? this.height : (typeof window !== "undefined" ? window.innerHeight : 800);
@@ -146,7 +147,7 @@ export class Renderer {
   }
 
   resize() {
-    this.dpr = (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    this.dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1);
     const rect = this.canvas.getBoundingClientRect();
     const w = rect.width > 0 ? rect.width : (typeof window !== "undefined" ? window.innerWidth : 1280);
     const h = rect.height > 0 ? rect.height : (typeof window !== "undefined" ? window.innerHeight : 800);
@@ -187,6 +188,7 @@ export class Renderer {
    * Renderiza la hoja técnica finita de trabajo con cuadrícula milimetrada y márgenes
    */
   drawSheet(referenceFrame = null) {
+    if (this.sheet && this.sheet.infinite) return this.drawInfiniteSheet(referenceFrame);
     const ctx = this.ctx;
     const sheet = this.sheet;
     const zoom = this.camera.zoom;
@@ -271,6 +273,44 @@ export class Renderer {
   }
 
   /**
+   * Hoja infinita: papel en toda la vista, cuadrícula sin bordes y el suelo como recta horizontal infinita
+   */
+  drawInfiniteSheet(referenceFrame = null) {
+    const ctx = this.ctx;
+    const zoom = this.camera.zoom;
+    const V = this.viewRect();
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(V.l, V.t, V.r - V.l, V.b - V.t);
+
+    const showGrid = referenceFrame ? referenceFrame.showGrid : true;
+    if (showGrid) {
+      const origX = referenceFrame ? referenceFrame.origin.x : 0;
+      const origY = referenceFrame ? referenceFrame.origin.y : 0;
+      const ppm = referenceFrame ? referenceFrame.pixelsPerMeter : 100;
+      const grid = (step, width, color) => {
+        if (step * zoom < 6) return; // demasiado densa para verse
+        ctx.lineWidth = width / zoom;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        for (let x = origX + Math.ceil((V.l - origX) / step) * step; x <= V.r; x += step) {
+          ctx.moveTo(x, V.t);
+          ctx.lineTo(x, V.b);
+        }
+        for (let y = origY + Math.ceil((V.t - origY) / step) * step; y <= V.b; y += step) {
+          ctx.moveTo(V.l, y);
+          ctx.lineTo(V.r, y);
+        }
+        ctx.stroke();
+      };
+      if (zoom >= 0.45) grid(ppm >= 80 ? ppm / 4 : ppm / 2, 0.5, "rgba(17, 17, 17, 0.05)");
+      grid(ppm, 1.0, "rgba(17, 17, 17, 0.12)");
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Renderiza el Sistema de Referencia Global:
    * Ejes Cartesianos graduados (+X, +Y), Origen (0,0) interactivo y Nivel Cero de Ep Gravitatoria (Datum)
    */
@@ -280,6 +320,8 @@ export class Renderer {
     const ctx = this.ctx;
     const sheet = this.sheet;
     const zoom = this.camera.zoom;
+    // Límites de dibujo de ejes y nivel cero: el margen de la hoja, o la vista en la hoja infinita
+    const B = this.drawBounds();
     const ox = referenceFrame.origin.x;
     const oy = referenceFrame.origin.y;
     const ppm = referenceFrame.pixelsPerMeter;
@@ -298,8 +340,8 @@ export class Renderer {
         ctx.lineWidth = 5.0 / zoom;
         ctx.strokeStyle = "rgba(46, 125, 50, 0.4)";
         ctx.beginPath();
-        ctx.moveTo(sheet.padding, zy);
-        ctx.lineTo(sheet.width - sheet.padding, zy);
+        ctx.moveTo(B.l, zy);
+        ctx.lineTo(B.r, zy);
         ctx.stroke();
         ctx.restore();
       }
@@ -310,8 +352,8 @@ export class Renderer {
       ctx.setLineDash([8 / zoom, 5 / zoom]);
 
       ctx.beginPath();
-      ctx.moveTo(sheet.padding, zy);
-      ctx.lineTo(sheet.width - sheet.padding, zy);
+      ctx.moveTo(B.l, zy);
+      ctx.lineTo(B.r, zy);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -332,7 +374,7 @@ export class Renderer {
       const textMetrics = ctx.measureText(badgeText);
       const textW = textMetrics.width;
       const badgeH = fontSize + 6 / zoom;
-      const badgeX = sheet.width - sheet.padding - textW - 14 / zoom;
+      const badgeX = B.r - textW - 14 / zoom;
       const badgeY = zy - badgeH / 2;
 
       ctx.fillStyle = referenceFrame.isSnappedDatum ? "#c8e6c9" : ((isHovered || isDragging) ? "#e8f5e9" : "#ffffff");
@@ -354,7 +396,7 @@ export class Renderer {
       ctx.fillStyle = isDragging ? "#1b5e20" : (isHovered ? "#2e7d32" : "#ffffff");
       ctx.lineWidth = 1.5 / zoom;
       ctx.beginPath();
-      ctx.arc(sheet.padding + 10 / zoom, zy, handleR, 0, Math.PI * 2);
+      ctx.arc(B.l + 10 / zoom, zy, handleR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -377,15 +419,15 @@ export class Renderer {
       ctx.lineCap = "square";
 
       // --- EJE X (Horizontal a y = oy) ---
-      if (oy >= sheet.padding && oy <= sheet.height - sheet.padding) {
+      if (oy >= B.t && oy <= B.b) {
         ctx.beginPath();
-        ctx.moveTo(sheet.padding, oy);
-        ctx.lineTo(sheet.width - sheet.padding, oy);
+        ctx.moveTo(B.l, oy);
+        ctx.lineTo(B.r, oy);
         ctx.stroke();
 
         // Flecha en extremo derecho (+X)
         const arrowSize = 9 / zoom;
-        const arrowX = sheet.width - sheet.padding;
+        const arrowX = B.r;
         ctx.beginPath();
         ctx.moveTo(arrowX, oy);
         ctx.lineTo(arrowX - arrowSize, oy - arrowSize * 0.45);
@@ -410,10 +452,10 @@ export class Renderer {
         ctx.textBaseline = "top";
 
         // Graduaciones a la derecha del origen (+X)
-        let meterX = 1;
+        let meterX = Math.max(1, Math.floor((B.l - ox) / ppm));
         while (true) {
           const px = ox + meterX * ppm;
-          if (px > sheet.width - sheet.padding - 20 / zoom) break;
+          if (px > B.r - 20 / zoom) break;
 
           ctx.beginPath();
           ctx.moveTo(px, oy - tickMajor);
@@ -424,7 +466,7 @@ export class Renderer {
 
           // Submúltiplo a 0.5m
           const halfPx = px - 0.5 * ppm;
-          if (halfPx < sheet.width - sheet.padding) {
+          if (halfPx < B.r) {
             ctx.beginPath();
             ctx.moveTo(halfPx, oy - tickMinor);
             ctx.lineTo(halfPx, oy + tickMinor);
@@ -435,10 +477,10 @@ export class Renderer {
         }
 
         // Graduaciones a la izquierda del origen (-X)
-        meterX = 1;
+        meterX = Math.max(1, Math.floor((ox - B.r) / ppm));
         while (true) {
           const px = ox - meterX * ppm;
-          if (px < sheet.padding + 10 / zoom) break;
+          if (px < B.l + 10 / zoom) break;
 
           ctx.beginPath();
           ctx.moveTo(px, oy - tickMajor);
@@ -448,7 +490,7 @@ export class Renderer {
           ctx.fillText(`-${meterX}`, px, oy + tickMajor + 2 / zoom);
 
           const halfPx = px + 0.5 * ppm;
-          if (halfPx > sheet.padding) {
+          if (halfPx > B.l) {
             ctx.beginPath();
             ctx.moveTo(halfPx, oy - tickMinor);
             ctx.lineTo(halfPx, oy + tickMinor);
@@ -460,15 +502,15 @@ export class Renderer {
       }
 
       // --- EJE Y (Vertical a x = ox) ---
-      if (ox >= sheet.padding && ox <= sheet.width - sheet.padding) {
+      if (ox >= B.l && ox <= B.r) {
         ctx.beginPath();
-        ctx.moveTo(ox, sheet.height - sheet.padding);
-        ctx.lineTo(ox, sheet.padding);
+        ctx.moveTo(ox, B.b);
+        ctx.lineTo(ox, B.t);
         ctx.stroke();
 
         // Flecha en extremo superior (+Y)
         const arrowSize = 9 / zoom;
-        const arrowY = sheet.padding;
+        const arrowY = B.t;
         ctx.beginPath();
         ctx.moveTo(ox, arrowY);
         ctx.lineTo(ox - arrowSize * 0.45, arrowY + arrowSize);
@@ -493,10 +535,10 @@ export class Renderer {
         ctx.textBaseline = "middle";
 
         // Graduaciones hacia arriba del origen (+Y físico)
-        let meterY = 1;
+        let meterY = Math.max(1, Math.floor((referenceFrame.yAxisUp ? oy - B.b : B.t - oy) / ppm));
         while (true) {
           const py = referenceFrame.yAxisUp ? (oy - meterY * ppm) : (oy + meterY * ppm);
-          if (py < sheet.padding + 20 / zoom) break;
+          if (py < B.t + 20 / zoom) break;
 
           ctx.beginPath();
           ctx.moveTo(ox - tickMajor, py);
@@ -506,7 +548,7 @@ export class Renderer {
           ctx.fillText(`+${meterY}`, ox - tickMajor - 2 / zoom, py);
 
           const halfPy = referenceFrame.yAxisUp ? (py + 0.5 * ppm) : (py - 0.5 * ppm);
-          if (halfPy > sheet.padding) {
+          if (halfPy > B.t) {
             ctx.beginPath();
             ctx.moveTo(ox - tickMinor, halfPy);
             ctx.lineTo(ox + tickMinor, halfPy);
@@ -517,10 +559,10 @@ export class Renderer {
         }
 
         // Graduaciones hacia abajo del origen (-Y físico)
-        meterY = 1;
+        meterY = Math.max(1, Math.floor((referenceFrame.yAxisUp ? B.t - oy : oy - B.b) / ppm));
         while (true) {
           const py = referenceFrame.yAxisUp ? (oy + meterY * ppm) : (oy - meterY * ppm);
-          if (py > sheet.height - sheet.padding - 10 / zoom) break;
+          if (py > B.b - 10 / zoom) break;
 
           ctx.beginPath();
           ctx.moveTo(ox - tickMajor, py);
@@ -530,7 +572,7 @@ export class Renderer {
           ctx.fillText(`-${meterY}`, ox - tickMajor - 2 / zoom, py);
 
           const halfPy = referenceFrame.yAxisUp ? (py - 0.5 * ppm) : (py + 0.5 * ppm);
-          if (halfPy < sheet.height - sheet.padding) {
+          if (halfPy < B.b) {
             ctx.beginPath();
             ctx.moveTo(ox - tickMinor, halfPy);
             ctx.lineTo(ox + tickMinor, halfPy);
@@ -748,6 +790,23 @@ export class Renderer {
     ctx.fillStyle = "#ffffff";
     ctx.fill();
     ctx.stroke();
+
+    // Masa fijada en el espacio: anillo de anclaje y marca de chincheta
+    if (body.pinned) {
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(17, 17, 17, 0.55)";
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#c62828";
+      ctx.beginPath();
+      ctx.arc(pos.x + r * 0.7, pos.y - r * 0.7, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // 2. Símbolo técnico de centro de masa (retícula ortogonal limpia)
     const arm = r * 0.72;
@@ -1109,25 +1168,25 @@ export class Renderer {
       ctx.setLineDash([5, 5]);
       ctx.lineWidth = 1.0;
       ctx.strokeStyle = "rgba(17, 17, 17, 0.4)";
-      const sheetW = this.sheet ? this.sheet.width : 1600;
-      const sheetH = this.sheet ? this.sheet.height : 1000;
+      // Extensión de la guía: la hoja finita completa o, en la hoja infinita, la vista
+      const G = this.sheet && this.sheet.infinite ? this.viewRect() : { l: 0, t: 0, r: this.sheet ? this.sheet.width : 1600, b: this.sheet ? this.sheet.height : 1000 };
 
       if (options.lockX) {
         // Riel vertical: el resorte guía en Y
         const lx = (options.lockedXVal != null) ? options.lockedXVal : (p1.x + p2.x) / 2;
         ctx.beginPath();
-        ctx.moveTo(lx, 0);
-        ctx.lineTo(lx, sheetH);
+        ctx.moveTo(lx, G.t);
+        ctx.lineTo(lx, G.b);
         ctx.stroke();
 
         // Topes de riel en bordes de hoja
         ctx.setLineDash([]);
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(lx - 6, 0);
-        ctx.lineTo(lx + 6, 0);
-        ctx.moveTo(lx - 6, sheetH);
-        ctx.lineTo(lx + 6, sheetH);
+        ctx.moveTo(lx - 6, G.t);
+        ctx.lineTo(lx + 6, G.t);
+        ctx.moveTo(lx - 6, G.b);
+        ctx.lineTo(lx + 6, G.b);
         ctx.stroke();
 
         // Rótulo técnico
@@ -1144,18 +1203,18 @@ export class Renderer {
         ctx.setLineDash([5, 5]);
         ctx.lineWidth = 1.0;
         ctx.beginPath();
-        ctx.moveTo(0, ly);
-        ctx.lineTo(sheetW, ly);
+        ctx.moveTo(G.l, ly);
+        ctx.lineTo(G.r, ly);
         ctx.stroke();
 
         // Topes de riel en bordes de hoja
         ctx.setLineDash([]);
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(0, ly - 6);
-        ctx.lineTo(0, ly + 6);
-        ctx.moveTo(sheetW, ly - 6);
-        ctx.lineTo(sheetW, ly + 6);
+        ctx.moveTo(G.l, ly - 6);
+        ctx.lineTo(G.l, ly + 6);
+        ctx.moveTo(G.r, ly - 6);
+        ctx.lineTo(G.r, ly + 6);
         ctx.stroke();
 
         // Rótulo técnico
@@ -1463,8 +1522,10 @@ export class Renderer {
       const DPrev = vPrev.mag();
       const DNext = vNext.mag();
 
+      // Mismo sentido de enrollado que la física (fijado al tender la cuerda): si las masas se cruzan,
+      // los tramos se dibujan cruzados en X en lugar de saltar al otro lado de la polea
       const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
-      const isClockwise = cross < 0;
+      const isClockwise = options.wrap && options.wrap[j] !== undefined ? options.wrap[j] : cross < 0;
 
       const thetaPrev = Math.atan2(vPrev.y, vPrev.x);
       const alphaPrev = Math.acos(Math.max(-1, Math.min(1, r / Math.max(0.001, DPrev))));
@@ -1602,6 +1663,55 @@ export class Renderer {
   /**
    * Renderiza el estado completo de la simulación
    */
+  /** Rectángulo del mundo visible en pantalla */
+  viewRect() {
+    const z = this.camera.zoom || 1;
+    const w = this.width > 0 ? this.width : 1280;
+    const h = this.height > 0 ? this.height : 800;
+    return { l: -this.camera.x / z, t: -this.camera.y / z, r: (w - this.camera.x) / z, b: (h - this.camera.y) / z };
+  }
+
+  /** Límites para dibujar ejes, cuadrícula y mapas de campo: margen de la hoja finita o la vista (hoja infinita) */
+  drawBounds() {
+    const s = this.sheet;
+    if (s && s.infinite) return this.viewRect();
+    return { l: s.padding, t: s.padding, r: s.width - s.padding, b: s.height - s.padding };
+  }
+
+  /** Líneas punteadas de alineación, con marcas en los puntos que coinciden */
+  drawAlignGuides(guides) {
+    const ctx = this.ctx;
+    const z = this.camera.zoom || 1;
+    const ext = 18 / z;
+    ctx.save();
+    ctx.strokeStyle = "#e91e63";
+    ctx.lineWidth = 1 / z;
+    ctx.setLineDash([5 / z, 4 / z]);
+    for (const g of guides) {
+      ctx.beginPath();
+      if (g.kind === "v") {
+        ctx.moveTo(g.x, g.a - ext);
+        ctx.lineTo(g.x, g.b + ext);
+      } else {
+        ctx.moveTo(g.a - ext, g.y);
+        ctx.lineTo(g.b + ext, g.y);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#e91e63";
+    const m = 2.5 / z;
+    for (const g of guides) {
+      for (const p of g.pts) {
+        ctx.beginPath();
+        ctx.moveTo(p.x - m, p.y - m); ctx.lineTo(p.x + m, p.y + m);
+        ctx.moveTo(p.x + m, p.y - m); ctx.lineTo(p.x - m, p.y + m);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   render(engine, inputState) {
     this.checkResize();
     this.clear();
@@ -1662,7 +1772,9 @@ export class Renderer {
           if (springPairs.has(pairKey(conn))) {
             const d = Vector2D.sub(p2, p1);
             const len = d.mag() || 1;
-            const off = new Vector2D((-d.y / len) * 11, (d.x / len) * 11);
+            // Orientación común del par (por id de nodo): cada elemento queda siempre a su lado
+            const fl = conn.nodeA.id < conn.nodeB.id ? 1 : -1;
+            const off = new Vector2D((-d.y / len) * 11 * fl, (d.x / len) * 11 * fl);
             p1 = Vector2D.add(p1, off);
             p2 = Vector2D.add(p2, off);
           }
@@ -1678,7 +1790,7 @@ export class Renderer {
             conn.nodeA,
             pulleys,
             conn.nodeB,
-            { isTaut: conn.isTaut },
+            { isTaut: conn.isTaut, wrap: conn._wrap },
             isHovered || isSelected,
             isDeleteMode
           );
@@ -1691,7 +1803,8 @@ export class Renderer {
         if (conn.type === "spring" && damperPairs.has(pairKey(conn))) {
           const d = Vector2D.sub(endpoints.p2, endpoints.p1);
           const len = d.mag() || 1;
-          const off = new Vector2D((d.y / len) * 11, (-d.x / len) * 11);
+          const fl = conn.nodeA.id < conn.nodeB.id ? 1 : -1;
+          const off = new Vector2D((d.y / len) * 11 * fl, (-d.x / len) * 11 * fl);
           // Yugos de unión de los elementos en paralelo
           const ctxY = this.ctx;
           ctxY.save();
@@ -1794,6 +1907,8 @@ export class Renderer {
       this.drawInitialVelocities(engine);
       if (viz.velocity || viz.acceleration) this.drawMotionVectors(engine, viz, inputState);
       if (viz.freeBody) this.drawFreeBodyDiagrams(engine, inputState);
+      // 6. Guías de alineación temporales (al colocar o arrastrar objetos)
+      if (inputState && inputState.alignGuides && inputState.alignGuides.length) this.drawAlignGuides(inputState.alignGuides);
     } catch (err) {
       console.error("Renderer error during render loop:", err);
     } finally {

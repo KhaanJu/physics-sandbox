@@ -10,11 +10,19 @@ import { EXPERIMENTS, WELCOME_GUIDE, AREAS } from "./experiments.js";
 import { FLUID_PRESETS, K_COULOMB, G_NEWTON } from "./lab_entities.js";
 import { GraphPanel } from "./graph.js";
 import { FEATURES } from "./features.js";
+import { METER_RANGES } from "./lab_capacitor.js";
 
 const $ = (id) => document.getElementById(id);
 
 /** Preferencias de visualización y gráfica por experimento */
 const EXP_UI = {
+  capacitancia: {
+    select: (c) => c.cap,
+    inspect: true,
+    viz: {},
+    minimize: [["telemetry-panel", "btn-minimize-telemetry"], ["hud-panel", "btn-minimize-panel"]],
+    focus: (c) => ({ l: c.cap.position.x - 330, r: c.cap.position.x + 260, t: c.cap.position.y - 200, b: c.cap.position.y + 205 })
+  },
   caida_libre: { graph: (c) => ({ id: c.ball.id, k1: "y", k2: "vy" }), viz: { velocity: true } },
   tiro_parabolico: { graph: (c) => ({ id: c.launcher.lastShot ? c.launcher.lastShot.body.id : "system", k1: "vx", k2: "vy" }), viz: { velocity: true, acceleration: true } },
   plano_inclinado: { graph: (c) => ({ id: c.rail.id, k1: "vs", k2: "s" }), viz: {} },
@@ -82,6 +90,7 @@ export function installLabUI(app) {
   initGlobalLabParams(app);
   initLabInspector(app);
   initGuide(app);
+  initKeyboardValues(app);
 
   app.currentExperiment = null;
 
@@ -120,7 +129,39 @@ export function installLabUI(app) {
       app.graph.clear();
     }
     app.showGuide(def.title, def.category, def.guide, ctx);
+    // Montajes cuyos controles viven en la ventana del objeto (p. ej. el capacitor): se abre de inmediato
+    // Paneles que no aportan en este montaje se minimizan (se pueden volver a abrir)
+    for (const [pid, bid] of ui.minimize || []) {
+      const p = $(pid);
+      if (p && !p.classList.contains("is-minimized") && $(bid)) $(bid).click();
+    }
+    if (ui.inspect && ui.select) {
+      app.openInspector(ui.select(ctx));
+      // En pantallas anchas la ventana se coloca a la izquierda (bajo la telemetría) para no tapar el montaje
+      const ip = $("object-inspector-panel");
+      if (ip && window.innerWidth > 900) {
+        const tel = $("telemetry-panel");
+        const below = tel && !tel.classList.contains("is-hidden") ? tel.getBoundingClientRect().bottom + 10 : 72;
+        ip.style.left = "20px";
+        ip.style.right = "auto";
+        ip.style.top = `${Math.round(below)}px`;
+      }
+    }
     app.centerView();
+    // Acercar la vista al montaje cuando es pequeño frente a la hoja (dejando libre la ventana de la izquierda)
+    if (ui.focus) {
+      const b = ui.focus(ctx);
+      const R = app.renderer;
+      const W = R.width;
+      const H = R.height;
+      const left = ui.inspect && window.innerWidth > 900 ? 280 : 0;
+      const z = Math.max(R.camera.minZoom, Math.min(R.camera.maxZoom, (W - left - 80) / (b.r - b.l), (H - 230) / (b.b - b.t)));
+      R.camera.zoom = z;
+      R.camera.x = left + (W - left) / 2 - (z * (b.l + b.r)) / 2;
+      R.camera.y = H / 2 - (z * (b.t + b.b)) / 2;
+      R._autoFit = false;
+      R.clampCamera();
+    }
     app.updateZoomUI(app.renderer.camera.zoom);
     app.updateTelemetry();
     app.renderer.render(engine, app.input);
@@ -135,15 +176,18 @@ export function installLabUI(app) {
   app.fireLauncher = (launcher) => {
     launcher.fire(engine);
     app.input.triggerSceneModified();
+    // Disparar es lanzar: si la simulación estaba en pausa, se pone en marcha (si no, el proyectil
+    // quedaría inmóvil en la boca del cañón hasta pulsar ▶)
+    if (engine.isPaused && !app.isRewinding) app.playForward();
     if (app.graph && app.currentExperiment && app.currentExperiment.def.id === "tiro_parabolico") {
       const body = launcher.lastShot.body;
       app.graph.setSelection(body.id, "vx", "vy");
     }
   };
 
-  // Pantallas estrechas (móvil): los paneles arrancan minimizados para dejar ver el lienzo
-  if (window.innerWidth <= 640) {
-    [["telemetry-panel", "btn-minimize-telemetry"], ["hud-panel", "btn-minimize-panel"], ["timescale-panel", "btn-minimize-timescale"]].forEach(([pid, bid]) => {
+  // Pantallas estrechas o bajas (móvil en vertical u horizontal): los paneles arrancan minimizados para dejar ver el lienzo
+  if (window.innerWidth <= 640 || window.innerHeight <= 520) {
+    [["telemetry-panel", "btn-minimize-telemetry"], ["hud-panel", "btn-minimize-panel"]].forEach(([pid, bid]) => {
       const p = $(pid);
       if (p) p.classList.add("is-minimized");
       const b = $(bid);
@@ -220,6 +264,13 @@ function saveVizPrefs(app) {
 }
 
 function setVizLayer(app, key, on) {
+  // Trayectorias: la casilla global es «todas / ninguna» (borra también las activadas una a una)
+  if (key === "trails") {
+    for (const n of app.engine.nodes) {
+      n.showTrail = false;
+      n.hideTrail = false;
+    }
+  }
   app.renderer.viz[key] = on;
   if (key === "velocity" || key === "acceleration" || key === "freeBody") app.renderer.resetVizScales();
   syncVizCheckboxes(app);
@@ -236,8 +287,20 @@ function initVizToggles(app) {
   } catch (err) { /* sin preferencias guardadas */ }
 
   document.querySelectorAll("#viz-menu input[data-viz]").forEach((chk) => {
-    chk.addEventListener("change", () => setVizLayer(app, chk.dataset.viz, chk.checked));
+    chk.addEventListener("change", () => {
+      // Trayectorias a medias (algunas): un clic las quita todas
+      if (chk.dataset.viz === "trails" && chk._wasSome) {
+        setVizLayer(app, "trails", false);
+        return;
+      }
+      setVizLayer(app, chk.dataset.viz, chk.checked);
+    });
+    (chk.closest("label") || chk).addEventListener("pointerdown", () => { chk._wasSome = chk.indeterminate; });
+    chk.addEventListener("keydown", () => { chk._wasSome = chk.indeterminate; });
   });
+  // Al abrir el menú, el estado de «Trayectorias» refleja lo elegido objeto a objeto
+  const vizBtn = $("btn-viz-toggle");
+  if (vizBtn) vizBtn.addEventListener("click", () => syncVizCheckboxes(app));
 
   // Atajos de teclado: V, A, T, F, L, E (no actúan mientras se escribe en un campo)
   document.addEventListener("keydown", (e) => {
@@ -247,13 +310,28 @@ function initVizToggles(app) {
     const key = VIZ_SHORTCUTS[e.key.toLowerCase()];
     if (!key) return;
     e.preventDefault();
-    setVizLayer(app, key, !app.renderer.viz[key]);
+    if (key === "trails") setVizLayer(app, "trails", trailsState(app) === "none");
+    else setVizLayer(app, key, !app.renderer.viz[key]);
   });
   syncVizCheckboxes(app);
 }
 
+/** Estado de las trayectorias: "all" (todas), "none" (ninguna) o "some" (algunas) */
+function trailsState(app) {
+  const movers = app.engine.nodes.filter((n) => !n.isStatic);
+  if (movers.length === 0) return app.renderer.viz.trails ? "all" : "none";
+  const on = movers.filter((n) => app.renderer.trailVisible(n)).length;
+  return on === 0 ? "none" : on === movers.length ? "all" : "some";
+}
+
 function syncVizCheckboxes(app) {
   document.querySelectorAll("#viz-menu input[data-viz]").forEach((chk) => {
+    if (chk.dataset.viz === "trails") {
+      const st = trailsState(app);
+      chk.checked = st !== "none";
+      chk.indeterminate = st === "some";
+      return;
+    }
     chk.checked = !!app.renderer.viz[chk.dataset.viz];
   });
   const btn = $("btn-viz-toggle");
@@ -322,7 +400,16 @@ function initGuide(app) {
     if (btnTool) btnTool.classList.toggle("active", v);
     if (v) app.refreshGuide();
   };
-  if (btnTool) btnTool.addEventListener("click", () => setVisible(panel.classList.contains("is-hidden")));
+  if (btnTool) btnTool.addEventListener("click", () => {
+    const open = panel.classList.contains("is-hidden");
+    if (open) {
+      // Al abrirla con «?» se muestra expandida
+      panel.classList.remove("is-minimized");
+      const minBtn = $("btn-minimize-guide");
+      if (minBtn) minBtn.textContent = "—";
+    }
+    setVisible(open);
+  });
   if (btnClose) btnClose.addEventListener("click", () => setVisible(false));
   if (btnReload) btnReload.addEventListener("click", () => {
     if (app.currentExperiment) app.loadExperiment(app.currentExperiment.def.id);
@@ -337,14 +424,10 @@ function initGuide(app) {
     $("guide-ecuaciones").innerHTML = (guide.ecuaciones || []).map((e) => `<span class="eq">${escapeHtml(e)}</span>`).join("");
     $("guide-pasos").innerHTML = (guide.pasos || []).map((p) => `<li>${escapeHtml(p)}</li>`).join("");
     if (btnReload) btnReload.classList.toggle("is-hidden", !app.currentExperiment);
-    // En pantallas bajas la bienvenida arranca minimizada para no tapar el lienzo
-    const compact = (!app.currentExperiment && window.innerHeight < 860) || window.innerWidth <= 640;
-    if (panel) panel.classList.toggle("is-minimized", compact);
     const gb = $("guide-body");
     if (gb) gb.scrollTop = 0;
-    const minBtn = $("btn-minimize-guide");
-    if (minBtn) minBtn.textContent = compact ? "□" : "—";
-    setVisible(true);
+    // La guía no se abre sola: sólo se actualiza su contenido; se muestra con el botón «?»
+    if (panel && !panel.classList.contains("is-hidden")) app.refreshGuide();
   };
 
   app.refreshGuide = () => {
@@ -365,7 +448,96 @@ function initGuide(app) {
 /* ==========================================================================
    INSPECTOR DE LOS OBJETOS DEL LABORATORIO
    ========================================================================== */
-const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple"];
+const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple", "inspector-sec-capacitor"];
+
+/* ==========================================================================
+   VALORES CON TECLADO: cada barra reguladora lleva un campo numérico al lado
+   ========================================================================== */
+function initKeyboardValues(app) {
+  const ppm = () => app.engine.pixelsPerMeter || 100;
+  const ranges = [...document.querySelectorAll(".hud-panel input[type=range]")].filter((r) => {
+    if (r.hidden || r.id === "slider-timeline") return false;
+    // Las que ya tienen su propio campo exacto (masa, carga) no se duplican
+    const group = r.closest(".control-group");
+    return !(group && group.querySelector(".num-row"));
+  });
+  const pairs = [];
+  for (const r of ranges) {
+    const scale = r.dataset.unitScale === "ppm" ? () => 1 / ppm() : () => 1;
+    const num = document.createElement("input");
+    num.type = "number";
+    num.className = "schematic-num-input range-num";
+    num.setAttribute("aria-label", "Valor exacto");
+    num.title = "Escribe un valor y pulsa Enter";
+    const decimals = () => {
+      const st = parseFloat(r.step) * scale();
+      if (!isFinite(st) || st <= 0) return 2;
+      return Math.min(4, Math.max(0, Math.ceil(-Math.log10(st) - 1e-9)));
+    };
+    const syncLimits = () => {
+      const k = scale();
+      num.min = String(+(parseFloat(r.min) * k).toFixed(6));
+      num.max = String(+(parseFloat(r.max) * k).toFixed(6));
+      num.step = String(+(parseFloat(r.step) * k).toPrecision(6));
+    };
+    const fromRange = () => {
+      if (document.activeElement === num) return;
+      syncLimits();
+      num.value = (parseFloat(r.value) * scale()).toFixed(decimals());
+    };
+    const apply = () => {
+      const v = parseFloat(String(num.value).replace(",", "."));
+      if (!isFinite(v)) { fromRange(); return; }
+      const raw = Math.max(parseFloat(r.min), Math.min(parseFloat(r.max), v / scale()));
+      r.value = String(raw);
+      r.dispatchEvent(new Event("input", { bubbles: true }));
+      r.dispatchEvent(new Event("change", { bubbles: true }));
+      num.value = (parseFloat(r.value) * scale()).toFixed(decimals());
+    };
+    num.addEventListener("change", apply);
+    num.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { apply(); num.blur(); }
+      if (e.key === "Escape") { fromRange(); num.blur(); }
+      e.stopPropagation(); // no disparar atajos (espacio, punto, letras) mientras se escribe
+    });
+    r.addEventListener("input", fromRange);
+    // Barra + campo en la misma fila
+    const row = document.createElement("div");
+    row.className = "range-num-row";
+    r.parentNode.insertBefore(row, r);
+    row.appendChild(r);
+    row.appendChild(num);
+    fromRange();
+    pairs.push(fromRange);
+  }
+  // Los valores también cambian desde el código (inspector, presets, experimentos): se resincronizan
+  setInterval(() => { for (const f of pairs) f(); }, 300);
+  // Los campos recién creados respetan el estado activo/inactivo de su sección (p. ej. la escala)
+  if (app.syncScaleAvailability) app.syncScaleAvailability();
+
+  // Cinta métrica: longitud y ángulo exactos (mueve el extremo final desde el inicial)
+  const rulerLen = $("num-insp-ruler-len");
+  const rulerAng = $("num-insp-ruler-ang");
+  const applyRuler = () => {
+    const e = app.editingEntity || app.input.selectedEntity;
+    if (!e || e.type !== "ruler") return;
+    const L = parseFloat(String(rulerLen.value).replace(",", "."));
+    const th = (parseFloat(String(rulerAng.value).replace(",", ".")) * Math.PI) / 180;
+    if (!isFinite(L) || !isFinite(th) || L < 0) return;
+    e.p2.set(e.p1.x + L * ppm() * Math.cos(th), e.p1.y - L * ppm() * Math.sin(th));
+    app.hasModifiedSetup = true;
+    app.updateInspectorValues(e);
+    app.renderer.render(app.engine, app.input);
+  };
+  for (const el of [rulerLen, rulerAng]) {
+    if (!el) continue;
+    el.addEventListener("change", applyRuler);
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { applyRuler(); el.blur(); }
+      ev.stopPropagation();
+    });
+  }
+}
 
 function initLabInspector(app) {
   const engine = app.engine;
@@ -415,6 +587,41 @@ function initLabInspector(app) {
   bindRange("slider-insp-launcher-angle", "launcher", (l, v) => (l.angleDeg = v));
   bindRange("slider-insp-launcher-speed", "launcher", (l, v) => (l.speed = v));
   bindRange("slider-insp-launcher-mass", "launcher", (l, v) => (l.projMass = v));
+  // ---- Capacitor de placas paralelas ----
+  bindRange("slider-insp-cap-area", "capacitor", (c, v) => (c.areaMM2 = v));
+  bindRange("slider-insp-cap-gap", "capacitor", (c, v) => (c.gapMM = v));
+  document.querySelectorAll("#inspector-cap-diel .preset-btn").forEach((b) => b.addEventListener("click", () => {
+    const c = ent();
+    if (c && c.type === "capacitor") { c.dielectric = b.dataset.diel; modified(c); }
+  }));
+  document.querySelectorAll("#inspector-cap-range .preset-btn").forEach((b) => b.addEventListener("click", () => {
+    const c = ent();
+    if (c && c.type === "capacitor") { c.setRange(parseInt(b.dataset.range, 10)); modified(c); }
+  }));
+
+  // ---- Masa: trayectoria propia (decidir cuáles se ven) ----
+  const chkTrail = $("chk-insp-trail");
+  if (chkTrail) chkTrail.addEventListener("change", (e) => {
+    const b = ent();
+    if (!b || b.isStatic) return;
+    if (app.renderer.viz.trails) b.hideTrail = !e.target.checked;
+    else b.showTrail = e.target.checked;
+    syncVizCheckboxes(app);
+    app.renderer.render(engine, app.input);
+  });
+
+  // ---- Masa: fijar en el espacio ----
+  const chkPin = $("chk-insp-pin");
+  if (chkPin) chkPin.addEventListener("change", (e) => {
+    const b = ent();
+    if (b && b.type === "body" && b.setPinned) {
+      b.setPinned(e.target.checked);
+      app.hasModifiedSetup = true;
+      app.renderer.render(engine, app.input);
+      app.updateInspectorValues(b);
+    }
+  });
+
   const chkTheory = $("chk-insp-launcher-theory");
   if (chkTheory) chkTheory.addEventListener("change", (e) => {
     const l = ent();
@@ -454,9 +661,9 @@ function initLabInspector(app) {
     t.fluidName = match ? match.name : "Fluido";
   });
   bindRange("slider-insp-fluid-cd", "fluid", (t, v) => (t.dragCoeff = v));
-  bindRange("slider-insp-fluid-h", "fluid", (t, v) => (t.height = Math.min(v, engine.sheet.height - 2 * engine.sheet.padding - 60)));
+  bindRange("slider-insp-fluid-h", "fluid", (t, v) => (t.height = Math.min(v, engine.limits().maxY - engine.limits().minY - 60)));
   bindRange("slider-insp-fluid-w", "fluid", (t, v) => {
-    t.width = Math.min(v, engine.sheet.width - engine.sheet.padding - t.x);
+    t.width = Math.min(v, engine.limits().maxX - t.x);
   });
 
   // ---- Fotopuerta ----
@@ -514,7 +721,7 @@ function initLabInspector(app) {
   bindRange("slider-insp-str-mu", "string", (st, v) => (st.mu = v));
   bindRange("slider-insp-str-g", "string", (st, v) => (st.damping = v));
   bindRange("slider-insp-str-l", "string", (st, v) => {
-    st.length = Math.min(v, engine.sheet.width - engine.sheet.padding - st.x0 - 50);
+    st.length = Math.min(v, engine.limits().maxX - st.x0 - 50);
     st.setRest();
   });
   document.querySelectorAll("#inspector-str-left .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
@@ -599,6 +806,7 @@ function initLabInspector(app) {
       case "bfield": show("inspector-sec-bfield", "CAMPO MAGNÉTICO", "LORENTZ"); break;
       case "string": show("inspector-sec-string", "CUERDA TENSA", "ONDA 1D"); break;
       case "ripple": show("inspector-sec-ripple", "CUBETA DE ONDAS", "ONDA 2D"); break;
+      case "capacitor": show("inspector-sec-capacitor", "CAPACITOR DE PLACAS", "CAPACITANCIA"); break;
       case "body":
         if (entity.charge && title) title.textContent = entity.mass < 0.1 ? "PARTÍCULA CARGADA" : "ESFERA CARGADA";
         break;
@@ -634,6 +842,10 @@ function updateLabInspectorValues(app, e) {
   const ppm = engine.pixelsPerMeter;
   switch (e.type) {
     case "body": {
+      const pin = $("chk-insp-pin");
+      if (pin) pin.checked = !!e.pinned;
+      const tr = $("chk-insp-trail");
+      if (tr) tr.checked = app.renderer.trailVisible(e);
       setVal("num-insp-mass", +e.mass.toPrecision(4));
       setVal("num-insp-charge", e.charge || 0);
       setVal("slider-insp-charge", e.charge || 0);
@@ -682,8 +894,12 @@ function updateLabInspectorValues(app, e) {
       if (chk) chk.checked = e.showTheory;
       const s = e.lastShot;
       setText("val-insp-launcher-h", s ? `${s.maxH.toFixed(2)} m` : "—");
-      setText("val-insp-launcher-r", s && s.range !== null ? `${s.range.toFixed(2)} m` : "—");
-      setText("val-insp-launcher-t", s && s.tFlight !== null ? `${s.tFlight.toFixed(3)} s` : "—");
+      // Hasta el suelo (hoja finita) o, si no aterriza (hoja infinita), hasta volver a la altura de la boca
+      const toLevel = s && s.range === null && s.levelRange !== null;
+      const r = s ? (s.range !== null ? s.range : s.levelRange) : null;
+      const tf = s ? (s.tFlight !== null ? s.tFlight : s.levelTime) : null;
+      setText("val-insp-launcher-r", r !== null ? `${r.toFixed(2)} m${toLevel ? " (nivel boca)" : ""}` : "—");
+      setText("val-insp-launcher-t", tf !== null ? `${tf.toFixed(3)} s${toLevel ? " (nivel boca)" : ""}` : "—");
       break;
     }
     case "fluid":
@@ -715,6 +931,25 @@ function updateLabInspectorValues(app, e) {
       setText("val-insp-ruler-d", `${Math.hypot(dx, dy).toFixed(3)} m`);
       setText("val-insp-ruler-dxy", `${dx.toFixed(3)} / ${dy.toFixed(3)} m`);
       setText("val-insp-ruler-ang", `${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1)}°`);
+      setVal("num-insp-ruler-len", Math.hypot(dx, dy).toFixed(3));
+      setVal("num-insp-ruler-ang", (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1));
+      break;
+    }
+    case "capacitor": {
+      setVal("slider-insp-cap-area", e.areaMM2);
+      setText("val-insp-cap-area", `${Math.round(e.areaMM2)} mm²`);
+      setVal("slider-insp-cap-gap", e.gapMM);
+      setText("val-insp-cap-gap", `${e.gapMM.toFixed(1)} mm`);
+      document.querySelectorAll("#inspector-cap-diel .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.diel === e.dielectric));
+      document.querySelectorAll("#inspector-cap-range .preset-btn").forEach((b) => b.classList.toggle("active", parseInt(b.dataset.range, 10) === e.rangeIndex));
+      const R = e.reading();
+      setText("val-insp-cap-read", R.off ? "apagado" : R.over ? "1 (fuera de escala)" : `${R.text} ${R.unit}`);
+      if (e.rangeIndex >= 0) {
+        const r = METER_RANGES[e.rangeIndex];
+        setText("val-insp-cap-res", `${(r.fs / 2000 * r.mult).toFixed(r.dec)} ${r.unit}`);
+      } else {
+        setText("val-insp-cap-res", "—");
+      }
       break;
     }
     case "efield": {

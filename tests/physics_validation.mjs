@@ -15,6 +15,7 @@ import { Vector2D } from "../js/vector.js";
 import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope, Pulley } from "../js/entities.js";
 import { Damper, PointCharge, Attractor, Launcher, Photogate, Ruler, UniformEField, UniformBField, K_COULOMB, G_NEWTON } from "../js/lab_entities.js";
 import { WaveString, RippleTank } from "../js/lab_waves.js";
+import { ParallelPlateCapacitor, METER_RANGES, EPS0, DIELECTRICS } from "../js/lab_capacitor.js";
 
 const PPM = 100;
 const DT = 1 / 60;
@@ -43,6 +44,15 @@ const v0 = (b, speed, deg) => { b.v0Speed = speed; b.v0Angle = deg; };
 function check(group, name, law, theo, meas, tol, mode = "rel") {
   const err = mode === "rel" ? Math.abs(meas - theo) / Math.max(1e-12, Math.abs(theo)) : Math.abs(meas - theo);
   results.push({ group, name, law, theo, meas, err, tol, mode, pass: Number.isFinite(meas) && err <= tol });
+}
+/**
+ * Las comprobaciones contra el suelo sólo tienen sentido en la hoja finita (la infinita no tiene suelo):
+ * con hoja infinita se registran como omitidas en lugar de fallar.
+ */
+function requiresFiniteSheet(e, group, name, law) {
+  if (e.hasGround()) return true;
+  results.push({ group, name, law, skip: true, pass: true });
+  return false;
 }
 function checkTrue(group, name, law, ok, detail) {
   results.push({ group, name, law, theo: "sí", meas: ok ? "sí" : `no (${detail})`, pass: !!ok, bool: true });
@@ -106,8 +116,10 @@ for (const [m, g] of [[1, 9.81], [8, 9.81], [2, 1.62]]) {
   const e = engineWith({ mu: 0.3 });
   const b = new Body({ position: new Vector2D(200, FLOOR - 14), mass: 2, radius: 14 });
   v0(b, 4, 0); e.addNode(b); e.saveSnapshot();
+  if (requiresFiniteSheet(e, "Parámetros globales", "Frenado en el suelo (μ=0.3, v=4 m/s)", "d = v²/(2μg)")) {
   run(e, 3);
   check("Parámetros globales", "Frenado en el suelo (μ=0.3, v=4 m/s)", "d = v²/(2μg)", 16 / (2 * 0.3 * 9.81), (b.position.x - 200) / PPM, 0.005);
+  }
 }
 
 // 5. Rebote en el suelo con restitución e: altura tras el rebote h' = e²·h
@@ -115,6 +127,7 @@ for (const [m, g] of [[1, 9.81], [8, 9.81], [2, 1.62]]) {
   const e = engineWith({ e: 0.7, mu: 0 });
   const b = new Body({ position: new Vector2D(700, FLOOR - 14 - 300), mass: 1, radius: 14 });
   e.addNode(b); e.saveSnapshot();
+  if (requiresFiniteSheet(e, "Parámetros globales", "Rebote con e = 0.7 (h = 3 m)", "h' = e²·h")) {
   let bounced = false, minY = Infinity;
   run(e, 3, () => {
     if (!bounced && b.velocity.y < 0) bounced = true;
@@ -122,6 +135,7 @@ for (const [m, g] of [[1, 9.81], [8, 9.81], [2, 1.62]]) {
     if (bounced && b.velocity.y > 0) return false;
   });
   check("Parámetros globales", "Rebote con e = 0.7 (h = 3 m)", "h' = e²·h", 0.49 * 3, (FLOOR - 14 - minY) / PPM, 0.02);
+  }
 }
 
 // 6. Masa en reposo sobre el suelo: no se desplaza (equilibrio P + N = 0)
@@ -129,8 +143,10 @@ for (const [m, g] of [[1, 9.81], [8, 9.81], [2, 1.62]]) {
   const e = engineWith();
   const b = new Body({ position: new Vector2D(700, FLOOR - 20), mass: 2, radius: 20 });
   e.addNode(b); e.saveSnapshot();
-  run(e, 3);
-  check("Masa libre", "Reposo sobre el suelo (3 s)", "ΣF = 0 ⇒ v = 0", 0, b.velocity.mag() / PPM, 1e-3, "abs");
+  if (requiresFiniteSheet(e, "Masa libre", "Reposo sobre el suelo (3 s)", "ΣF = 0 ⇒ v = 0")) {
+    run(e, 3);
+    check("Masa libre", "Reposo sobre el suelo (3 s)", "ΣF = 0 ⇒ v = 0", 0, b.velocity.mag() / PPM, 1e-3, "abs");
+  }
 }
 
 // 7. Choques: frontal (e=1 y e=0.5) y oblicuo — conservación del momento lineal
@@ -551,17 +567,49 @@ for (const [T, mu] of [[20, 0.05], [5, 0.2]]) {
   check("Sistema de referencia", "E_p se desplaza en m·g·Δh", "E_p = m·g·h", 2 * 9.81 * 4, A.ep - B.ep, 1e-9);
 }
 
+
+/* ===================== CAPACITOR DE PLACAS PARALELAS ===================== */
+{
+  const kv = { air: 1.0006, mica: 5.4, paper: 3.5, paraffin: 2.2, porcelain: 6.0, glass: 5.6 };
+  const mk = (o) => new ParallelPlateCapacitor({ kValues: kv, ...o });
+  const c0 = mk({ areaMM2: 5000, gapMM: 0.5 });
+  check("Capacitor", "C = κ·ε₀·A/d (aire, 5000 mm², 0.5 mm)", "C = κ·ε₀·A/d", 1.0006 * EPS0 * 5000e-6 / 0.5e-3, c0.capacitance(), 1e-12);
+  check("Capacitor", "C ∝ A (A × 2)", "C₂/C₁ = A₂/A₁", 2, mk({ areaMM2: 10000, gapMM: 0.5 }).capacitance() / c0.capacitance(), 1e-12);
+  check("Capacitor", "C ∝ 1/d (d × 4)", "C₂/C₁ = d₁/d₂", 0.25, mk({ areaMM2: 5000, gapMM: 2 }).capacitance() / c0.capacitance(), 1e-12);
+  check("Capacitor", "Dieléctrico: C_mica / C_aire", "κ_mica / κ_aire", 5.4 / 1.0006, mk({ areaMM2: 5000, gapMM: 0.5, dielectric: "mica" }).capacitance() / c0.capacitance(), 1e-12);
+  // Capacímetro de 3½ dígitos: lectura redondeada a la resolución, «1» si se satura, mejor escala
+  const m = mk({ areaMM2: 5000, gapMM: 0.5, rangeIndex: 0 });
+  check("Capacitor", "Lectura en 200 pF (resolución 0.1 pF)", "round(C / 0.1 pF)·0.1 pF", Math.round(m.capacitance() / 0.1e-12) * 0.1, m.reading().value, 1e-9, "abs");
+  m.setRange(1);
+  check("Capacitor", "Lectura en 2000 pF (resolución 1 pF)", "round(C / 1 pF)·1 pF", Math.round(m.capacitance() / 1e-12), m.reading().value, 1e-9, "abs");
+  const big = mk({ areaMM2: 50000, gapMM: 0.5, dielectric: "porcelain", rangeIndex: 0 });
+  checkTrue("Capacitor", "Fuera de escala muestra «1»", "C > 1999 cuentas ⇒ «1»", big.reading().over && big.reading().text === "1", big.reading().text);
+  const bi = big.bestRange();
+  const okBest = Math.round(big.capacitance() / (METER_RANGES[bi].fs / 2000)) <= 1999 && (bi === 0 || Math.round(big.capacitance() / (METER_RANGES[bi - 1].fs / 2000)) > 1999);
+  checkTrue("Capacitor", "Mejor escala = la menor que no se satura", "máxima resolución sin saturar", okBest, METER_RANGES[bi].label);
+  // κ de cada sesión: dentro de ±4 % del valor de tabla (aire exacto)
+  const s = new ParallelPlateCapacitor();
+  const within = DIELECTRICS.every((d) => { s.dielectric = d.key; return Math.abs(s.kappa / d.k - 1) <= 0.0401; });
+  checkTrue("Capacitor", "κ de la muestra dentro de ±4 % de la tabla", "materiales reales", within, "fuera de margen");
+}
+
 /* ================================ INFORME ================================ */
 const groups = [...new Set(results.map((r) => r.group))];
 let fails = 0;
 for (const g of groups) {
   console.log(`\n■ ${g}`);
   for (const r of results.filter((x) => x.group === g)) {
+    if (r.skip) {
+      console.log(`  ○ ${r.name.padEnd(52)} ${r.law.padEnd(40)} omitida: requiere hoja finita`);
+      continue;
+    }
     const fmt = (v) => (typeof v === "number" ? (Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(3) : v.toFixed(4)) : v);
     const errTxt = r.bool ? "" : (r.mode === "rel" ? `err ${(r.err * 100).toFixed(3)} % (tol ${(r.tol * 100).toFixed(2)} %)` : `err ${fmt(r.err)} (tol ${fmt(r.tol)})`);
     if (!r.pass) fails++;
     console.log(`  ${r.pass ? "✔" : "✘"} ${r.name.padEnd(52)} ${r.law.padEnd(40)} teo ${String(fmt(r.theo)).padStart(11)}  med ${String(fmt(r.meas)).padStart(11)}  ${errTxt}`);
   }
 }
-console.log(`\n${results.length - fails}/${results.length} comprobaciones superadas.`);
+const skipped = results.filter((r) => r.skip).length;
+const counted = results.length - skipped;
+console.log(`\n${counted - fails}/${counted} comprobaciones superadas${skipped ? ` (${skipped} omitidas: requieren hoja finita)` : ""}.`);
 process.exitCode = fails ? 1 : 0;

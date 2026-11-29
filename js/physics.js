@@ -13,8 +13,8 @@ export class PhysicsEngine {
     this.nodes = [];        // Body | Anchor
     this.connectors = [];   // Spring | Rod
 
-    // Hoja técnica finita de dibujo (delimitada, cómoda para recorrer)
-    this.sheet = { width: 1400, height: 900, padding: 20 };
+    // Hoja de trabajo: finita (1400×900 con bordes y suelo) o infinita (sin ningún borde ni suelo).
+    this.sheet = { width: 1400, height: 900, padding: 20, infinite: false };
     this.bounds = { width: this.sheet.width, height: this.sheet.height, padding: this.sheet.padding };
 
     // Sistema de Referencia Global (Ejes, Escala SI, Nivel Datum Ep=0)
@@ -44,8 +44,8 @@ export class PhysicsEngine {
     this.historyIndex = -1;
     this.maxHistoryFrames = 1800; // 30s a 60 fps
 
-    // Hoja técnica finita de dibujo (delimitada, cómoda para recorrer)
-    this.sheet = { width: 1400, height: 900, padding: 20 };
+    // Hoja de trabajo: finita (1400×900 con bordes y suelo) o infinita (sin ningún borde ni suelo).
+    this.sheet = { width: 1400, height: 900, padding: 20, infinite: false };
     this.bounds = { width: this.sheet.width, height: this.sheet.height, padding: this.sheet.padding };
     this.restitution = 0.6;        // Coeficiente de restitución e (choques entre masas y con los bordes)
     this.friction = 0.96;
@@ -78,10 +78,30 @@ export class PhysicsEngine {
     if (idx !== -1) this.instruments.splice(idx, 1);
   }
 
-  findInstrumentAt(point) {
+  /**
+   * Instrumento bajo el puntero. Las tolerancias de clic se multiplican por hitScale (≥ 1), que la
+   * interfaz ajusta al zoom y al tipo de puntero: al alejar la vista o con el dedo, el área útil en
+   * pantalla no se encoge.
+   */
+  /** Todos los instrumentos bajo el puntero (el de encima primero) */
+  findInstrumentsAt(point) {
+    const k = this.hitScale || 1;
+    const out = [];
     for (let i = this.instruments.length - 1; i >= 0; i--) {
       const inst = this.instruments[i];
-      const handle = inst.hitTest ? inst.hitTest(point) : null;
+      if (inst.hidden) continue;
+      const handle = inst.hitTest ? inst.hitTest(point, k) : null;
+      if (handle) out.push({ inst, handle });
+    }
+    return out;
+  }
+
+  findInstrumentAt(point) {
+    const k = this.hitScale || 1;
+    for (let i = this.instruments.length - 1; i >= 0; i--) {
+      const inst = this.instruments[i];
+      if (inst.hidden) continue;
+      const handle = inst.hitTest ? inst.hitTest(point, k) : null;
       if (handle) return { inst, handle };
     }
     return null;
@@ -255,6 +275,7 @@ export class PhysicsEngine {
     this.connectors = [];
     this.instruments = [];
     this.trails = new Map();
+    this.lostNodes = new Map();
     this.snapshot = null;
     this.clearHistory();
   }
@@ -291,6 +312,7 @@ export class PhysicsEngine {
         hatchWidth: node.hatchWidth,
         hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null,
         isStatic: !!node.isStatic,
+        pinned: !!node.pinned,
         mountAngle: node.mountAngle !== undefined ? node.mountAngle : null,
         charge: node.charge
       })),
@@ -325,6 +347,10 @@ export class PhysicsEngine {
     if (!this.snapshot || !this.snapshot.nodes) {
       this.saveSnapshot();
       return false;
+    }
+    this.reviveLost(this.snapshot.nodes.map((it) => it.node));
+    for (const item of this.snapshot.nodes) {
+      if (item.node.setPinned && item.pinned !== undefined && item.node.pinned !== item.pinned) item.node.setPinned(item.pinned);
     }
 
     for (const item of this.snapshot.nodes) {
@@ -510,6 +536,7 @@ export class PhysicsEngine {
    */
   applyHistoryFrame(frame) {
     if (!frame || !frame.nodes) return;
+    this.reviveLost(frame.nodes.map((it) => it.node));
     this.simulationTime = frame.time;
     this.dissipatedEnergy = frame.diss || 0;
     this.externalWork = frame.ext || 0;
@@ -964,8 +991,83 @@ export class PhysicsEngine {
       if (pts.length > this.maxTrailPoints) pts.shift();
     }
 
+    // Hoja infinita: lo que se pierde en el vacío se elimina para que no siga interactuando
+    this.removeLostInVoid();
+
     // Registrar fotograma en el historial de movimiento
     this.recordHistoryState();
+  }
+
+  /* ---------------- Objetos perdidos en el vacío (hoja infinita) ---------------- */
+
+  /**
+   * En la hoja infinita, una masa libre que se aleja más de VOID_MARGIN de la escena (la zona de trabajo
+   * inicial más todos los objetos fijos e instrumentos) se elimina junto con sus conectores, para que no
+   * siga actuando (Coulomb, gravitación, choques...). Al reiniciar o rebobinar vuelve a su sitio.
+   */
+  removeLostInVoid() {
+    if (!this.sheet || !this.sheet.infinite) return;
+    const M = this.voidMargin || 4000; // 40 m con la escala por defecto
+    let x0 = 0;
+    let y0 = 0;
+    let x1 = this.sheet.width;
+    let y1 = this.sheet.height;
+    const grow = (x, y) => {
+      if (!isFinite(x) || !isFinite(y)) return;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    };
+    for (const n of this.nodes) if (n.isStatic || n.type === "slider") grow(n.position.x, n.position.y);
+    for (const i of this.instruments) {
+      if (i.hidden) continue;
+      if (i.position) grow(i.position.x, i.position.y);
+      if (i.x !== undefined && i.width !== undefined) {
+        grow(i.x, i.y !== undefined ? i.y : i.top);
+        grow(i.x + i.width, i.y !== undefined ? i.y + i.height : i.bottom);
+      }
+      if (i.x0 !== undefined && i.length !== undefined) grow(i.x0 + i.length, i.y0);
+    }
+    for (const n of this.nodes.slice()) {
+      if (n.isStatic || n.isDragging || n.type === "slider") continue;
+      const p = n.position;
+      if (p.x < x0 - M || p.x > x1 + M || p.y < y0 - M || p.y > y1 + M) this.loseNode(n);
+    }
+  }
+
+  /** Elimina un nodo perdido guardando sus conectores para poder restaurarlo */
+  loseNode(node) {
+    const conns = this.connectors.filter((c) =>
+      c.nodeA === node || c.nodeB === node || c.pulleyNode === node ||
+      (c.nodes && c.nodes.includes(node)) || (c.pulleyNodes && c.pulleyNodes.includes(node))
+    );
+    this.removeNode(node);
+    if (!this.lostNodes) this.lostNodes = new Map();
+    this.lostNodes.set(node, conns);
+    if (this.onNodeLost) this.onNodeLost(node);
+  }
+
+  /** Devuelve a la escena los nodos perdidos que aparecen en un estado guardado (reinicio o rebobinado) */
+  reviveLost(wanted) {
+    if (!this.lostNodes || this.lostNodes.size === 0) return;
+    let revived = false;
+    for (const n of wanted) {
+      if (this.lostNodes.has(n) && !this.nodes.includes(n)) {
+        this.nodes.push(n);
+        revived = true;
+      }
+    }
+    if (!revived) return;
+    const present = (n) => !n || this.nodes.includes(n);
+    for (const [n, conns] of this.lostNodes) {
+      if (!this.nodes.includes(n)) continue;
+      for (const c of conns) {
+        const ends = [c.nodeA, c.nodeB, c.pulleyNode, ...(c.nodes || []), ...(c.pulleyNodes || [])];
+        if (ends.every(present) && !this.connectors.includes(c)) this.connectors.push(c);
+      }
+      this.lostNodes.delete(n);
+    }
   }
 
   /**
@@ -1054,12 +1156,40 @@ export class PhysicsEngine {
     this.solveConstraints(solveVelocity);
   }
 
+  /* ---------------- Límites de la hoja (finita o infinita) ---------------- */
+
+  /** Activa o desactiva la hoja infinita (reversible en cualquier momento) */
+  setInfiniteSheet(on) {
+    this.sheet.infinite = !!on;
+  }
+
+  /** ¿Hay suelo? Sólo en la hoja finita (su borde inferior); la infinita no tiene límites */
+  hasGround() {
+    return !this.sheet || !this.sheet.infinite;
+  }
+
+  /** Límites del espacio de trabajo: la hoja infinita no tiene bordes ni suelo */
+  limits() {
+    const s = this.sheet || { width: 1400, height: 900, padding: 20 };
+    const floor = s.height - s.padding;
+    if (s.infinite) return { minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: Infinity };
+    return { minX: s.padding, maxX: s.width - s.padding, minY: s.padding, maxY: floor };
+  }
+
+  /** Acota x a la hoja dejando márgenes (izquierdo mLo y derecho mHi); en la hoja infinita no acota */
+  clampX(x, mLo = 0, mHi = mLo) {
+    const L = this.limits();
+    return Math.max(L.minX + mLo, Math.min(L.maxX - mHi, x));
+  }
+
+  /** Acota y a la hoja (superior mLo, inferior mHi); en la hoja infinita sólo por el suelo */
+  clampY(y, mLo = 0, mHi = mLo) {
+    const L = this.limits();
+    return Math.max(L.minY + mLo, Math.min(L.maxY - mHi, y));
+  }
+
   resolveBounds() {
-    const pad = this.sheet ? this.sheet.padding : 20;
-    const minX = pad;
-    const maxX = (this.sheet ? this.sheet.width : 1400) - pad;
-    const minY = pad;
-    const maxY = (this.sheet ? this.sheet.height : 900) - pad;
+    const { minX, maxX, minY, maxY } = this.limits();
 
     for (let i = 0; i < this.nodes.length; i++) {
       const node = this.nodes[i];
@@ -1200,6 +1330,7 @@ export class PhysicsEngine {
    * Búsqueda espacial de nodos bajo el puntero
    */
   findNodeAt(point, margin = 6) {
+    margin *= this.hitScale || 1;
     for (let i = this.nodes.length - 1; i >= 0; i--) {
       const node = this.nodes[i];
       if (node.containsPoint && node.containsPoint(point)) {
@@ -1216,14 +1347,55 @@ export class PhysicsEngine {
   /**
    * Búsqueda espacial de conectores bajo el puntero
    */
+  /**
+   * Conector bajo el puntero. Un resorte y un amortiguador entre los mismos nodos se dibujan en paralelo,
+   * desplazados 11 px a cada lado; aquí se usa esa misma geometría y se elige el conector más cercano,
+   * para poder seleccionar (y editar) cada uno aunque estén muy juntos.
+   */
   findConnectorAt(point, tolerance = 12) {
+    tolerance *= this.hitScale || 1;
+    const pairKey = (c) => (c.nodeA && c.nodeB ? [c.nodeA.id, c.nodeB.id].sort().join("|") : "");
+    const springPairs = new Set(this.connectors.filter((c) => c.type === "spring").map(pairKey));
+    const damperPairs = new Set(this.connectors.filter((c) => c.type === "damper").map(pairKey));
+    const segDist = (p, a, b) => {
+      const abx = b.x - a.x;
+      const aby = b.y - a.y;
+      const L2 = abx * abx + aby * aby;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / L2)) : 0;
+      return Math.hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby));
+    };
+    let best = null;
+    let bestD = Infinity;
     for (let i = this.connectors.length - 1; i >= 0; i--) {
       const conn = this.connectors[i];
-      if (conn.isPointNear(point, tolerance)) {
-        return conn;
+      const twoNode = conn.nodeA && conn.nodeB && !(conn.pulleyNodes && conn.pulleyNodes.length) && conn.type !== "pulley_rope";
+      let d;
+      if (twoNode) {
+        const a = conn.nodeA.position;
+        const b = conn.nodeB.position;
+        let ox = 0;
+        let oy = 0;
+        const parallel = (conn.type === "damper" && springPairs.has(pairKey(conn))) || (conn.type === "spring" && damperPairs.has(pairKey(conn)));
+        if (parallel) {
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const sgn = (conn.type === "damper" ? 1 : -1) * (conn.nodeA.id < conn.nodeB.id ? 1 : -1);
+          ox = (-dy / len) * 11 * sgn;
+          oy = (dx / len) * 11 * sgn;
+        }
+        d = segDist(point, { x: a.x + ox, y: a.y + oy }, { x: b.x + ox, y: b.y + oy });
+        if (d > tolerance) continue;
+      } else {
+        if (!conn.isPointNear(point, tolerance)) continue;
+        d = tolerance * 0.5;
+      }
+      if (d < bestD) {
+        bestD = d;
+        best = conn;
       }
     }
-    return null;
+    return best;
   }
 
   /**

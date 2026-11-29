@@ -273,15 +273,15 @@ export class WaveString {
   }
 
   // --- Interacción: arrastrar el cuerpo, o pulsar la cuerda (perfil triangular) ---
-  hitTest(p) {
-    if (p.x < this.x0 - 30 || p.x > this.x0 + this.length + 30) return null;
-    if (Math.abs(p.x - this.x0) <= 22 && Math.abs(p.y - this.y0) <= 30) return "body";
+  hitTest(p, k = 1) {
+    if (p.x < this.x0 - 30 * k || p.x > this.x0 + this.length + 30 * k) return null;
+    if (Math.abs(p.x - this.x0) <= 22 * k && Math.abs(p.y - this.y0) <= 30 * k) return "body";
     if (p.x > this.x0 + 8 && p.x < this.x0 + this.length - 4) {
       const i = Math.round(((p.x - this.x0) / this.length) * this.segments);
       const ppm = this._ppm || 100;
-      if (Math.abs(p.y - (this.y0 - this.y[i] * ppm)) <= 10) return "pluck";
+      if (Math.abs(p.y - (this.y0 - this.y[i] * ppm)) <= 10 * k) return "pluck";
     }
-    if (Math.abs(p.x - (this.x0 + this.length)) <= 16 && Math.abs(p.y - this.y0) <= 30) return "body";
+    if (Math.abs(p.x - (this.x0 + this.length)) <= 16 * k && Math.abs(p.y - this.y0) <= 30 * k) return "body";
     return null;
   }
 
@@ -308,8 +308,8 @@ export class WaveString {
       this.y[0] = 0;
       this.yPrev[0] = 0;
     } else {
-      this.x0 = Math.max(sheet.padding + 20, Math.min(sheet.width - sheet.padding - this.length - 10, state.x0 + delta.x));
-      this.y0 = Math.max(sheet.padding + 60, Math.min(sheet.height - sheet.padding - 60, state.y0 + delta.y));
+      this.x0 = engine.clampX(state.x0 + delta.x, 20, this.length + 10);
+      this.y0 = engine.clampY(state.y0 + delta.y, 60, 60);
     }
   }
 
@@ -515,12 +515,12 @@ export class RippleTank {
     return new Vector2D(this.x + col * this.cell, this.y + (this.ny / 2) * this.cell);
   }
 
-  hitTest(p) {
+  hitTest(p, k = 1) {
     const cx = this.x + this.width;
     const cy = this.y + this.height;
-    if (Math.abs(p.x - cx) <= 9 && Math.abs(p.y - cy) <= 9) return "resize";
-    if (p.x >= this.x - 6 && p.x <= cx + 6 && p.y >= this.y - 6 && p.y <= cy + 6) {
-      const edge = Math.abs(p.x - this.x) <= 8 || Math.abs(p.x - cx) <= 8 || Math.abs(p.y - this.y) <= 8 || Math.abs(p.y - cy) <= 8;
+    if (Math.abs(p.x - cx) <= 10 * k && Math.abs(p.y - cy) <= 10 * k) return "resize";
+    if (p.x >= this.x - 6 * k && p.x <= cx + 6 * k && p.y >= this.y - 6 * k && p.y <= cy + 6 * k) {
+      const edge = Math.abs(p.x - this.x) <= 8 * k || Math.abs(p.x - cx) <= 8 * k || Math.abs(p.y - this.y) <= 8 * k || Math.abs(p.y - cy) <= 8 * k;
       return edge ? "body" : "inside";
     }
     return null;
@@ -531,19 +531,18 @@ export class RippleTank {
   }
 
   applyDrag(handle, p, delta, state, engine) {
-    const sheet = engine.sheet;
-    const pad = sheet.padding;
+    const L = engine.limits();
     if (handle === "resize") {
-      const w = Math.max(200, Math.min(sheet.width - pad - this.x, state.width + delta.x));
-      const h = Math.max(160, Math.min(sheet.height - pad - this.y, state.height + delta.y));
+      const w = Math.max(200, Math.min(L.maxX - this.x, state.width + delta.x));
+      const h = Math.max(160, Math.min(L.maxY - this.y, state.height + delta.y));
       if (Math.abs(w - this.width) >= this.cell || Math.abs(h - this.height) >= this.cell) {
         this.width = w;
         this.height = h;
         this.allocate();
       }
     } else if (handle === "body" || handle === "inside") {
-      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
-      this.y = Math.max(pad, Math.min(sheet.height - pad - this.height, state.y + delta.y));
+      this.x = engine.clampX(state.x + delta.x, 0, this.width);
+      this.y = engine.clampY(state.y + delta.y, 0, this.height);
     }
   }
 }

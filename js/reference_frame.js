@@ -19,7 +19,7 @@ export class ReferenceFrame {
     // Origen de coordenadas (0, 0) en coordenadas de mundo (píxeles en la hoja técnica)
     // Por defecto: centrado horizontalmente y situado en la base técnica inferior (y = 750)
     const defaultX = options.originX !== undefined ? options.originX : Math.floor(sheetW / 2);
-    const defaultY = options.originY !== undefined ? options.originY : (sheetH - 150);
+    const defaultY = options.originY !== undefined ? options.originY : Math.floor(sheetH / 2);
 
     this.origin = new Vector2D(defaultX, defaultY);
 
@@ -311,7 +311,12 @@ export class ReferenceFrame {
     const sheetH = (this.engine && this.engine.sheet) ? this.engine.sheet.height : 900;
     const pad = (this.engine && this.engine.sheet) ? this.engine.sheet.padding : 20;
 
-    // Limitar dentro de los bordes técnicos de la hoja
+    // Limitar dentro de los bordes técnicos de la hoja (en la hoja infinita, sin límites)
+    if (this.engine && this.engine.clampX) {
+      this.origin.x = this.engine.clampX(x);
+      this.origin.y = this.engine.sheet.infinite ? y : this.engine.clampY(y);
+      return;
+    }
     this.origin.x = Math.max(pad, Math.min(sheetW - pad, x));
     this.origin.y = Math.max(pad, Math.min(sheetH - pad, y));
   }
@@ -374,7 +379,8 @@ export class ReferenceFrame {
     const pad = (this.engine && this.engine.sheet) ? this.engine.sheet.padding : 20;
 
     // Verificar si está dentro de la franja horizontal de la hoja y cerca de la línea Y
-    if (point.x >= pad - 10 && point.x <= sheetW - pad + 10) {
+    const infinite = this.engine && this.engine.sheet && this.engine.sheet.infinite;
+    if (infinite || (point.x >= pad - 10 && point.x <= sheetW - pad + 10)) {
       return Math.abs(point.y - this.potentialZeroY) <= (this.datumHandleTolerance + margin);
     }
     return false;

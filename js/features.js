@@ -12,5 +12,8 @@
  */
 export const FEATURES = {
   dataTable: false,
-  liveGraph: false
+  liveGraph: false,
+  // Hoja de trabajo infinita (sin bordes laterales ni techo; el suelo se conserva).
+  // Es el modo inicial; se puede cambiar en cualquier momento desde Referencia → Hoja (Finita / Infinita).
+  infiniteSheet: true
 };

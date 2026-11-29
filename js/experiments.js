@@ -11,6 +11,7 @@ import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope, Pulley, Pulle
 import { Damper, Attractor, Launcher, FluidTank, Photogate, Ruler, PointCharge, UniformEField, UniformBField, K_COULOMB } from "./lab_entities.js";
 import { WaveString, RippleTank } from "./lab_waves.js";
 import { potentialAt } from "./lab_physics.js";
+import { ParallelPlateCapacitor, METER_RANGES, EPS0 } from "./lab_capacitor.js";
 
 const DEG = Math.PI / 180;
 
@@ -100,7 +101,7 @@ export const EXPERIMENTS = [
         "Presiona ▶ (Espacio): ambas masas (1 kg y 8 kg) llegan a la fotopuerta a la vez.",
         "La fotopuerta mide el instante de paso y la rapidez v = d/Δt_bloqueo (diámetro / tiempo de bloqueo).",
         "Cambia g en Parámetros Físicos (p. ej. Luna 1.62 m/s²) y repite.",
-        "Activa 👁 Trayectorias: las marcas (cada 0.1 s) se separan cada vez más, señal de un movimiento acelerado."
+        "Activa Visualizar → Trayectorias: las marcas (cada 0.1 s) se separan cada vez más, señal de un movimiento acelerado."
       ],
       live(engine, ctx) {
         const g = engine.gravityVal;
@@ -136,9 +137,9 @@ export const EXPERIMENTS = [
       teoria: "Tras el disparo sólo actúa el peso. En X no hay fuerza: v_x = v₀·cosθ constante. En Y la aceleración es −g. La trayectoria es una parábola (línea discontinua = predicción ideal). Desde el mismo nivel, ángulos complementarios (30° y 60°) dan el mismo alcance y 45° da el máximo.",
       ecuaciones: ["x(t) = v₀·cosθ·t", "y(t) = v₀·senθ·t − ½g·t²", "h_máx = v₀²·sen²θ / (2g)", "R (mismo nivel) = v₀²·sen(2θ) / g"],
       pasos: [
-        "Presiona ▶ para lanzar. Activa 👁 Vectores para ver que v_x no cambia y a = g siempre apunta hacia abajo.",
-        "Doble clic en el lanzador: cambia θ y v₀ y pulsa 🔥 Disparar (también puedes arrastrar la boca del cañón).",
-        "Compara el alcance medido con el teórico hasta el suelo (el disparo sale 0.8 m por encima).",
+        "Pulsa reproducir para lanzar. Activa Visualizar → Vectores para ver que v_x no cambia y a = g siempre apunta hacia abajo.",
+        "Doble clic en el lanzador: cambia θ y v₀ y pulsa Disparar (también puedes arrastrar la boca del cañón).",
+        "Compara el alcance y el tiempo de vuelo medidos con los teóricos al volver a la altura de la boca (en la hoja finita, también hasta el suelo: el disparo sale 0.8 m por encima).",
         "Prueba 30° y 60° con la misma v₀."
       ],
       live(engine, ctx) {
@@ -148,17 +149,25 @@ export const EXPERIMENTS = [
         const th = L.angleDeg * DEG;
         const vx = L.speed * Math.cos(th);
         const vy = L.speed * Math.sin(th);
-        const floorY = engine.sheet.height - engine.sheet.padding;
         const muzzle = L.getMuzzle();
-        const H = (floorY - L.projRadius - muzzle.y) / ppm;
-        const tF = g > 0 ? (vy + Math.sqrt(vy * vy + 2 * g * H)) / g : null;
         const shot = L.lastShot;
-        return [
+        // Vuelta a la altura de la boca: T = 2·v₀·senθ/g, R = v₀²·sen(2θ)/g (válido con o sin suelo)
+        const rows = [
           { label: "Altura máxima sobre la boca", theo: fmt(g > 0 ? vy * vy / (2 * g) : null, "m"), meas: fmt(shot ? shot.maxH : null, "m") },
-          { label: "Tiempo de vuelo hasta el suelo", theo: fmt(tF, "s"), meas: fmt(shot ? shot.tFlight : null, "s") },
-          { label: "Alcance hasta el suelo", theo: fmt(tF !== null ? vx * tF : null, "m"), meas: fmt(shot ? shot.range : null, "m") },
-          { label: "Alcance a nivel de la boca", theo: fmt(g > 0 ? L.speed * L.speed * Math.sin(2 * th) / g : null, "m"), meas: "—" }
+          { label: "Tiempo de vuelo a nivel de la boca", theo: fmt(g > 0 ? (2 * vy) / g : null, "s"), meas: fmt(shot ? shot.levelTime : null, "s") },
+          { label: "Alcance a nivel de la boca", theo: fmt(g > 0 ? L.speed * L.speed * Math.sin(2 * th) / g : null, "m"), meas: fmt(shot ? shot.levelRange : null, "m") }
         ];
+        // Hasta el suelo: sólo en la hoja finita (la infinita no tiene suelo)
+        if (engine.hasGround()) {
+          const floorY = engine.sheet.height - engine.sheet.padding;
+          const H = (floorY - L.projRadius - muzzle.y) / ppm;
+          const tF = g > 0 ? (vy + Math.sqrt(vy * vy + 2 * g * H)) / g : null;
+          rows.push(
+            { label: "Tiempo de vuelo hasta el suelo", theo: fmt(tF, "s"), meas: fmt(shot ? shot.tFlight : null, "s") },
+            { label: "Alcance hasta el suelo", theo: fmt(tF !== null ? vx * tF : null, "m"), meas: fmt(shot ? shot.range : null, "m") }
+          );
+        }
+        return rows;
       }
     }
   },
@@ -253,7 +262,7 @@ export const EXPERIMENTS = [
       pasos: [
         "Presiona ▶. La masa mayor desciende con aceleración constante.",
         "Doble clic en cada masa y cambia sus valores; con m₁ = m₂ el sistema queda en equilibrio.",
-        "Activa 👁 Diagrama de cuerpo libre y selecciona una masa: verás P y T.",
+        "Activa Visualizar → Fuerzas (DCL) y selecciona una masa: verás P y T.",
         "Con el DCL activo, selecciona la otra masa: la tensión T es la misma a ambos lados de la polea."
       ],
       live(engine, ctx) {
@@ -392,7 +401,7 @@ export const EXPERIMENTS = [
   {
     id: "masa_resorte",
     category: "Oscilaciones",
-    icon: "〰",
+    icon: "∼",
     title: "Oscilador masa-resorte (MAS)",
     build(engine) {
       const ax = 700, ay = 140, L0 = 150, k = 40, m = 2.0;
@@ -415,7 +424,7 @@ export const EXPERIMENTS = [
       pasos: [
         "Presiona ▶. La fotopuerta está en la posición de equilibrio (origen Y = 0).",
         "Doble clic en el resorte: cambia k. Doble clic en la masa: cambia m.",
-        "Activa 👁 Vectores: v es máxima al pasar por el equilibrio y a es máxima en los extremos (a = −ω²·y).",
+        "Activa Visualizar → Vectores: v es máxima al pasar por el equilibrio y a es máxima en los extremos (a = −ω²·y).",
         "Cambia g: el periodo no cambia, sólo la posición de equilibrio."
       ],
       live(engine, ctx) {
@@ -575,7 +584,7 @@ export const EXPERIMENTS = [
   {
     id: "cuna_newton",
     category: "Conservación",
-    icon: "⚬",
+    icon: "○",
     title: "Péndulo de Newton",
     build(engine) {
       const n = 5, r = 18, gap = 1, L = 260, top = 180, x0 = 700 - (n - 1) * (r + gap / 2);
@@ -642,7 +651,7 @@ export const EXPERIMENTS = [
         "Presiona ▶: órbita circular. Compara el periodo medido con el de Kepler.",
         "Doble clic en el planeta: sube v₀ a 7 m/s para una elipse (a crece, T crece).",
         "Con v₀ ≥ v_escape el planeta no regresa (E ≥ 0).",
-        "Activa 👁 Vectores: la aceleración siempre apunta al astro."
+        "Activa Visualizar → Vectores: la aceleración siempre apunta al astro."
       ],
       live(engine, ctx) {
         const ppm = engine.pixelsPerMeter;
@@ -700,7 +709,7 @@ export const EXPERIMENTS = [
         "Presiona ▶: las esferas caen al agua; el arrastre amortigua el movimiento.",
         "Compara la fracción sumergida medida con ρ_c/ρ_f.",
         "Doble clic en el tanque: cambia el fluido (aceite, glicerina…).",
-        "Activa 👁 Diagrama de cuerpo libre y selecciona una esfera para ver P, E y el arrastre."
+        "Activa Visualizar → Fuerzas (DCL) y selecciona una esfera para ver P, E y el arrastre."
       ],
       live(engine, ctx) {
         const ppm = engine.pixelsPerMeter;
@@ -753,7 +762,7 @@ export const EXPERIMENTS = [
       pasos: [
         "Presiona ▶ y espera a que las esferas se estabilicen.",
         "Doble clic en una esfera: cambia su carga (signo opuesto ⇒ se atraen).",
-        "Activa 👁 Campo eléctrico para ver las líneas de fuerza.",
+        "Activa Visualizar → Líneas de campo para ver las líneas de fuerza.",
         "Duplica la carga de una esfera: ¿cómo cambia el ángulo?"
       ],
       live(engine, ctx) {
@@ -820,6 +829,46 @@ export const EXPERIMENTS = [
           { label: "|E| en la carga de prueba (N/C)", theo: fmt(Eth, "", 0), meas: Emeas !== null ? fmt(Emeas, "", 0) + " (m·a/q)" : "▶ para medir" },
           { label: "Potencial V en la carga de prueba", theo: fmt(V, "V", 0), meas: "—" },
           { label: "E_k + q·V (se conserva)", theo: "constante", meas: fmt(1000 * (0.5 * t.mass * v * v + t.charge * 1e-6 * V), "mJ", 4) }
+        ];
+      }
+    }
+  },
+  {
+    id: "capacitancia",
+    category: "Electrostática",
+    icon: "⊣⊢",
+    title: "Capacitor de placas paralelas",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, originX: 700, originY: 450, datumY: 450 });
+      const cap = engine.addInstrument(new ParallelPlateCapacitor({ position: new Vector2D(800, 470), areaMM2: 5000, gapMM: 0.5, dielectric: "air", rangeIndex: 0 }));
+      return { cap };
+    },
+    guide: {
+      objetivo: "Estudiar cómo la capacitancia de un capacitor de placas paralelas depende del área de las placas, de su separación y del dieléctrico, y aprender a usar un capacímetro digital.",
+      teoria: "Dos placas conductoras de área A separadas una distancia d almacenan carga ±Q con una diferencia de potencial V; la capacitancia C = Q/V depende sólo de la geometría y del material entre las placas: C = κ·ε₀·A/d. El dieléctrico se polariza y reduce el campo entre las placas, por lo que C aumenta en el factor κ (constante dieléctrica). Cada muestra de material tiene un κ algo distinto del de tabla: mídelo. El capacímetro muestra 3½ dígitos (hasta 1999 cuentas): elige la escala más pequeña que no muestre «1» (fuera de escala) para tener la mejor resolución.",
+      ecuaciones: ["C = κ·ε₀·A / d", "ε₀ = 8.854×10⁻¹² F/m", "κ = C_material / C_aire", "C ∝ A   ·   C ∝ 1/d"],
+      pasos: [
+        "Con aire, A = 5000 mm² y d = 0.5 mm, lee C en la escala de 200 pF y compárala con ε₀·A/d.",
+        "Haz clic en el selector del capacímetro (o en su ventana) para cambiar la escala: si aparece «1», la escala es pequeña.",
+        "Duplica A: C se duplica. Duplica d: C se reduce a la mitad (gráfica C vs 1/d: recta de pendiente κ·ε₀·A).",
+        "Cambia el dieléctrico y calcula κ = C_material / C_aire con la misma A y d; compáralo con la tabla."
+      ],
+      live(engine, ctx) {
+        const c = ctx.cap;
+        const R = c.reading();
+        const A = c.areaMM2 * 1e-6;
+        const d = c.gapMM * 1e-3;
+        const best = METER_RANGES[c.bestRange()];
+        const rg = R.off || R.over ? best : METER_RANGES[c.rangeIndex];
+        const inUnit = (F) => F * rg.mult;
+        const measTxt = R.off ? "—" : R.over ? "1 (fuera de escala)" : `${R.text} ${R.unit}`;
+        const air = c.dielectric === "air";
+        const kMeas = R.farads ? (R.farads * d) / (EPS0 * A) : null;
+        return [
+          { label: "C con aire = ε₀·A/d", theo: fmt(inUnit(1.0006 * EPS0 * A / d), rg.unit, rg.dec), meas: air ? measTxt : "— (elige aire)" },
+          { label: `C con ${c.material.name.toLowerCase()} (κ de tabla)`, theo: fmt(inUnit(c.nominalCapacitance()), rg.unit, rg.dec), meas: measTxt, info: true },
+          { label: "κ medido = C·d/(ε₀·A)", theo: `${c.material.typical} (tabla)`, meas: fmt(kMeas, "", 2), info: true },
+          { label: "Escala adecuada", theo: `${best.label}F`, meas: c.rangeIndex < 0 ? "OFF" : `${METER_RANGES[c.rangeIndex].label}F`, info: true }
         ];
       }
     }
@@ -912,7 +961,7 @@ export const EXPERIMENTS = [
         "Presiona ▶: con B saliente (⊙) una carga positiva gira en sentido horario.",
         "Duplica v₀ (doble clic en la partícula): el radio se duplica, el periodo no cambia.",
         "Cambia el signo de q o el sentido de B: el giro se invierte.",
-        "Activa 👁 Diagrama de cuerpo libre: F_B apunta siempre al centro."
+        "Activa Visualizar → Fuerzas (DCL): F_B apunta siempre al centro."
       ],
       live(engine, ctx) {
         const { field, p } = ctx;
@@ -1172,10 +1221,10 @@ export const WELCOME_GUIDE = {
     teoria: "El motor integra las ecuaciones de Newton con el método simpléctico Velocity Verlet (16 sub-pasos por fotograma), que conserva la energía en sistemas sin rozamiento. Las cuerdas, varillas y rieles son ligaduras ideales; los resortes siguen la ley de Hooke; las cargas, la ley de Coulomb y la fuerza de Lorentz; los astros, la gravitación universal. Las ondas resuelven la ecuación de onda en una cuerda y en una cubeta.",
     ecuaciones: ["ΣF = m·a", "E_mecánica + E_disipada = constante", "p = Σ m·v"],
     pasos: [
-      "🧪 Experimentos: carga un montaje guiado con su teoría y comparación teoría–medición.",
-      "➕ Agregar: construye tus propios montajes por categorías (soportes, cuerpos, conectores, campos, instrumentos).",
+      "Experimentos: carga un montaje guiado con su teoría y comparación teoría–medición.",
+      "Agregar: construye tus propios montajes por categorías (soportes, cuerpos, conectores, campos, instrumentos).",
       "Doble clic sobre cualquier objeto para editar sus propiedades.",
-      "👁 Visualizar: vectores v y a con escala automática, trayectorias, diagrama de cuerpo libre, líneas de campo y equipotenciales (atajos V, A, T, F, L, E)."
+      "Visualizar: vectores v y a con escala automática, trayectorias, diagrama de cuerpo libre, líneas de campo y equipotenciales (atajos V, A, T, F, L, E)."
     ],
     live(engine) {
       const tel = engine.calculateTelemetry();

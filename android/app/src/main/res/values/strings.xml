@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Laboratorio de Física</string>
+    <string name="title_activity_main">Laboratorio de Física</string>
+    <string name="package_name">com.khaanju.laboratoriofisica</string>
+    <string name="custom_url_scheme">com.khaanju.laboratoriofisica</string>
+</resources>

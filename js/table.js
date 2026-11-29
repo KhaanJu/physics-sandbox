@@ -381,7 +381,7 @@ export class DataTableManager {
     if (this.isRecording) {
       this.nextSampleTime = this.engine.simulationTime;
       if (this.btnRecord) this.btnRecord.classList.add("is-recording");
-      if (this.btnRecordIcon) this.btnRecordIcon.textContent = "⏹";
+      if (this.btnRecordIcon) this.btnRecordIcon.textContent = "■";
       if (this.btnRecordText) this.btnRecordText.textContent = "Detener";
       if (this.badgeStatus) {
         this.badgeStatus.textContent = "GRABANDO";
@@ -392,7 +392,7 @@ export class DataTableManager {
       this.captureCurrentLiveSample();
     } else {
       if (this.btnRecord) this.btnRecord.classList.remove("is-recording");
-      if (this.btnRecordIcon) this.btnRecordIcon.textContent = "⏺";
+      if (this.btnRecordIcon) this.btnRecordIcon.textContent = "●";
       if (this.btnRecordText) this.btnRecordText.textContent = "Grabar en Vivo";
       if (this.badgeStatus) {
         this.badgeStatus.textContent = "PAUSADO";

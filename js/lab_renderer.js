@@ -9,6 +9,7 @@ import { Vector2D } from "./vector.js";
 import { Renderer } from "./renderer.js";
 import { computeForceBreakdown, electricFieldAt, sceneHasCharges, sceneHasPointCharges, computeFieldLines, potentialAt, fieldSourceCharges } from "./lab_physics.js";
 import { K_COULOMB } from "./lab_entities.js";
+import { METER_RANGES } from "./lab_capacitor.js";
 
 const COLOR_V = "#1565c0";      // velocidad
 const COLOR_A = "#e65100";      // aceleración
@@ -614,8 +615,8 @@ Object.assign(Renderer.prototype, {
     const th = (L.angleDeg * Math.PI) / 180;
     const vx = L.speed * ppm * Math.cos(th);
     const vy = -L.speed * ppm * Math.sin(th);
-    const floorY = engine.sheet.height - engine.sheet.padding - L.projRadius;
-    const maxX = engine.sheet.width - engine.sheet.padding;
+    const floorY = engine.limits().maxY - L.projRadius;
+    const maxX = engine.limits().maxX;
     ctx.save();
     ctx.strokeStyle = "rgba(17,17,17,0.45)";
     ctx.lineWidth = 1.1;
@@ -626,7 +627,7 @@ Object.assign(Renderer.prototype, {
     for (let t = 0.02; t < 20; t += 0.02) {
       const x = m0.x + vx * t;
       const y = m0.y + vy * t + 0.5 * g * t * t;
-      if (y > floorY || x > maxX || x < 0 || y < -500) {
+      if (y > floorY || x > maxX || (!engine.sheet.infinite && x < 0) || y < m0.y - 5000) {
         break;
       }
       ctx.lineTo(x, y);
@@ -673,14 +674,23 @@ Object.assign(Renderer.prototype, {
    */
   autoScale(key, maxVal, targetPx = 110) {
     this._scales = this._scales || {};
+    this._peaks = this._peaks || {};
+    // Máximo reciente con olvido lento (≈ 4 s): una oscilación que pasa por cero no cambia la escala
+    // en cada ciclo (antes las flechas cambiaban de tamaño de golpe y parecían parpadear)
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const pk = this._peaks[key];
+    let peak = isFinite(maxVal) ? maxVal : 0;
+    if (pk) peak = Math.max(peak, pk.v * Math.exp(-Math.max(0, now - pk.t) / 4000));
+    this._peaks[key] = { v: peak, t: now };
     const cur = this._scales[key];
     // Por debajo de un umbral físico la magnitud se considera nula (evita escalas absurdas como 10⁻⁶)
     const minMeaningful = { v: 1e-3, a: 1e-3, f: 1e-6 }[key] || 1e-9;
-    if (!(maxVal > minMeaningful)) {
+    if (!(peak > minMeaningful)) {
       delete this._scales[key];
       return null;
     }
-    if (cur && maxVal * cur >= 45 && maxVal * cur <= 190) return cur;
+    maxVal = peak;
+    if (cur && maxVal * cur >= 40 && maxVal * cur <= 200) return cur;
     const raw = targetPx / maxVal;
     const e = Math.floor(Math.log10(raw));
     const m = raw / Math.pow(10, e);
@@ -691,11 +701,20 @@ Object.assign(Renderer.prototype, {
 
   resetVizScales() {
     this._scales = {};
+    this._peaks = {};
   },
 
   /**
    * Rastros de trayectoria que se desvanecen con la antigüedad, con marcas estroboscópicas cada 0.1 s
    */
+  /**
+   * ¿Se dibuja la trayectoria de este objeto? Con «Trayectorias» activado se ven todas salvo las que se
+   * ocultaron una a una; desactivado, sólo las que se activaron una a una (p. ej. desde la ventana de la masa).
+   */
+  trailVisible(node, viz = this.viz) {
+    return viz.trails ? !node.hideTrail : !!node.showTrail;
+  },
+
   drawTrails(engine, viz) {
     const ctx = this.ctx;
     const tNow = engine.simulationTime;
@@ -704,7 +723,7 @@ Object.assign(Renderer.prototype, {
     ctx.lineCap = "round";
     for (const [node, pts] of engine.trails) {
       if (!engine.nodes.includes(node) || pts.length < 2) continue;
-      if (!(viz.trails || node.showTrail)) continue;
+      if (!this.trailVisible(node, viz)) continue;
       ctx.lineWidth = 1.3;
       const alphaOf = (t) => Math.max(0.08, 0.6 * (1 - Math.min(1, (tNow - t) / span)));
       // Segmentos agrupados por tramos de opacidad (eficiente y con degradado temporal)
@@ -743,12 +762,34 @@ Object.assign(Renderer.prototype, {
     const ctx = this.ctx;
     const ppm = engine.pixelsPerMeter;
     const movers = engine.nodes.filter((n) => !n.isStatic && !n.isDragging);
+    // Aceleración mostrada: suavizada levemente (los picos de un solo fotograma, p. ej. en un choque, no
+    // hacen saltar la flecha) y conservada en los fotogramas en que la medición no es válida
+    const running = !engine.isPaused;
+    for (const n of engine.nodes) {
+      if (n.isStatic || n.isDragging) { n._aDisp = null; continue; }
+      if (n.aMeasValid) {
+        const ax = n.aMeasX || 0;
+        const ay = n.aMeasY || 0;
+        if (!n._aDisp || !running) n._aDisp = { x: ax, y: ay };
+        else {
+          n._aDisp.x += 0.45 * (ax - n._aDisp.x);
+          n._aDisp.y += 0.45 * (ay - n._aDisp.y);
+        }
+      }
+    }
     let maxV = 0;
     let maxA = 0;
     for (const n of movers) {
       maxV = Math.max(maxV, n.velocity.mag() / ppm);
-      if (n.aMeasValid) maxA = Math.max(maxA, Math.hypot(n.aMeasX || 0, n.aMeasY || 0) / ppm);
+      if (n._aDisp) maxA = Math.max(maxA, Math.hypot(n._aDisp.x, n._aDisp.y) / ppm);
     }
+    // Histéresis de visibilidad: una flecha aparece por encima de 3 px y sólo desaparece por debajo de 1.5 px
+    const visible = (n, key, len) => {
+      const was = n[key];
+      const on = was ? len > 1.5 : len > 3;
+      n[key] = on;
+      return on;
+    };
     const sv = viz.velocity ? this.autoScale("v", maxV) : null;
     const sa = viz.acceleration ? this.autoScale("a", maxA) : null;
     const showLabelsFor = (n) => movers.length <= 3 || inputState.selectedEntity === n || inputState.hoveredNode === n;
@@ -759,7 +800,7 @@ Object.assign(Renderer.prototype, {
         const sx = (n.velocity.x / ppm) * sv;
         const sy = (n.velocity.y / ppm) * sv;
         const len = Math.hypot(sx, sy);
-        if (len > 3) {
+        if (visible(n, "_vShown", len)) {
           const k = len > 240 ? 240 / len : 1;
           arrow(ctx, p.x, p.y, p.x + sx * k, p.y + sy * k, COLOR_V, 2.2);
           if (showLabelsFor(n)) {
@@ -771,11 +812,11 @@ Object.assign(Renderer.prototype, {
           }
         }
       }
-      if (sa && n.aMeasValid) {
-        const ax = ((n.aMeasX || 0) / ppm) * sa;
-        const ay = ((n.aMeasY || 0) / ppm) * sa;
+      if (sa && n._aDisp) {
+        const ax = (n._aDisp.x / ppm) * sa;
+        const ay = (n._aDisp.y / ppm) * sa;
         const len = Math.hypot(ax, ay);
-        if (len > 3) {
+        if (visible(n, "_aShown", len)) {
           const k = len > 240 ? 240 / len : 1;
           arrow(ctx, p.x, p.y, p.x + ax * k, p.y + ay * k, COLOR_A, 2.2, true);
           if (showLabelsFor(n)) {
@@ -783,7 +824,7 @@ Object.assign(Renderer.prototype, {
             ctx.fillStyle = COLOR_A;
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            ctx.fillText(`a = ${(Math.hypot(n.aMeasX || 0, n.aMeasY || 0) / ppm).toFixed(2)} m/s²`, p.x + ax * k + 4, p.y + ay * k + 2);
+            ctx.fillText(`a = ${(Math.hypot(n._aDisp.x, n._aDisp.y) / ppm).toFixed(2)} m/s²`, p.x + ax * k + 4, p.y + ay * k + 2);
           }
         }
       }
@@ -1003,12 +1044,15 @@ Object.assign(Renderer.prototype, {
   drawElectricField(engine) {
     if (!sceneHasCharges(engine)) return;
     const ctx = this.ctx;
-    const sheet = this.sheet;
-    const step = 44;
+    const B = this.drawBounds();
+    // En la hoja infinita la malla se ancla a múltiplos del paso (no "baila" al desplazar) y se aclara al alejar
+    const step = this.sheet.infinite ? Math.max(44, Math.ceil((B.r - B.l) / 60 / 44) * 44) : 44;
+    const x0 = this.sheet.infinite ? Math.floor(B.l / step) * step : B.l;
+    const y0 = this.sheet.infinite ? Math.floor(B.t / step) * step : B.t;
     const sources = fieldSourceCharges(engine);
     ctx.save();
-    for (let y = sheet.padding + step / 2; y < sheet.height - sheet.padding; y += step) {
-      for (let x = sheet.padding + step / 2; x < sheet.width - sheet.padding; x += step) {
+    for (let y = y0 + step / 2; y < B.b; y += step) {
+      for (let x = x0 + step / 2; x < B.r; x += step) {
         const E = electricFieldAt(engine, { x, y }, sources);
         if (!E) continue;
         const mag = Math.hypot(E.ex, E.ey);
@@ -1032,6 +1076,231 @@ Object.assign(Renderer.prototype, {
     else if (inst.type === "ruler") this.drawRuler(inst, engine, isHovered, isSelected, isDeleteMode);
     else if (inst.type === "launcher") this.drawLauncher(inst, engine, isHovered, isSelected, isDeleteMode);
     else if (inst.type === "string") this.drawWaveString(inst, engine, isHovered, isSelected, isDeleteMode);
+    else if (inst.type === "capacitor") this.drawCapacitor(inst, engine, isHovered, isSelected, isDeleteMode);
+  },
+
+  /**
+   * Capacitor de placas paralelas (perspectiva caballera, separación exagerada) conectado a un
+   * capacímetro digital de 3½ dígitos con selector de escala
+   */
+  drawCapacitor(C, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    const lw = isHovered || isSelected ? 2.2 : 1.6;
+    const exempt = (fn) => (this.withExemptText ? this.withExemptText(fn) : fn());
+    const { cap, meter, meterW, meterH } = C.layout();
+    const s = C.plateSide();
+    const g = C.plateGap();
+    const x1 = cap.x - g / 2;
+    const x2 = cap.x + g / 2;
+    const cy = cap.y;
+    // Esquina de la placa en (y, z) proyectada: X = x + 0.5·z, Y = y − 0.35·z
+    const P = (x, y, z) => ({ x: x + 0.5 * z, y: cy + y - 0.35 * z });
+    const h = s / 2;
+    const plate = (x) => [P(x, -h, -h), P(x, h, -h), P(x, h, h), P(x, -h, h)];
+    const poly = (pts) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+    };
+    const mat = C.material;
+    ctx.save();
+
+    // --- Cables (ruta sin cruces): placa izquierda → borne Cx, placa derecha → borne COM ---
+    const T = C.terminals();
+    const yHigh = T.com.y + 30;
+    const yLow = T.com.y + 46;
+    const bL = P(x1, h, 0);
+    const bR = P(x2, h, 0);
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#c62828";
+    ctx.beginPath();
+    ctx.moveTo(bL.x, bL.y);
+    ctx.lineTo(bL.x, yLow);
+    ctx.lineTo(T.cx.x, yLow);
+    ctx.lineTo(T.cx.x, T.cx.y);
+    ctx.stroke();
+    ctx.strokeStyle = "#1a237e";
+    ctx.beginPath();
+    ctx.moveTo(bR.x, bR.y);
+    ctx.lineTo(bR.x, yHigh);
+    ctx.lineTo(T.com.x, yHigh);
+    ctx.lineTo(T.com.x, T.com.y);
+    ctx.stroke();
+
+    // --- Placa del fondo, dieléctrico y placa del frente ---
+    const plateFill = "#eceff1";
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = plateFill;
+    poly(plate(x1));
+    ctx.fill();
+    ctx.stroke();
+    if (mat.color) {
+      ctx.fillStyle = mat.color;
+      ctx.strokeStyle = "rgba(17,17,17,0.35)";
+      ctx.lineWidth = 1;
+      // Cara frontal (z = −h) y cara superior (y = −h) del bloque dieléctrico
+      poly([P(x1, -h, -h), P(x2, -h, -h), P(x2, h, -h), P(x1, h, -h)]);
+      ctx.fill();
+      ctx.stroke();
+      poly([P(x1, -h, -h), P(x1, -h, h), P(x2, -h, h), P(x2, -h, -h)]);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = plateFill;
+    poly(plate(x2));
+    ctx.fill();
+    ctx.stroke();
+    // Bornes de conexión en las placas
+    ctx.fillStyle = "#111";
+    for (const b of [bL, bR]) {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // --- Cotas: separación d (bajo las placas) y datos de la configuración ---
+    const yDim = P(0, h, -h).y + 16;
+    const fx1 = P(x1, h, -h).x;
+    const fx2 = P(x2, h, -h).x;
+    ctx.strokeStyle = "rgba(17,17,17,0.6)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(fx1, yDim - 5);
+    ctx.lineTo(fx1, yDim + 5);
+    ctx.moveTo(fx2, yDim - 5);
+    ctx.lineTo(fx2, yDim + 5);
+    ctx.moveTo(fx1, yDim);
+    ctx.lineTo(fx2, yDim);
+    ctx.stroke();
+    ctx.font = FONT;
+    ctx.fillStyle = "#111";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(`d = ${C.gapMM.toFixed(1)} mm`, (fx1 + fx2) / 2, yDim + 6);
+    ctx.textBaseline = "bottom";
+    const top = P(cap.x, -h, h).y - 8;
+    ctx.fillText(`A = ${Math.round(C.areaMM2)} mm²`, cap.x + 0.25 * s, top);
+    ctx.fillText(`${mat.name}`, cap.x + 0.25 * s, top - 13);
+
+    // --- Capacímetro ---
+    const mx = meter.x - meterW / 2;
+    const my = meter.y - meterH / 2;
+    ctx.lineWidth = isHovered || isSelected ? 2.6 : 2;
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(mx, my, meterW, meterH, 14);
+    else ctx.rect(mx, my, meterW, meterH);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(17,17,17,0.35)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(mx + 7, my + 7, meterW - 14, meterH - 14, 9);
+    else ctx.rect(mx + 7, my + 7, meterW - 14, meterH - 14);
+    ctx.stroke();
+
+    // Pantalla LCD de 3½ dígitos
+    const R = C.reading();
+    const lcd = { x: mx + 20, y: my + 30, w: meterW - 40, h: 56 };
+    ctx.fillStyle = R.off ? "#c9cfc3" : "#dfe7d6";
+    ctx.strokeStyle = "#111";
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(lcd.x, lcd.y, lcd.w, lcd.h);
+    ctx.strokeRect(lcd.x, lcd.y, lcd.w, lcd.h);
+    exempt(() => {
+      ctx.fillStyle = "rgba(17,17,17,0.55)";
+      ctx.font = '8px "SF Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("CAPACÍMETRO", meter.x, lcd.y - 6);
+      if (!R.off) {
+        ctx.fillStyle = "#1b1b1b";
+        ctx.font = 'bold 30px "SF Mono", monospace';
+        ctx.textBaseline = "middle";
+        if (R.over) {
+          ctx.textAlign = "left";
+          ctx.fillText(R.text, lcd.x + 10, lcd.y + lcd.h / 2 + 1);
+        } else {
+          ctx.textAlign = "right";
+          ctx.fillText(R.text, lcd.x + lcd.w - 34, lcd.y + lcd.h / 2 + 1);
+        }
+        ctx.font = 'bold 11px "SF Mono", monospace';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(R.unit, lcd.x + lcd.w - 6, lcd.y + lcd.h - 6);
+      }
+    });
+
+    // Selector de escala
+    const D = C.dialGeometry();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.fillStyle = "#f4f4f2";
+    ctx.beginPath();
+    ctx.arc(D.c.x, D.c.y, D.R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(D.c.x, D.c.y, D.R * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    const sel = D.marks.find((m) => m.index === C.rangeIndex) || D.marks[0];
+    ctx.strokeStyle = "#111";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(D.c.x - Math.cos(sel.angle) * D.R * 0.35, D.c.y + Math.sin(sel.angle) * D.R * 0.35);
+    ctx.lineTo(D.c.x + Math.cos(sel.angle) * (D.R - 6), D.c.y - Math.sin(sel.angle) * (D.R - 6));
+    ctx.stroke();
+    ctx.lineCap = "butt";
+    exempt(() => {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const m of D.marks) {
+        const active = m.index === C.rangeIndex;
+        ctx.font = active ? 'bold 10px "SF Mono", monospace' : '9px "SF Mono", monospace';
+        ctx.fillStyle = active ? "#111" : "rgba(17,17,17,0.5)";
+        const txt = m.index < 0 ? "OFF" : METER_RANGES[m.index].label + "F";
+        ctx.fillText(txt, m.x, m.y);
+      }
+    });
+
+    // Bornes COM y Cx
+    for (const [pt, col, txt] of [[T.com, "#1a237e", "COM"], [T.cx, "#c62828", "Cx"]]) {
+      ctx.fillStyle = "#111";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      exempt(() => {
+        ctx.fillStyle = "#111";
+        ctx.font = '8px "SF Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(txt, pt.x, pt.y - 11);
+      });
+    }
+
+    if (isSelected) {
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(17,17,17,0.45)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mx - 6, my - 6, meterW + 12, meterH + 12);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
   },
 
   /** Capa de fondo: regiones de campo y cubeta de ondas (por debajo de los cuerpos) */
@@ -1103,16 +1372,30 @@ Object.assign(Renderer.prototype, {
   drawEquipotentials(engine) {
     if (!sceneHasPointCharges(engine)) return;
     const sheet = this.sheet;
-    const key = this.fieldKey(engine) + "|V";
-    const step = 8;
-    const nx = Math.ceil(sheet.width / step) + 1;
-    const ny = Math.ceil(sheet.height / step) + 1;
+    // Malla de potencial: toda la hoja finita, o (hoja infinita) la vista ampliada con paso adaptado al zoom
+    let step = 8;
+    let gx0 = 0;
+    let gy0 = 0;
+    let gw = sheet.width;
+    let gh = sheet.height;
+    if (sheet.infinite) {
+      const Vw = this.viewRect();
+      step = Math.max(8, Math.ceil((Vw.r - Vw.l) / 200 / 8) * 8);
+      const blk = step * 16;
+      gx0 = Math.floor((Vw.l - 100) / blk) * blk;
+      gy0 = Math.floor((Vw.t - 100) / blk) * blk;
+      gw = Math.ceil((Vw.r + 100 - gx0) / blk) * blk;
+      gh = Math.ceil((Vw.b + 100 - gy0) / blk) * blk;
+    }
+    const nx = Math.ceil(gw / step) + 1;
+    const ny = Math.ceil(gh / step) + 1;
+    const key = this.fieldKey(engine) + `|V|${gx0},${gy0},${step},${nx},${ny}`;
     const nowE = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (this._equiKey !== key && (!this._equi || nowE - (this._equiT || 0) > 120)) {
       this._equiT = nowE;
       const V = new Float64Array(nx * ny);
       const sources = fieldSourceCharges(engine);
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) V[j * nx + i] = potentialAt(engine, { x: i * step, y: j * step }, sources);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) V[j * nx + i] = potentialAt(engine, { x: gx0 + i * step, y: gy0 + j * step }, sources);
       const qRef = Math.max(...sources.map((n) => Math.abs(n.charge)));
       const levels = [];
       for (const r of [0.25, 0.4, 0.6, 0.9, 1.3, 1.9, 2.8, 4.0]) {
@@ -1128,7 +1411,7 @@ Object.assign(Renderer.prototype, {
             const v0 = V[j * nx + i], v1 = V[j * nx + i + 1], v2 = V[(j + 1) * nx + i + 1], v3 = V[(j + 1) * nx + i];
             const c = (v0 > lv ? 1 : 0) | (v1 > lv ? 2 : 0) | (v2 > lv ? 4 : 0) | (v3 > lv ? 8 : 0);
             if (c === 0 || c === 15) continue;
-            const x = i * step, y = j * step;
+            const x = gx0 + i * step, y = gy0 + j * step;
             const lerp = (a, b) => (Math.abs(b - a) < 1e-12 ? 0.5 : (lv - a) / (b - a));
             const e = [
               { x: x + lerp(v0, v1) * step, y },

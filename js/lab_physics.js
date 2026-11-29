@@ -277,7 +277,7 @@ export function resolveLabCollisions(engine) {
   for (const tank of tanks) {
     const rimTop = tank.top - tank.rimHeight;
     for (const b of bodies) {
-      if (b.isDragging) continue;
+      if (b.isDragging || b.isStatic) continue;
       const r = b.radius || 20;
       if (b.position.y + r < rimTop) continue;
       const prevX = b.prevPosition ? b.prevPosition.x : b.position.x;
@@ -504,6 +504,13 @@ export function computeFieldLines(engine) {
   const charges = fieldSourceCharges(engine);
   if (charges.length === 0) return [];
   const sheet = engine.sheet;
+  // Región donde se trazan las líneas: la hoja, o (hoja infinita) un entorno amplio de las cargas
+  let box = { x0: 0, y0: 0, x1: sheet.width, y1: sheet.height };
+  if (sheet.infinite) {
+    const xs = charges.map((c) => c.position.x);
+    const ys = charges.map((c) => c.position.y);
+    box = { x0: Math.min(...xs) - 1500, y0: Math.min(...ys) - 1500, x1: Math.max(...xs) + 1500, y1: Math.max(...ys) + 1500 };
+  }
   const qMax = Math.max(...charges.map((c) => Math.abs(c.charge)));
   // Proporcional a |q| (Gauss); una carga de prueba pequeña frente a las demás no emite líneas propias
   const linesPer = (q) => Math.min(28, Math.round((16 * Math.abs(q)) / qMax));
@@ -529,7 +536,7 @@ export function computeFieldLines(engine) {
       x += (sign * step * E2.ex) / m2;
       y += (sign * step * E2.ey) / m2;
       pts.push({ x, y });
-      if (x < 0 || y < 0 || x > sheet.width || y > sheet.height) break;
+      if (x < box.x0 || y < box.y0 || x > box.x1 || y > box.y1) break;
       let hit = null;
       for (const c of charges) {
         if (c !== origin && Math.hypot(x - c.position.x, y - c.position.y) < (c.radius || 10) + 3) { hit = c; break; }

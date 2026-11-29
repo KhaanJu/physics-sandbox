@@ -37,11 +37,15 @@ if (typeof window !== "undefined") {
   window.Ruler = Ruler;
 }
 
+// Iconos de reproducir / pausar (SVG de trazo simple, sin emojis)
+const ICON_PLAY = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" stroke="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5v11l9-5.5z"/></svg>';
+const ICON_PAUSE = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" stroke="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>';
+
 class PhysicsSandboxApp {
   constructor() {
     this.canvas = document.getElementById("canvas");
     this.engine = new PhysicsEngine();
-    // Estado inicial: lienzo en blanco, sin sistema de referencia visible (se activa desde 📐 Referencia)
+    // Estado inicial: lienzo en blanco, sin sistema de referencia visible (se activa desde Referencia)
     const rfInit = this.engine.referenceFrame;
     if (rfInit) {
       rfInit.showAxes = false;
@@ -50,6 +54,22 @@ class PhysicsSandboxApp {
       rfInit.showCursorCoords = false;
     }
     this.renderer = new Renderer(this.canvas);
+    // Objetos perdidos en el vacío (hoja infinita): se quitan de la selección y de las listas
+    this.engine.onNodeLost = (node) => {
+      if (this.input && this.input.selectedEntity === node) this.input.selectEntity(null);
+      if (this.input && this.input.hoveredNode === node) this.input.hoveredNode = null;
+      if (this.graph) this.graph.updateTargetList();
+      if (this.tableManager) this.tableManager.updateTargetList();
+    };
+    // El motor y el dibujo comparten la misma hoja (finita o infinita)
+    this.renderer.sheet = this.engine.sheet;
+    let infinitePref = FEATURES.infiniteSheet;
+    try {
+      const saved = localStorage.getItem("lab.infiniteSheet");
+      if (saved === "0" || saved === "1") infinitePref = saved === "1";
+    } catch (e) { /* almacenamiento no disponible */ }
+    this.engine.setInfiniteSheet(infinitePref);
+    this.renderer.camera.minZoom = infinitePref ? 0.2 : 0.45;
     this.input = new InputController(
       this.canvas,
       this.engine,
@@ -156,6 +176,8 @@ class PhysicsSandboxApp {
       }
     }
 
+    // Estado inicial: simulación en pausa (se inicia con ▶ o la barra espaciadora)
+    this.pauseSimulation();
     this.startLoop();
   }
 
@@ -224,8 +246,8 @@ class PhysicsSandboxApp {
     if (sliderDamping) sliderDamping.value = 0;
     if (valDamping) valDamping.textContent = "0.00 N·s/m";
 
-    // Reanudar la simulación si estuviera pausada y rebobinar tiempo a 0
-    this.engine.isPaused = false;
+    // La escena arranca en pausa con el tiempo en 0
+    this.pauseSimulation();
     this.engine.simulationTime = 0;
     this.engine.history = [];
     this.engine.historyIndex = -1;
@@ -298,7 +320,7 @@ class PhysicsSandboxApp {
     if (sliderDamping) sliderDamping.value = 0;
     if (valDamping) valDamping.textContent = "0.00 N·s/m";
 
-    this.engine.isPaused = false;
+    this.pauseSimulation();
     this.engine.simulationTime = 0;
     this.engine.history = [];
     this.engine.historyIndex = -1;
@@ -378,7 +400,7 @@ class PhysicsSandboxApp {
     if (sliderDamping) sliderDamping.value = 0;
     if (valDamping) valDamping.textContent = "0.00 N·s/m";
 
-    this.engine.isPaused = false;
+    this.pauseSimulation();
     this.engine.simulationTime = 0;
     this.engine.history = [];
     this.engine.historyIndex = -1;
@@ -449,6 +471,7 @@ class PhysicsSandboxApp {
           launcher: "Clic: Lanzador",
           photogate: "Clic: Fotopuerta",
           ruler: "Arrastra: Cinta Métrica",
+          capacitor: "Clic: Capacitor",
           spring: "Une 2 nodos: Resorte",
           damper: "Une 2 nodos: Amortiguador",
           rod: "Une 2 nodos: Varilla",
@@ -599,6 +622,7 @@ class PhysicsSandboxApp {
     if (btnClear) {
       btnClear.addEventListener("click", () => {
         this.engine.clear();
+        this.pauseSimulation();
         this.hasModifiedSetup = true;
         if (this.graph) {
           this.graph.updateTargetList();
@@ -1101,7 +1125,9 @@ class PhysicsSandboxApp {
 
     // Atajos de teclado: Barra espaciadora para pausar y reanudar la simulación
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Space") {
+      const t = e.target;
+      const typing = t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(t.type)));
+      if (e.code === "Space" && !typing) {
         e.preventDefault();
         this.togglePause();
       } else if (e.key === "Escape") {
@@ -1219,7 +1245,6 @@ class PhysicsSandboxApp {
   initDraggablePanels() {
     this.setupDraggableWindow("hud-panel", "panel-header", "btn-minimize-panel");
     this.setupDraggableWindow("telemetry-panel", "telemetry-header", "btn-minimize-telemetry");
-    this.setupDraggableWindow("timescale-panel", "timescale-header", "btn-minimize-timescale");
     this.setupDraggableWindow("object-inspector-panel", "inspector-header", "btn-minimize-inspector");
     this.setupDraggableWindow("data-table-panel", "data-table-header", "btn-minimize-data-table");
     this.setupDraggableWindow("reference-frame-panel", "reference-frame-header", "btn-minimize-ref-frame");
@@ -1242,6 +1267,15 @@ class PhysicsSandboxApp {
         btnMinimize.title = isMin ? "Restaurar ventana" : "Minimizar ventana";
         btnMinimize.setAttribute("aria-label", isMin ? "Restaurar ventana" : "Minimizar ventana");
       }
+      // En pantallas pequeñas, la ventana restaurada se sube lo necesario para caber entera
+      if (!isMin) requestAnimationFrame(() => {
+        const r = panel.getBoundingClientRect();
+        const H = window.innerHeight;
+        if (r.bottom > H - 8) {
+          panel.style.top = `${Math.max(8, H - 8 - r.height)}px`;
+          panel.style.bottom = "auto";
+        }
+      });
     };
 
     if (btnMinimize) {
@@ -1843,6 +1877,12 @@ class PhysicsSandboxApp {
     const rf = this.engine.referenceFrame;
     if (!rf) return;
 
+    // Hoja finita / infinita
+    document.querySelectorAll("#rf-sheet-mode .preset-btn").forEach((b) => {
+      b.addEventListener("click", () => this.setInfiniteSheet(b.dataset.sheet === "infinite"));
+    });
+    this.syncSheetUI();
+
     // Checkboxes de visualización
     const chkAxes = document.getElementById("chk-rf-axes");
     const chkGrid = document.getElementById("chk-rf-grid");
@@ -1853,6 +1893,7 @@ class PhysicsSandboxApp {
       chkAxes.checked = rf.showAxes;
       chkAxes.addEventListener("change", (e) => {
         rf.showAxes = e.target.checked;
+        this.syncScaleAvailability();
         this.renderer.render(this.engine, this.input);
       });
     }
@@ -1861,6 +1902,7 @@ class PhysicsSandboxApp {
       chkGrid.checked = rf.showGrid;
       chkGrid.addEventListener("change", (e) => {
         rf.showGrid = e.target.checked;
+        this.syncScaleAvailability();
         this.renderer.render(this.engine, this.input);
       });
     }
@@ -1916,7 +1958,13 @@ class PhysicsSandboxApp {
     if (btnOrigCenter) {
       btnOrigCenter.addEventListener("click", () => {
         const sheet = this.engine.sheet || { width: 1400, height: 900 };
-        rf.setOrigin(sheet.width / 2, sheet.height / 2);
+        if (sheet.infinite) {
+          // Hoja infinita: centro de la vista actual
+          const V = this.renderer.viewRect();
+          rf.setOrigin(Math.round((V.l + V.r) / 2), Math.round((V.t + V.b) / 2));
+        } else {
+          rf.setOrigin(sheet.width / 2, sheet.height / 2);
+        }
         this.updateReferenceFrameUI();
         this.renderer.render(this.engine, this.input);
       });
@@ -1925,7 +1973,12 @@ class PhysicsSandboxApp {
     if (btnOrigBottomLeft) {
       btnOrigBottomLeft.addEventListener("click", () => {
         const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
-        rf.setOrigin(sheet.padding + 50, sheet.height - sheet.padding - 50);
+        if (sheet.infinite) {
+          const V = this.renderer.viewRect();
+          rf.setOrigin(Math.round(V.l + 80), Math.round(V.b - 80));
+        } else {
+          rf.setOrigin(sheet.padding + 50, sheet.height - sheet.padding - 50);
+        }
         this.updateReferenceFrameUI();
         this.renderer.render(this.engine, this.input);
       });
@@ -2057,7 +2110,21 @@ class PhysicsSandboxApp {
   /**
    * Sincroniza la visualización de los controles con el estado actual del ReferenceFrame
    */
+  /**
+   * La escala sólo se ve en los ejes y la cuadrícula: si ambos están ocultos, sus controles se desactivan
+   */
+  syncScaleAvailability() {
+    const rf = this.engine.referenceFrame;
+    const sec = document.getElementById("rf-scale-section");
+    if (!rf || !sec) return;
+    const enabled = !!(rf.showAxes || rf.showGrid);
+    sec.classList.toggle("is-disabled", !enabled);
+    sec.title = enabled ? "" : "Activa los ejes o la cuadrícula para cambiar la escala";
+    sec.querySelectorAll("input, button").forEach((el) => { el.disabled = !enabled; });
+  }
+
   updateReferenceFrameUI(skipActiveInputs = false) {
+    this.syncScaleAvailability();
     const rf = this.engine.referenceFrame;
     if (!rf) return;
 
@@ -2068,6 +2135,7 @@ class PhysicsSandboxApp {
 
     if (chkAxes) chkAxes.checked = rf.showAxes;
     if (chkGrid) chkGrid.checked = rf.showGrid;
+    if (this.syncSheetUI) this.syncSheetUI();
     if (chkDatum) chkDatum.checked = rf.showPotentialZero;
     if (chkCursor) chkCursor.checked = rf.showCursorCoords;
 
@@ -2081,7 +2149,7 @@ class PhysicsSandboxApp {
     const sliderPpm = document.getElementById("slider-rf-ppm");
     const valPpm = document.getElementById("val-rf-ppm");
     if (sliderPpm) sliderPpm.value = rf.pixelsPerMeter;
-    if (valPpm) valPpm.textContent = `${Math.round(rf.pixelsPerMeter)} px/m (1 m = ${Math.round(rf.pixelsPerMeter)} px)`;
+    if (valPpm) valPpm.textContent = `${Math.round(rf.pixelsPerMeter)} px/m`;
 
     const ppmPresets = document.querySelectorAll("#rf-ppm-presets .preset-btn");
     ppmPresets.forEach((btn) => {
@@ -2125,20 +2193,20 @@ class PhysicsSandboxApp {
 
     if (this.isRewinding) {
       this.engine.isPaused = false;
-      if (btnPauseText) btnPauseText.textContent = "⏸";
+      if (btnPauseText) btnPauseText.innerHTML = ICON_PAUSE;
       if (badgeStatus) {
         badgeStatus.textContent = "REWINDING";
         badgeStatus.style.background = "#e1f5fe";
       }
     } else {
       if (this.engine.isPaused) {
-        if (btnPauseText) btnPauseText.textContent = "▶";
+        if (btnPauseText) btnPauseText.innerHTML = ICON_PLAY;
         if (badgeStatus) {
           badgeStatus.textContent = "PAUSED";
           badgeStatus.style.background = "#fff3cd";
         }
       } else {
-        if (btnPauseText) btnPauseText.textContent = "⏸";
+        if (btnPauseText) btnPauseText.innerHTML = ICON_PAUSE;
         if (badgeStatus) {
           badgeStatus.textContent = "RUNNING";
           badgeStatus.style.background = "#f0f0f0";
@@ -2151,6 +2219,57 @@ class PhysicsSandboxApp {
     this.setRewindMode(!this.isRewinding);
   }
 
+  /**
+   * Cambia entre hoja finita e infinita (reversible). Al volver a la hoja finita, los objetos que
+   * quedaron fuera se traen dentro de sus bordes y la vista se recentra.
+   */
+  setInfiniteSheet(on) {
+    on = !!on;
+    this.engine.setInfiniteSheet(on);
+    this.renderer.sheet = this.engine.sheet;
+    this.renderer.camera.minZoom = on ? 0.2 : 0.45;
+    if (!on) {
+      const E = this.engine;
+      for (const n of E.nodes) {
+        if (n.type === "slider" && n.railCenter) {
+          n.railCenter.x = E.clampX(n.railCenter.x, 40);
+          n.railCenter.y = E.clampY(n.railCenter.y, 40);
+          if (n.updatePositionFromS) n.updatePositionFromS();
+        } else if (n.position) {
+          const r = n.radius || 20;
+          n.position.x = E.clampX(n.position.x, r);
+          n.position.y = E.clampY(n.position.y, r);
+        }
+      }
+      for (const inst of E.instruments || []) {
+        if (inst.position) {
+          inst.position.x = E.clampX(inst.position.x, 20);
+          inst.position.y = E.clampY(inst.position.y, 20);
+        } else if (inst.x0 !== undefined && inst.length !== undefined) {
+          inst.x0 = E.clampX(inst.x0, 20, inst.length + 10);
+          inst.y0 = E.clampY(inst.y0, 60, 60);
+        } else if (inst.x !== undefined && inst.width !== undefined) {
+          inst.x = E.clampX(inst.x, 0, inst.width);
+          if (inst.y !== undefined && inst.height !== undefined) inst.y = E.clampY(inst.y, 0, inst.height);
+        }
+      }
+      if (E.referenceFrame) E.referenceFrame.setOrigin(E.referenceFrame.origin.x, E.referenceFrame.origin.y);
+      E.solveConstraints(false);
+      this.renderer.resetView();
+    }
+    try { localStorage.setItem("lab.infiniteSheet", on ? "1" : "0"); } catch (e) { /* sin almacenamiento */ }
+    this.syncSheetUI();
+    this.hasModifiedSetup = true;
+    if (this.wakeRender) this.wakeRender();
+    this.renderer.render(this.engine, this.input);
+  }
+
+  /** Refleja en el menú de referencia el tipo de hoja */
+  syncSheetUI() {
+    const sheet = this.engine.sheet;
+    document.querySelectorAll("#rf-sheet-mode .preset-btn").forEach((b) => b.classList.toggle("active", (b.dataset.sheet === "infinite") === !!sheet.infinite));
+  }
+
   pauseSimulation() {
     this.engine.isPaused = true;
     this.isRewinding = false;
@@ -2159,7 +2278,7 @@ class PhysicsSandboxApp {
     const badgeStatus = document.getElementById("badge-status");
 
     if (btnRewind) btnRewind.classList.remove("active");
-    if (btnPauseText) btnPauseText.textContent = "▶";
+    if (btnPauseText) btnPauseText.innerHTML = ICON_PLAY;
     if (badgeStatus) {
       badgeStatus.textContent = "PAUSED";
       badgeStatus.style.background = "#fff3cd";
@@ -2185,7 +2304,7 @@ class PhysicsSandboxApp {
     const badgeStatus = document.getElementById("badge-status");
 
     if (btnRewind) btnRewind.classList.remove("active");
-    if (btnPauseText) btnPauseText.textContent = "⏸";
+    if (btnPauseText) btnPauseText.innerHTML = ICON_PAUSE;
     if (badgeStatus) {
       badgeStatus.textContent = "RUNNING";
       badgeStatus.style.background = "#f0f0f0";
@@ -2289,7 +2408,12 @@ class PhysicsSandboxApp {
           this.accumulator -= fixedDt;
         }
 
-        // 2. Renderizado esquemático con previsualizaciones
+        // 2. Renderizado esquemático con previsualizaciones.
+        // Con la simulación en pausa y sin interacción reciente no cambia nada: se omite el redibujado
+        // (ahorra CPU/batería, sobre todo en móviles).
+        const idle = this.engine.isPaused && !this.isRewinding && timestamp - (this._lastInteraction || 0) > 400;
+        if (idle && this._idleRendered) return;
+        this._idleRendered = idle;
         this.renderer.render(this.engine, this.input);
         if (this.editingEntity) {
           this.updateInspectorValues(this.editingEntity);
@@ -2309,6 +2433,12 @@ class PhysicsSandboxApp {
       }
     };
 
+    // Cualquier interacción (puntero, teclado, controles, cambio de tamaño) reactiva el redibujado
+    const wake = () => { this._lastInteraction = performance.now(); this._idleRendered = false; };
+    ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "input", "change", "click", "resize"].forEach((ev) =>
+      window.addEventListener(ev, wake, { capture: true, passive: true })
+    );
+    this.wakeRender = wake;
     requestAnimationFrame(loop);
   }
 }

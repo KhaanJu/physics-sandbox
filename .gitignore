@@ -19,3 +19,13 @@ diag.html
 Thumbs.db
 .vscode/
 .idea/
+
+# Dependencias y artefactos de empaquetado
+node_modules/
+www/
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+*.keystore
+*.jks

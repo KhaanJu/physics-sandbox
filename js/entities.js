@@ -30,6 +30,7 @@ export class Body {
     this.targetMass = this.mass;
     this.invMass = 1 / Math.max(0.0001, this.mass);
     this.isStatic = false;
+    this.pinned = false; // masa fijada en el espacio (no se mueve; conserva masa y carga)
 
     this.radius = options.radius !== undefined ? options.radius : 20;
     this.label = options.label || "m";
@@ -58,6 +59,15 @@ export class Body {
     const rM = this.radius / ppm;
     const vol = (4 / 3) * Math.PI * rM * rM * rM;
     return vol > 0 ? this.mass / vol : 0;
+  }
+
+  /** Fija (o libera) la masa en el espacio: queda inmóvil como un soporte, pero conserva masa y carga */
+  setPinned(on) {
+    this.pinned = !!on;
+    this.isStatic = this.pinned;
+    this.velocity.set(0, 0);
+    if (this.acceleration) this.acceleration.set(0, 0);
+    this.aMeasValid = false;
   }
 
   setMass(m, isPaused = false) {
@@ -1099,6 +1109,11 @@ export class Rod {
     this.isHovered = false;
   }
 
+  /** Vuelve a decidir el sentido de enrollado en cada polea según la posición actual (al editar el montaje) */
+  resetWrap() {
+    this._wrap = undefined;
+  }
+
   setLength(L, isPaused = false) {
     const val = Math.max(10, L);
     if (isPaused) {
@@ -1289,8 +1304,15 @@ export class Rope {
       const DPrev = vPrev.mag();
       const DNext = vNext.mag();
 
-      const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
-      const isClockwise = cross < 0;
+      // Sentido de enrollado: se decide una vez (al tender la cuerda) y se conserva. Una cuerda no cambia de
+      // lado de la polea por sí sola: si las masas se cruzan, los tramos se cruzan (forman una X) en vez de
+      // saltar al otro lado, lo que intercambiaría las masas.
+      if (!this._wrap) this._wrap = [];
+      if (this._wrap[j] === undefined) {
+        const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
+        this._wrap[j] = Math.abs(cross) > 1e-6 * Math.max(1, DPrev * DNext) ? cross < 0 : pPrev.x < pNext.x;
+      }
+      const isClockwise = this._wrap[j];
 
       const getTan = (v, D, isIncoming) => {
         const theta = Math.atan2(v.y, v.x);

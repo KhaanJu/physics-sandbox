@@ -24,7 +24,10 @@
  */
 const FEATURES = {
   dataTable: false,
-  liveGraph: false
+  liveGraph: false,
+  // Hoja de trabajo infinita (sin bordes laterales ni techo; el suelo se conserva).
+  // Es el modo inicial; se puede cambiar en cualquier momento desde Referencia → Hoja (Finita / Infinita).
+  infiniteSheet: true
 };
 
 
@@ -202,6 +205,7 @@ class Body {
     this.targetMass = this.mass;
     this.invMass = 1 / Math.max(0.0001, this.mass);
     this.isStatic = false;
+    this.pinned = false; // masa fijada en el espacio (no se mueve; conserva masa y carga)
 
     this.radius = options.radius !== undefined ? options.radius : 20;
     this.label = options.label || "m";
@@ -230,6 +234,15 @@ class Body {
     const rM = this.radius / ppm;
     const vol = (4 / 3) * Math.PI * rM * rM * rM;
     return vol > 0 ? this.mass / vol : 0;
+  }
+
+  /** Fija (o libera) la masa en el espacio: queda inmóvil como un soporte, pero conserva masa y carga */
+  setPinned(on) {
+    this.pinned = !!on;
+    this.isStatic = this.pinned;
+    this.velocity.set(0, 0);
+    if (this.acceleration) this.acceleration.set(0, 0);
+    this.aMeasValid = false;
   }
 
   setMass(m, isPaused = false) {
@@ -1271,6 +1284,11 @@ class Rod {
     this.isHovered = false;
   }
 
+  /** Vuelve a decidir el sentido de enrollado en cada polea según la posición actual (al editar el montaje) */
+  resetWrap() {
+    this._wrap = undefined;
+  }
+
   setLength(L, isPaused = false) {
     const val = Math.max(10, L);
     if (isPaused) {
@@ -1461,8 +1479,15 @@ class Rope {
       const DPrev = vPrev.mag();
       const DNext = vNext.mag();
 
-      const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
-      const isClockwise = cross < 0;
+      // Sentido de enrollado: se decide una vez (al tender la cuerda) y se conserva. Una cuerda no cambia de
+      // lado de la polea por sí sola: si las masas se cruzan, los tramos se cruzan (forman una X) en vez de
+      // saltar al otro lado, lo que intercambiaría las masas.
+      if (!this._wrap) this._wrap = [];
+      if (this._wrap[j] === undefined) {
+        const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
+        this._wrap[j] = Math.abs(cross) > 1e-6 * Math.max(1, DPrev * DNext) ? cross < 0 : pPrev.x < pNext.x;
+      }
+      const isClockwise = this._wrap[j];
 
       const getTan = (v, D, isIncoming) => {
         const theta = Math.atan2(v.y, v.x);
@@ -2271,22 +2296,28 @@ class Launcher {
     });
     body.velocity.set(dir.x * this.speed * ppm, dir.y * this.speed * ppm);
     engine.addNode(body);
-    this.lastShot = { body, t0: null, x0: muzzle.x, y0: muzzle.y, maxH: 0, landed: false, range: null, tFlight: null };
+    this.lastShot = { body, t0: null, x0: muzzle.x, y0: muzzle.y, maxH: 0, landed: false, range: null, tFlight: null, levelTime: null, levelRange: null, prev: null };
     return body;
   }
 
   resetReadings() {
     if (this.lastShot) {
       const b = this.lastShot.body;
-      this.lastShot = { body: b, t0: null, x0: this.lastShot.x0, y0: this.lastShot.y0, maxH: 0, landed: false, range: null, tFlight: null };
+      this.lastShot = { body: b, t0: null, x0: this.lastShot.x0, y0: this.lastShot.y0, maxH: 0, landed: false, range: null, tFlight: null, levelTime: null, levelRange: null, prev: null };
     }
   }
 
-  /** Registra altura máxima, alcance y tiempo de vuelo del último proyectil */
+  /**
+   * Registra altura máxima, alcance y tiempo de vuelo del último proyectil:
+   *  · al volver a la altura de la boca (bajando): válido en la hoja finita y en la infinita;
+   *  · al tocar el suelo: sólo en la hoja finita (la infinita no tiene suelo).
+   */
   onSubStep(engine, t, subDt) {
     const shot = this.lastShot;
     if (!shot) return;
     if (!engine.nodes.includes(shot.body)) {
+      // Perdido en el vacío (hoja infinita): se conservan las mediciones ya tomadas
+      if (engine.lostNodes && engine.lostNodes.has(shot.body)) return;
       this.lastShot = null;
       return;
     }
@@ -2295,7 +2326,15 @@ class Launcher {
     if (shot.t0 === null) shot.t0 = t - subDt;
     const h = (shot.y0 - b.position.y) / ppm;
     if (h > shot.maxH) shot.maxH = h;
-    const floorY = engine.sheet.height - engine.sheet.padding;
+    // Paso por la altura de la boca al descender (interpolado dentro del sub-paso)
+    const pv = shot.prev;
+    if (shot.levelTime === null && pv && t - shot.t0 > 0.03 && pv.y < shot.y0 && b.position.y >= shot.y0) {
+      const f = (shot.y0 - pv.y) / Math.max(1e-12, b.position.y - pv.y);
+      shot.levelTime = t - subDt + f * subDt - shot.t0;
+      shot.levelRange = (pv.x + f * (b.position.x - pv.x) - shot.x0) / ppm;
+    }
+    shot.prev = { x: b.position.x, y: b.position.y };
+    const floorY = engine.limits().maxY;
     if (!shot.landed && t - shot.t0 > 0.03 && b.position.y + b.radius >= floorY - 0.6) {
       shot.landed = true;
       shot.range = (b.position.x - shot.x0) / ppm;
@@ -2303,9 +2342,9 @@ class Launcher {
     }
   }
 
-  hitTest(p) {
-    if (p.dist(this.getMuzzle()) <= 11) return "aim";
-    if (p.dist(this.position) <= 24) return "body";
+  hitTest(p, k = 1) {
+    if (p.dist(this.getMuzzle()) <= 11 * k) return "aim";
+    if (p.dist(this.position) <= 24 + 6 * (k - 1)) return "body";
     return null;
   }
 
@@ -2319,11 +2358,7 @@ class Launcher {
       deg = Math.max(-80, Math.min(90, Math.round(deg)));
       this.angleDeg = deg;
     } else {
-      const sheet = engine.sheet;
-      this.position.set(
-        Math.max(sheet.padding + 30, Math.min(sheet.width - sheet.padding - 30, state.pos.x + delta.x)),
-        Math.max(sheet.padding + 30, Math.min(sheet.height - sheet.padding - 14, state.pos.y + delta.y))
-      );
+      this.position.set(engine.clampX(state.pos.x + delta.x, 30), engine.clampY(state.pos.y + delta.y, 30, 14));
     }
   }
 }
@@ -2381,10 +2416,10 @@ class FluidTank {
     return rho * g * (capInt(2 * R) + V * (h - 2 * R));
   }
 
-  hitTest(p) {
-    const inX = p.x >= this.x - 6 && p.x <= this.x + this.width + 6;
-    if (Math.abs(p.x - (this.x + this.width)) <= 8 && p.y >= this.top - this.rimHeight && p.y <= this.bottom) return "resize-w";
-    if (inX && Math.abs(p.y - this.top) <= 7) return "resize-h";
+  hitTest(p, k = 1) {
+    const inX = p.x >= this.x - 6 * k && p.x <= this.x + this.width + 6 * k;
+    if (Math.abs(p.x - (this.x + this.width)) <= 8 * k && p.y >= this.top - this.rimHeight && p.y <= this.bottom) return "resize-w";
+    if (inX && Math.abs(p.y - this.top) <= 7 * k) return "resize-h";
     if (inX && p.y >= this.top - this.rimHeight && p.y <= this.bottom) return "body";
     return null;
   }
@@ -2394,14 +2429,13 @@ class FluidTank {
   }
 
   applyDrag(handle, p, delta, state, engine) {
-    const sheet = engine.sheet;
-    const pad = sheet.padding;
+    const L = engine.limits();
     if (handle === "resize-w") {
-      this.width = Math.max(120, Math.min(sheet.width - pad - this.x, state.width + delta.x));
+      this.width = Math.max(120, Math.min(L.maxX - this.x, state.width + delta.x));
     } else if (handle === "resize-h") {
-      this.height = Math.max(60, Math.min(sheet.height - 2 * pad - 60, state.height - delta.y));
+      this.height = Math.max(60, Math.min(L.maxY - L.minY - 60, state.height - delta.y));
     } else {
-      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
+      this.x = engine.clampX(state.x + delta.x, 0, this.width);
     }
   }
 }
@@ -2503,10 +2537,10 @@ class Photogate {
     this.blockedNow = anyBlocked;
   }
 
-  hitTest(p) {
+  hitTest(p, k = 1) {
     const { p1, p2 } = this.getEnds();
-    if (p.dist(p1) <= 12 || p.dist(p2) <= 12) return "body";
-    if (distPointToSegment(p, p1, p2) <= 7) return "body";
+    if (p.dist(p1) <= 14 * k || p.dist(p2) <= 14 * k) return "body";
+    if (distPointToSegment(p, p1, p2) <= 9 * k) return "body";
     return null;
   }
 
@@ -2515,11 +2549,7 @@ class Photogate {
   }
 
   applyDrag(handle, p, delta, state, engine) {
-    const sheet = engine.sheet;
-    this.position.set(
-      Math.max(sheet.padding, Math.min(sheet.width - sheet.padding, state.pos.x + delta.x)),
-      Math.max(sheet.padding, Math.min(sheet.height - sheet.padding, state.pos.y + delta.y))
-    );
+    this.position.set(engine.clampX(state.pos.x + delta.x), engine.clampY(state.pos.y + delta.y));
     this.resetReadings();
   }
 }
@@ -2536,10 +2566,10 @@ class Ruler {
     this.isDragging = false;
   }
 
-  hitTest(p) {
-    if (p.dist(this.p1) <= 9) return "p1";
-    if (p.dist(this.p2) <= 9) return "p2";
-    if (distPointToSegment(p, this.p1, this.p2) <= 8) return "body";
+  hitTest(p, k = 1) {
+    if (p.dist(this.p1) <= 10 * k) return "p1";
+    if (p.dist(this.p2) <= 10 * k) return "p2";
+    if (distPointToSegment(p, this.p1, this.p2) <= 10 * k) return "body";
     return null;
   }
 
@@ -2600,13 +2630,14 @@ class FieldRegion {
     return p.x >= this.x && p.x <= this.x + this.width && p.y >= this.y && p.y <= this.y + this.height;
   }
 
-  hitTest(p) {
+  hitTest(p, k = 1) {
     const cx = this.x + this.width;
     const cy = this.y + this.height;
-    if (Math.abs(p.x - cx) <= 9 && Math.abs(p.y - cy) <= 9) return "resize";
-    const nearEdge = (Math.abs(p.x - this.x) <= 6 || Math.abs(p.x - cx) <= 6) && p.y >= this.y - 6 && p.y <= cy + 6;
-    const nearEdgeH = (Math.abs(p.y - this.y) <= 6 || Math.abs(p.y - cy) <= 6) && p.x >= this.x - 6 && p.x <= cx + 6;
-    if (nearEdge || nearEdgeH) return "body";
+    const t = 7 * k;
+    if (Math.abs(p.x - cx) <= 10 * k && Math.abs(p.y - cy) <= 10 * k) return "resize";
+    // Toda la región (no sólo su borde) sirve para seleccionarla, editarla, moverla o borrarla;
+    // las cargas que estén dentro tienen prioridad porque se buscan antes que los instrumentos
+    if (p.x >= this.x - t && p.x <= cx + t && p.y >= this.y - t && p.y <= cy + t) return "body";
     return null;
   }
 
@@ -2615,14 +2646,13 @@ class FieldRegion {
   }
 
   applyDrag(handle, p, delta, state, engine) {
-    const sheet = engine.sheet;
-    const pad = sheet.padding;
+    const L = engine.limits();
     if (handle === "resize") {
-      this.width = Math.max(80, Math.min(sheet.width - pad - this.x, state.width + delta.x));
-      this.height = Math.max(60, Math.min(sheet.height - pad - this.y, state.height + delta.y));
+      this.width = Math.max(80, Math.min(L.maxX - this.x, state.width + delta.x));
+      this.height = Math.max(60, Math.min(L.maxY - this.y, state.height + delta.y));
     } else {
-      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
-      this.y = Math.max(pad, Math.min(sheet.height - pad - this.height, state.y + delta.y));
+      this.x = engine.clampX(state.x + delta.x, 0, this.width);
+      this.y = engine.clampY(state.y + delta.y, 0, this.height);
     }
   }
 }
@@ -2945,15 +2975,15 @@ class WaveString {
   }
 
   // --- Interacción: arrastrar el cuerpo, o pulsar la cuerda (perfil triangular) ---
-  hitTest(p) {
-    if (p.x < this.x0 - 30 || p.x > this.x0 + this.length + 30) return null;
-    if (Math.abs(p.x - this.x0) <= 22 && Math.abs(p.y - this.y0) <= 30) return "body";
+  hitTest(p, k = 1) {
+    if (p.x < this.x0 - 30 * k || p.x > this.x0 + this.length + 30 * k) return null;
+    if (Math.abs(p.x - this.x0) <= 22 * k && Math.abs(p.y - this.y0) <= 30 * k) return "body";
     if (p.x > this.x0 + 8 && p.x < this.x0 + this.length - 4) {
       const i = Math.round(((p.x - this.x0) / this.length) * this.segments);
       const ppm = this._ppm || 100;
-      if (Math.abs(p.y - (this.y0 - this.y[i] * ppm)) <= 10) return "pluck";
+      if (Math.abs(p.y - (this.y0 - this.y[i] * ppm)) <= 10 * k) return "pluck";
     }
-    if (Math.abs(p.x - (this.x0 + this.length)) <= 16 && Math.abs(p.y - this.y0) <= 30) return "body";
+    if (Math.abs(p.x - (this.x0 + this.length)) <= 16 * k && Math.abs(p.y - this.y0) <= 30 * k) return "body";
     return null;
   }
 
@@ -2980,8 +3010,8 @@ class WaveString {
       this.y[0] = 0;
       this.yPrev[0] = 0;
     } else {
-      this.x0 = Math.max(sheet.padding + 20, Math.min(sheet.width - sheet.padding - this.length - 10, state.x0 + delta.x));
-      this.y0 = Math.max(sheet.padding + 60, Math.min(sheet.height - sheet.padding - 60, state.y0 + delta.y));
+      this.x0 = engine.clampX(state.x0 + delta.x, 20, this.length + 10);
+      this.y0 = engine.clampY(state.y0 + delta.y, 60, 60);
     }
   }
 
@@ -3187,12 +3217,12 @@ class RippleTank {
     return new Vector2D(this.x + col * this.cell, this.y + (this.ny / 2) * this.cell);
   }
 
-  hitTest(p) {
+  hitTest(p, k = 1) {
     const cx = this.x + this.width;
     const cy = this.y + this.height;
-    if (Math.abs(p.x - cx) <= 9 && Math.abs(p.y - cy) <= 9) return "resize";
-    if (p.x >= this.x - 6 && p.x <= cx + 6 && p.y >= this.y - 6 && p.y <= cy + 6) {
-      const edge = Math.abs(p.x - this.x) <= 8 || Math.abs(p.x - cx) <= 8 || Math.abs(p.y - this.y) <= 8 || Math.abs(p.y - cy) <= 8;
+    if (Math.abs(p.x - cx) <= 10 * k && Math.abs(p.y - cy) <= 10 * k) return "resize";
+    if (p.x >= this.x - 6 * k && p.x <= cx + 6 * k && p.y >= this.y - 6 * k && p.y <= cy + 6 * k) {
+      const edge = Math.abs(p.x - this.x) <= 8 * k || Math.abs(p.x - cx) <= 8 * k || Math.abs(p.y - this.y) <= 8 * k || Math.abs(p.y - cy) <= 8 * k;
       return edge ? "body" : "inside";
     }
     return null;
@@ -3203,19 +3233,18 @@ class RippleTank {
   }
 
   applyDrag(handle, p, delta, state, engine) {
-    const sheet = engine.sheet;
-    const pad = sheet.padding;
+    const L = engine.limits();
     if (handle === "resize") {
-      const w = Math.max(200, Math.min(sheet.width - pad - this.x, state.width + delta.x));
-      const h = Math.max(160, Math.min(sheet.height - pad - this.y, state.height + delta.y));
+      const w = Math.max(200, Math.min(L.maxX - this.x, state.width + delta.x));
+      const h = Math.max(160, Math.min(L.maxY - this.y, state.height + delta.y));
       if (Math.abs(w - this.width) >= this.cell || Math.abs(h - this.height) >= this.cell) {
         this.width = w;
         this.height = h;
         this.allocate();
       }
     } else if (handle === "body" || handle === "inside") {
-      this.x = Math.max(pad, Math.min(sheet.width - pad - this.width, state.x + delta.x));
-      this.y = Math.max(pad, Math.min(sheet.height - pad - this.height, state.y + delta.y));
+      this.x = engine.clampX(state.x + delta.x, 0, this.width);
+      this.y = engine.clampY(state.y + delta.y, 0, this.height);
     }
   }
 }
@@ -3258,6 +3287,249 @@ RippleTank.prototype.measureAngles = function (Rpx, kind = "max") {
 
 
 /* ==========================================================================
+   FILE: js/lab_capacitor.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * lab_capacitor.js — Capacitor de placas paralelas y capacímetro digital
+ *
+ * Modelo físico:  C = κ·ε₀·A / d   (placas ideales, sin efectos de borde)
+ *   - A: área de cada placa, d: separación, κ: constante dieléctrica del material.
+ *   - Como en los materiales reales, κ de cada dieléctrico varía un poco de una
+ *     muestra a otra: al cargar la página se sortea un valor dentro de ±4 % del
+ *     valor de tabla (el aire es prácticamente exacto). Así κ se *mide*.
+ *
+ * Capacímetro: pantalla de 3½ dígitos (máx. 1999 cuentas) con selector de escala.
+ *   - Resolución = fondo de escala / 2000. La lectura se redondea a esa resolución.
+ *   - Si C supera el fondo de escala, la pantalla muestra «1» (fuera de escala).
+ *   - La mejor lectura es la de la escala más pequeña que no se satura.
+ * ============================================================================
+ */
+
+const EPS0 = 8.8541878128e-12; // F/m
+
+/** Dieléctricos disponibles: valor de tabla de κ e intervalo típico */
+const DIELECTRICS = [
+  { key: "air", name: "Aire", k: 1.0006, typical: "1.0006", color: null },
+  { key: "mica", name: "Mica", k: 5.4, typical: "5–7", color: "rgba(176, 143, 96, 0.55)" },
+  { key: "paper", name: "Papel", k: 3.5, typical: "2–4", color: "rgba(235, 228, 205, 0.85)" },
+  { key: "paraffin", name: "Parafina", k: 2.2, typical: "2.0–2.5", color: "rgba(250, 240, 200, 0.75)" },
+  { key: "porcelain", name: "Porcelana", k: 6.0, typical: "5–7", color: "rgba(225, 232, 240, 0.9)" },
+  { key: "glass", name: "Vidrio", k: 5.6, typical: "4.7–7", color: "rgba(150, 200, 210, 0.45)" }
+];
+
+/** Escalas del capacímetro (fondo de escala en faradios); índice -1 = apagado */
+const METER_RANGES = [
+  { label: "200p", fs: 200e-12, unit: "pF", mult: 1e12, dec: 1 },
+  { label: "2000p", fs: 2000e-12, unit: "pF", mult: 1e12, dec: 0 },
+  { label: "20n", fs: 20e-9, unit: "nF", mult: 1e9, dec: 2 },
+  { label: "200n", fs: 200e-9, unit: "nF", mult: 1e9, dec: 1 },
+  { label: "2µ", fs: 2e-6, unit: "µF", mult: 1e6, dec: 3 },
+  { label: "20µ", fs: 20e-6, unit: "µF", mult: 1e6, dec: 2 },
+  { label: "200µ", fs: 200e-6, unit: "µF", mult: 1e6, dec: 1 }
+];
+
+// Valores de κ de esta sesión (una «muestra» de cada material por carga de página)
+let SESSION_K = null;
+function sessionK() {
+  if (!SESSION_K) {
+    SESSION_K = {};
+    for (const d of DIELECTRICS) {
+      SESSION_K[d.key] = d.key === "air" ? d.k : +(d.k * (1 + (Math.random() * 2 - 1) * 0.04)).toFixed(3);
+    }
+  }
+  return SESSION_K;
+}
+
+const AREA_MIN = 1000; // mm²
+const AREA_MAX = 50000;
+const GAP_MIN = 0.5; // mm
+const GAP_MAX = 10;
+
+class ParallelPlateCapacitor {
+  constructor(options = {}) {
+    this.id = options.id || `capacitor_${Math.random().toString(36).slice(2, 9)}`;
+    this.type = "capacitor";
+    this.position = options.position ? options.position.clone() : new Vector2D(700, 430);
+    this.areaMM2 = options.areaMM2 !== undefined ? options.areaMM2 : 5000;
+    this.gapMM = options.gapMM !== undefined ? options.gapMM : 0.5;
+    this.dielectric = options.dielectric || "air";
+    this.rangeIndex = options.rangeIndex !== undefined ? options.rangeIndex : -1; // -1 = OFF
+    // κ propios (para pruebas reproducibles); si no, los de la sesión
+    this.kTable = options.kValues || null;
+    this.isDragging = false;
+  }
+
+  /** Datos del dieléctrico actual */
+  get material() {
+    return DIELECTRICS.find((d) => d.key === this.dielectric) || DIELECTRICS[0];
+  }
+
+  /** κ real de la muestra (no se muestra: se obtiene midiendo) */
+  get kappa() {
+    const t = this.kTable || sessionK();
+    return t[this.dielectric] !== undefined ? t[this.dielectric] : this.material.k;
+  }
+
+  /** Capacitancia real C = κ·ε₀·A/d (F) */
+  capacitance() {
+    return (this.kappa * EPS0 * this.areaMM2 * 1e-6) / (this.gapMM * 1e-3);
+  }
+
+  /** Capacitancia teórica con el κ de tabla (F) */
+  nominalCapacitance(k = this.material.k) {
+    return (k * EPS0 * this.areaMM2 * 1e-6) / (this.gapMM * 1e-3);
+  }
+
+  /** Escala más pequeña que no se satura (índice) */
+  bestRange() {
+    const C = this.capacitance();
+    for (let i = 0; i < METER_RANGES.length; i++) {
+      const r = METER_RANGES[i];
+      if (Math.round(C / (r.fs / 2000)) <= 1999) return i;
+    }
+    return METER_RANGES.length - 1;
+  }
+
+  /**
+   * Lectura del capacímetro: { off, over, value (en la unidad de la escala), farads, text, unit }
+   */
+  reading() {
+    if (this.rangeIndex < 0) return { off: true, over: false, value: null, farads: null, text: "", unit: "" };
+    const r = METER_RANGES[this.rangeIndex];
+    const counts = Math.round(this.capacitance() / (r.fs / 2000));
+    if (counts > 1999) return { off: false, over: true, value: null, farads: null, text: "1", unit: r.unit };
+    const farads = counts * (r.fs / 2000);
+    const value = farads * r.mult;
+    return { off: false, over: false, value, farads, text: value.toFixed(r.dec), unit: r.unit };
+  }
+
+  setRange(i) {
+    this.rangeIndex = Math.max(-1, Math.min(METER_RANGES.length - 1, i));
+  }
+
+  /* ---------------- Geometría del dibujo (coordenadas de mundo) ---------------- */
+
+  /** Lado dibujado de las placas (px): crece con √A */
+  plateSide() {
+    const f = (Math.sqrt(this.areaMM2) - Math.sqrt(AREA_MIN)) / (Math.sqrt(AREA_MAX) - Math.sqrt(AREA_MIN));
+    return 70 + 130 * Math.max(0, Math.min(1, f));
+  }
+
+  /** Separación dibujada (px): proporcional a d (escala exagerada) */
+  plateGap() {
+    return 10 + 11 * this.gapMM;
+  }
+
+  /** Centros del capacitor y del capacímetro */
+  layout() {
+    const p = this.position;
+    return {
+      cap: new Vector2D(p.x - 170, p.y - 10),
+      meter: new Vector2D(p.x + 150, p.y),
+      meterW: 190,
+      meterH: 300
+    };
+  }
+
+  /** Centro del selector y posición de cada marca de escala (OFF + escalas) */
+  dialGeometry() {
+    const { meter } = this.layout();
+    const c = new Vector2D(meter.x, meter.y + 40);
+    const R = 44;
+    const labelR = 70;
+    const n = METER_RANGES.length + 1; // + OFF
+    const a0 = (205 * Math.PI) / 180;
+    const a1 = (-25 * Math.PI) / 180;
+    const marks = [];
+    for (let i = 0; i < n; i++) {
+      const a = a0 + ((a1 - a0) * i) / (n - 1);
+      marks.push({ index: i - 1, angle: a, x: c.x + labelR * Math.cos(a), y: c.y - labelR * Math.sin(a) });
+    }
+    return { c, R, marks };
+  }
+
+  /** Bornes del capacímetro (COM y Cx) */
+  terminals() {
+    const { meter, meterH } = this.layout();
+    const y = meter.y + meterH / 2 - 26;
+    return { com: new Vector2D(meter.x - 32, y), cx: new Vector2D(meter.x + 32, y) };
+  }
+
+  /* ---------------- Interacción ---------------- */
+
+  hitTest(p, k = 1) {
+    const { cap, meter, meterW, meterH } = this.layout();
+    const dial = this.dialGeometry();
+    for (const m of dial.marks) {
+      if (Math.hypot(p.x - m.x, p.y - m.y) <= 14 * Math.min(k, 1.4)) return `range:${m.index}`;
+    }
+    if (Math.hypot(p.x - dial.c.x, p.y - dial.c.y) <= dial.R) return "dial";
+    if (Math.abs(p.x - meter.x) <= meterW / 2 && Math.abs(p.y - meter.y) <= meterH / 2) return "body";
+    const s = this.plateSide();
+    const g = this.plateGap();
+    if (Math.abs(p.x - cap.x) <= g / 2 + s * 0.5 && Math.abs(p.y - cap.y) <= s * 0.75) return "body";
+    return null;
+  }
+
+  /** Clic en una marca del selector: salta a esa escala. Devuelve true si se trató (no inicia arrastre) */
+  onHandleClick(handle) {
+    if (handle.startsWith("range:")) {
+      this.setRange(parseInt(handle.slice(6), 10));
+      return true;
+    }
+    return false; // la perilla ("dial") se gira arrastrando
+  }
+
+  /** Escala cuya marca está más cerca de la dirección del puntero desde el centro de la perilla */
+  rangeFromPointer(p) {
+    const D = this.dialGeometry();
+    const a = Math.atan2(-(p.y - D.c.y), p.x - D.c.x);
+    let best = D.marks[0];
+    let bestD = Infinity;
+    for (const m of D.marks) {
+      let d = Math.abs(a - m.angle) % (2 * Math.PI);
+      if (d > Math.PI) d = 2 * Math.PI - d;
+      if (d < bestD) {
+        bestD = d;
+        best = m;
+      }
+    }
+    return best.index;
+  }
+
+  /** Giro con la rueda del ratón: un paso por muesca (hacia arriba = escala mayor) */
+  turnKnob(steps) {
+    this.setRange(this.rangeIndex + steps);
+  }
+
+  beginDrag() {
+    return { pos: this.position.clone(), moved: false, startRange: this.rangeIndex };
+  }
+
+  /** Al soltar: un clic sin giro sobre la perilla avanza una escala (y tras la última vuelve a OFF) */
+  endDrag(handle, state) {
+    if (handle === "dial" && state && !state.moved) {
+      this.setRange(this.rangeIndex >= METER_RANGES.length - 1 ? -1 : this.rangeIndex + 1);
+    }
+  }
+
+  applyDrag(handle, p, delta, state, engine) {
+    if (handle === "dial") {
+      // Girar la perilla: la escala sigue al ángulo del puntero (se encaja en cada posición)
+      if (Math.hypot(delta.x, delta.y) > 3) state.moved = true;
+      if (state.moved) this.setRange(this.rangeFromPointer(p));
+      return;
+    }
+    if (handle !== "body") return;
+    const x = state.pos.x + delta.x;
+    const y = state.pos.y + delta.y;
+    this.position.set(engine.clampX ? engine.clampX(x, 320) : x, engine.clampY ? engine.clampY(y, 170) : y);
+  }
+}
+
+
+/* ==========================================================================
    FILE: js/reference_frame.js
    ========================================================================== */
 /**
@@ -3280,7 +3552,7 @@ class ReferenceFrame {
     // Origen de coordenadas (0, 0) en coordenadas de mundo (píxeles en la hoja técnica)
     // Por defecto: centrado horizontalmente y situado en la base técnica inferior (y = 750)
     const defaultX = options.originX !== undefined ? options.originX : Math.floor(sheetW / 2);
-    const defaultY = options.originY !== undefined ? options.originY : (sheetH - 150);
+    const defaultY = options.originY !== undefined ? options.originY : Math.floor(sheetH / 2);
 
     this.origin = new Vector2D(defaultX, defaultY);
 
@@ -3572,7 +3844,12 @@ class ReferenceFrame {
     const sheetH = (this.engine && this.engine.sheet) ? this.engine.sheet.height : 900;
     const pad = (this.engine && this.engine.sheet) ? this.engine.sheet.padding : 20;
 
-    // Limitar dentro de los bordes técnicos de la hoja
+    // Limitar dentro de los bordes técnicos de la hoja (en la hoja infinita, sin límites)
+    if (this.engine && this.engine.clampX) {
+      this.origin.x = this.engine.clampX(x);
+      this.origin.y = this.engine.sheet.infinite ? y : this.engine.clampY(y);
+      return;
+    }
     this.origin.x = Math.max(pad, Math.min(sheetW - pad, x));
     this.origin.y = Math.max(pad, Math.min(sheetH - pad, y));
   }
@@ -3635,7 +3912,8 @@ class ReferenceFrame {
     const pad = (this.engine && this.engine.sheet) ? this.engine.sheet.padding : 20;
 
     // Verificar si está dentro de la franja horizontal de la hoja y cerca de la línea Y
-    if (point.x >= pad - 10 && point.x <= sheetW - pad + 10) {
+    const infinite = this.engine && this.engine.sheet && this.engine.sheet.infinite;
+    if (infinite || (point.x >= pad - 10 && point.x <= sheetW - pad + 10)) {
       return Math.abs(point.y - this.potentialZeroY) <= (this.datumHandleTolerance + margin);
     }
     return false;
@@ -3953,7 +4231,7 @@ function resolveLabCollisions(engine) {
   for (const tank of tanks) {
     const rimTop = tank.top - tank.rimHeight;
     for (const b of bodies) {
-      if (b.isDragging) continue;
+      if (b.isDragging || b.isStatic) continue;
       const r = b.radius || 20;
       if (b.position.y + r < rimTop) continue;
       const prevX = b.prevPosition ? b.prevPosition.x : b.position.x;
@@ -4180,6 +4458,13 @@ function computeFieldLines(engine) {
   const charges = fieldSourceCharges(engine);
   if (charges.length === 0) return [];
   const sheet = engine.sheet;
+  // Región donde se trazan las líneas: la hoja, o (hoja infinita) un entorno amplio de las cargas
+  let box = { x0: 0, y0: 0, x1: sheet.width, y1: sheet.height };
+  if (sheet.infinite) {
+    const xs = charges.map((c) => c.position.x);
+    const ys = charges.map((c) => c.position.y);
+    box = { x0: Math.min(...xs) - 1500, y0: Math.min(...ys) - 1500, x1: Math.max(...xs) + 1500, y1: Math.max(...ys) + 1500 };
+  }
   const qMax = Math.max(...charges.map((c) => Math.abs(c.charge)));
   // Proporcional a |q| (Gauss); una carga de prueba pequeña frente a las demás no emite líneas propias
   const linesPer = (q) => Math.min(28, Math.round((16 * Math.abs(q)) / qMax));
@@ -4205,7 +4490,7 @@ function computeFieldLines(engine) {
       x += (sign * step * E2.ex) / m2;
       y += (sign * step * E2.ey) / m2;
       pts.push({ x, y });
-      if (x < 0 || y < 0 || x > sheet.width || y > sheet.height) break;
+      if (x < box.x0 || y < box.y0 || x > box.x1 || y > box.y1) break;
       let hit = null;
       for (const c of charges) {
         if (c !== origin && Math.hypot(x - c.position.x, y - c.position.y) < (c.radius || 10) + 3) { hit = c; break; }
@@ -4267,8 +4552,8 @@ class PhysicsEngine {
     this.nodes = [];        // Body | Anchor
     this.connectors = [];   // Spring | Rod
 
-    // Hoja técnica finita de dibujo (delimitada, cómoda para recorrer)
-    this.sheet = { width: 1400, height: 900, padding: 20 };
+    // Hoja de trabajo: finita (1400×900 con bordes y suelo) o infinita (sin ningún borde ni suelo).
+    this.sheet = { width: 1400, height: 900, padding: 20, infinite: false };
     this.bounds = { width: this.sheet.width, height: this.sheet.height, padding: this.sheet.padding };
 
     // Sistema de Referencia Global (Ejes, Escala SI, Nivel Datum Ep=0)
@@ -4298,8 +4583,8 @@ class PhysicsEngine {
     this.historyIndex = -1;
     this.maxHistoryFrames = 1800; // 30s a 60 fps
 
-    // Hoja técnica finita de dibujo (delimitada, cómoda para recorrer)
-    this.sheet = { width: 1400, height: 900, padding: 20 };
+    // Hoja de trabajo: finita (1400×900 con bordes y suelo) o infinita (sin ningún borde ni suelo).
+    this.sheet = { width: 1400, height: 900, padding: 20, infinite: false };
     this.bounds = { width: this.sheet.width, height: this.sheet.height, padding: this.sheet.padding };
     this.restitution = 0.6;        // Coeficiente de restitución e (choques entre masas y con los bordes)
     this.friction = 0.96;
@@ -4332,10 +4617,30 @@ class PhysicsEngine {
     if (idx !== -1) this.instruments.splice(idx, 1);
   }
 
-  findInstrumentAt(point) {
+  /**
+   * Instrumento bajo el puntero. Las tolerancias de clic se multiplican por hitScale (≥ 1), que la
+   * interfaz ajusta al zoom y al tipo de puntero: al alejar la vista o con el dedo, el área útil en
+   * pantalla no se encoge.
+   */
+  /** Todos los instrumentos bajo el puntero (el de encima primero) */
+  findInstrumentsAt(point) {
+    const k = this.hitScale || 1;
+    const out = [];
     for (let i = this.instruments.length - 1; i >= 0; i--) {
       const inst = this.instruments[i];
-      const handle = inst.hitTest ? inst.hitTest(point) : null;
+      if (inst.hidden) continue;
+      const handle = inst.hitTest ? inst.hitTest(point, k) : null;
+      if (handle) out.push({ inst, handle });
+    }
+    return out;
+  }
+
+  findInstrumentAt(point) {
+    const k = this.hitScale || 1;
+    for (let i = this.instruments.length - 1; i >= 0; i--) {
+      const inst = this.instruments[i];
+      if (inst.hidden) continue;
+      const handle = inst.hitTest ? inst.hitTest(point, k) : null;
       if (handle) return { inst, handle };
     }
     return null;
@@ -4509,6 +4814,7 @@ class PhysicsEngine {
     this.connectors = [];
     this.instruments = [];
     this.trails = new Map();
+    this.lostNodes = new Map();
     this.snapshot = null;
     this.clearHistory();
   }
@@ -4545,6 +4851,7 @@ class PhysicsEngine {
         hatchWidth: node.hatchWidth,
         hatchAngle: node.hatchAngle !== undefined ? node.hatchAngle : null,
         isStatic: !!node.isStatic,
+        pinned: !!node.pinned,
         mountAngle: node.mountAngle !== undefined ? node.mountAngle : null,
         charge: node.charge
       })),
@@ -4579,6 +4886,10 @@ class PhysicsEngine {
     if (!this.snapshot || !this.snapshot.nodes) {
       this.saveSnapshot();
       return false;
+    }
+    this.reviveLost(this.snapshot.nodes.map((it) => it.node));
+    for (const item of this.snapshot.nodes) {
+      if (item.node.setPinned && item.pinned !== undefined && item.node.pinned !== item.pinned) item.node.setPinned(item.pinned);
     }
 
     for (const item of this.snapshot.nodes) {
@@ -4764,6 +5075,7 @@ class PhysicsEngine {
    */
   applyHistoryFrame(frame) {
     if (!frame || !frame.nodes) return;
+    this.reviveLost(frame.nodes.map((it) => it.node));
     this.simulationTime = frame.time;
     this.dissipatedEnergy = frame.diss || 0;
     this.externalWork = frame.ext || 0;
@@ -5218,8 +5530,83 @@ class PhysicsEngine {
       if (pts.length > this.maxTrailPoints) pts.shift();
     }
 
+    // Hoja infinita: lo que se pierde en el vacío se elimina para que no siga interactuando
+    this.removeLostInVoid();
+
     // Registrar fotograma en el historial de movimiento
     this.recordHistoryState();
+  }
+
+  /* ---------------- Objetos perdidos en el vacío (hoja infinita) ---------------- */
+
+  /**
+   * En la hoja infinita, una masa libre que se aleja más de VOID_MARGIN de la escena (la zona de trabajo
+   * inicial más todos los objetos fijos e instrumentos) se elimina junto con sus conectores, para que no
+   * siga actuando (Coulomb, gravitación, choques...). Al reiniciar o rebobinar vuelve a su sitio.
+   */
+  removeLostInVoid() {
+    if (!this.sheet || !this.sheet.infinite) return;
+    const M = this.voidMargin || 4000; // 40 m con la escala por defecto
+    let x0 = 0;
+    let y0 = 0;
+    let x1 = this.sheet.width;
+    let y1 = this.sheet.height;
+    const grow = (x, y) => {
+      if (!isFinite(x) || !isFinite(y)) return;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    };
+    for (const n of this.nodes) if (n.isStatic || n.type === "slider") grow(n.position.x, n.position.y);
+    for (const i of this.instruments) {
+      if (i.hidden) continue;
+      if (i.position) grow(i.position.x, i.position.y);
+      if (i.x !== undefined && i.width !== undefined) {
+        grow(i.x, i.y !== undefined ? i.y : i.top);
+        grow(i.x + i.width, i.y !== undefined ? i.y + i.height : i.bottom);
+      }
+      if (i.x0 !== undefined && i.length !== undefined) grow(i.x0 + i.length, i.y0);
+    }
+    for (const n of this.nodes.slice()) {
+      if (n.isStatic || n.isDragging || n.type === "slider") continue;
+      const p = n.position;
+      if (p.x < x0 - M || p.x > x1 + M || p.y < y0 - M || p.y > y1 + M) this.loseNode(n);
+    }
+  }
+
+  /** Elimina un nodo perdido guardando sus conectores para poder restaurarlo */
+  loseNode(node) {
+    const conns = this.connectors.filter((c) =>
+      c.nodeA === node || c.nodeB === node || c.pulleyNode === node ||
+      (c.nodes && c.nodes.includes(node)) || (c.pulleyNodes && c.pulleyNodes.includes(node))
+    );
+    this.removeNode(node);
+    if (!this.lostNodes) this.lostNodes = new Map();
+    this.lostNodes.set(node, conns);
+    if (this.onNodeLost) this.onNodeLost(node);
+  }
+
+  /** Devuelve a la escena los nodos perdidos que aparecen en un estado guardado (reinicio o rebobinado) */
+  reviveLost(wanted) {
+    if (!this.lostNodes || this.lostNodes.size === 0) return;
+    let revived = false;
+    for (const n of wanted) {
+      if (this.lostNodes.has(n) && !this.nodes.includes(n)) {
+        this.nodes.push(n);
+        revived = true;
+      }
+    }
+    if (!revived) return;
+    const present = (n) => !n || this.nodes.includes(n);
+    for (const [n, conns] of this.lostNodes) {
+      if (!this.nodes.includes(n)) continue;
+      for (const c of conns) {
+        const ends = [c.nodeA, c.nodeB, c.pulleyNode, ...(c.nodes || []), ...(c.pulleyNodes || [])];
+        if (ends.every(present) && !this.connectors.includes(c)) this.connectors.push(c);
+      }
+      this.lostNodes.delete(n);
+    }
   }
 
   /**
@@ -5308,12 +5695,40 @@ class PhysicsEngine {
     this.solveConstraints(solveVelocity);
   }
 
+  /* ---------------- Límites de la hoja (finita o infinita) ---------------- */
+
+  /** Activa o desactiva la hoja infinita (reversible en cualquier momento) */
+  setInfiniteSheet(on) {
+    this.sheet.infinite = !!on;
+  }
+
+  /** ¿Hay suelo? Sólo en la hoja finita (su borde inferior); la infinita no tiene límites */
+  hasGround() {
+    return !this.sheet || !this.sheet.infinite;
+  }
+
+  /** Límites del espacio de trabajo: la hoja infinita no tiene bordes ni suelo */
+  limits() {
+    const s = this.sheet || { width: 1400, height: 900, padding: 20 };
+    const floor = s.height - s.padding;
+    if (s.infinite) return { minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: Infinity };
+    return { minX: s.padding, maxX: s.width - s.padding, minY: s.padding, maxY: floor };
+  }
+
+  /** Acota x a la hoja dejando márgenes (izquierdo mLo y derecho mHi); en la hoja infinita no acota */
+  clampX(x, mLo = 0, mHi = mLo) {
+    const L = this.limits();
+    return Math.max(L.minX + mLo, Math.min(L.maxX - mHi, x));
+  }
+
+  /** Acota y a la hoja (superior mLo, inferior mHi); en la hoja infinita sólo por el suelo */
+  clampY(y, mLo = 0, mHi = mLo) {
+    const L = this.limits();
+    return Math.max(L.minY + mLo, Math.min(L.maxY - mHi, y));
+  }
+
   resolveBounds() {
-    const pad = this.sheet ? this.sheet.padding : 20;
-    const minX = pad;
-    const maxX = (this.sheet ? this.sheet.width : 1400) - pad;
-    const minY = pad;
-    const maxY = (this.sheet ? this.sheet.height : 900) - pad;
+    const { minX, maxX, minY, maxY } = this.limits();
 
     for (let i = 0; i < this.nodes.length; i++) {
       const node = this.nodes[i];
@@ -5454,6 +5869,7 @@ class PhysicsEngine {
    * Búsqueda espacial de nodos bajo el puntero
    */
   findNodeAt(point, margin = 6) {
+    margin *= this.hitScale || 1;
     for (let i = this.nodes.length - 1; i >= 0; i--) {
       const node = this.nodes[i];
       if (node.containsPoint && node.containsPoint(point)) {
@@ -5470,14 +5886,55 @@ class PhysicsEngine {
   /**
    * Búsqueda espacial de conectores bajo el puntero
    */
+  /**
+   * Conector bajo el puntero. Un resorte y un amortiguador entre los mismos nodos se dibujan en paralelo,
+   * desplazados 11 px a cada lado; aquí se usa esa misma geometría y se elige el conector más cercano,
+   * para poder seleccionar (y editar) cada uno aunque estén muy juntos.
+   */
   findConnectorAt(point, tolerance = 12) {
+    tolerance *= this.hitScale || 1;
+    const pairKey = (c) => (c.nodeA && c.nodeB ? [c.nodeA.id, c.nodeB.id].sort().join("|") : "");
+    const springPairs = new Set(this.connectors.filter((c) => c.type === "spring").map(pairKey));
+    const damperPairs = new Set(this.connectors.filter((c) => c.type === "damper").map(pairKey));
+    const segDist = (p, a, b) => {
+      const abx = b.x - a.x;
+      const aby = b.y - a.y;
+      const L2 = abx * abx + aby * aby;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / L2)) : 0;
+      return Math.hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby));
+    };
+    let best = null;
+    let bestD = Infinity;
     for (let i = this.connectors.length - 1; i >= 0; i--) {
       const conn = this.connectors[i];
-      if (conn.isPointNear(point, tolerance)) {
-        return conn;
+      const twoNode = conn.nodeA && conn.nodeB && !(conn.pulleyNodes && conn.pulleyNodes.length) && conn.type !== "pulley_rope";
+      let d;
+      if (twoNode) {
+        const a = conn.nodeA.position;
+        const b = conn.nodeB.position;
+        let ox = 0;
+        let oy = 0;
+        const parallel = (conn.type === "damper" && springPairs.has(pairKey(conn))) || (conn.type === "spring" && damperPairs.has(pairKey(conn)));
+        if (parallel) {
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const sgn = (conn.type === "damper" ? 1 : -1) * (conn.nodeA.id < conn.nodeB.id ? 1 : -1);
+          ox = (-dy / len) * 11 * sgn;
+          oy = (dx / len) * 11 * sgn;
+        }
+        d = segDist(point, { x: a.x + ox, y: a.y + oy }, { x: b.x + ox, y: b.y + oy });
+        if (d > tolerance) continue;
+      } else {
+        if (!conn.isPointNear(point, tolerance)) continue;
+        d = tolerance * 0.5;
+      }
+      if (d < bestD) {
+        bestD = d;
+        best = conn;
       }
     }
-    return null;
+    return best;
   }
 
   /**
@@ -5836,7 +6293,7 @@ class Renderer {
     this.canvas = canvas;
     // willReadFrequently fuerza un canvas por software: evita fallos de rasterizado por GPU en Firefox/Linux
     this.ctx = canvas.getContext("2d", { willReadFrequently: true });
-    this.dpr = (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    this.dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1);
 
     // Hoja técnica finita de dibujo (1400 x 900 mm)
     this.sheet = {
@@ -5859,7 +6316,7 @@ class Renderer {
     this.strokeColor = "#111111";
     this.accentDeleteColor = "#d32f2f";
 
-    // Capas de visualización didáctica (activables desde el menú 👁 Visualizar)
+    // Capas de visualización didáctica (activables desde el menú Visualizar)
     this.viz = {
       velocity: false,
       acceleration: false,
@@ -5920,6 +6377,7 @@ class Renderer {
    */
   clampCamera() {
     this.validateCamera();
+    if (this.sheet && this.sheet.infinite) return; // hoja infinita: navegación libre
     const zoom = this.camera.zoom;
     const w = this.width > 0 ? this.width : (typeof window !== "undefined" ? window.innerWidth : 1280);
     const h = this.height > 0 ? this.height : (typeof window !== "undefined" ? window.innerHeight : 800);
@@ -5969,7 +6427,7 @@ class Renderer {
   }
 
   resize() {
-    this.dpr = (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    this.dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1);
     const rect = this.canvas.getBoundingClientRect();
     const w = rect.width > 0 ? rect.width : (typeof window !== "undefined" ? window.innerWidth : 1280);
     const h = rect.height > 0 ? rect.height : (typeof window !== "undefined" ? window.innerHeight : 800);
@@ -6010,6 +6468,7 @@ class Renderer {
    * Renderiza la hoja técnica finita de trabajo con cuadrícula milimetrada y márgenes
    */
   drawSheet(referenceFrame = null) {
+    if (this.sheet && this.sheet.infinite) return this.drawInfiniteSheet(referenceFrame);
     const ctx = this.ctx;
     const sheet = this.sheet;
     const zoom = this.camera.zoom;
@@ -6094,6 +6553,44 @@ class Renderer {
   }
 
   /**
+   * Hoja infinita: papel en toda la vista, cuadrícula sin bordes y el suelo como recta horizontal infinita
+   */
+  drawInfiniteSheet(referenceFrame = null) {
+    const ctx = this.ctx;
+    const zoom = this.camera.zoom;
+    const V = this.viewRect();
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(V.l, V.t, V.r - V.l, V.b - V.t);
+
+    const showGrid = referenceFrame ? referenceFrame.showGrid : true;
+    if (showGrid) {
+      const origX = referenceFrame ? referenceFrame.origin.x : 0;
+      const origY = referenceFrame ? referenceFrame.origin.y : 0;
+      const ppm = referenceFrame ? referenceFrame.pixelsPerMeter : 100;
+      const grid = (step, width, color) => {
+        if (step * zoom < 6) return; // demasiado densa para verse
+        ctx.lineWidth = width / zoom;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        for (let x = origX + Math.ceil((V.l - origX) / step) * step; x <= V.r; x += step) {
+          ctx.moveTo(x, V.t);
+          ctx.lineTo(x, V.b);
+        }
+        for (let y = origY + Math.ceil((V.t - origY) / step) * step; y <= V.b; y += step) {
+          ctx.moveTo(V.l, y);
+          ctx.lineTo(V.r, y);
+        }
+        ctx.stroke();
+      };
+      if (zoom >= 0.45) grid(ppm >= 80 ? ppm / 4 : ppm / 2, 0.5, "rgba(17, 17, 17, 0.05)");
+      grid(ppm, 1.0, "rgba(17, 17, 17, 0.12)");
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Renderiza el Sistema de Referencia Global:
    * Ejes Cartesianos graduados (+X, +Y), Origen (0,0) interactivo y Nivel Cero de Ep Gravitatoria (Datum)
    */
@@ -6103,6 +6600,8 @@ class Renderer {
     const ctx = this.ctx;
     const sheet = this.sheet;
     const zoom = this.camera.zoom;
+    // Límites de dibujo de ejes y nivel cero: el margen de la hoja, o la vista en la hoja infinita
+    const B = this.drawBounds();
     const ox = referenceFrame.origin.x;
     const oy = referenceFrame.origin.y;
     const ppm = referenceFrame.pixelsPerMeter;
@@ -6121,8 +6620,8 @@ class Renderer {
         ctx.lineWidth = 5.0 / zoom;
         ctx.strokeStyle = "rgba(46, 125, 50, 0.4)";
         ctx.beginPath();
-        ctx.moveTo(sheet.padding, zy);
-        ctx.lineTo(sheet.width - sheet.padding, zy);
+        ctx.moveTo(B.l, zy);
+        ctx.lineTo(B.r, zy);
         ctx.stroke();
         ctx.restore();
       }
@@ -6133,8 +6632,8 @@ class Renderer {
       ctx.setLineDash([8 / zoom, 5 / zoom]);
 
       ctx.beginPath();
-      ctx.moveTo(sheet.padding, zy);
-      ctx.lineTo(sheet.width - sheet.padding, zy);
+      ctx.moveTo(B.l, zy);
+      ctx.lineTo(B.r, zy);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -6155,7 +6654,7 @@ class Renderer {
       const textMetrics = ctx.measureText(badgeText);
       const textW = textMetrics.width;
       const badgeH = fontSize + 6 / zoom;
-      const badgeX = sheet.width - sheet.padding - textW - 14 / zoom;
+      const badgeX = B.r - textW - 14 / zoom;
       const badgeY = zy - badgeH / 2;
 
       ctx.fillStyle = referenceFrame.isSnappedDatum ? "#c8e6c9" : ((isHovered || isDragging) ? "#e8f5e9" : "#ffffff");
@@ -6177,7 +6676,7 @@ class Renderer {
       ctx.fillStyle = isDragging ? "#1b5e20" : (isHovered ? "#2e7d32" : "#ffffff");
       ctx.lineWidth = 1.5 / zoom;
       ctx.beginPath();
-      ctx.arc(sheet.padding + 10 / zoom, zy, handleR, 0, Math.PI * 2);
+      ctx.arc(B.l + 10 / zoom, zy, handleR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -6200,15 +6699,15 @@ class Renderer {
       ctx.lineCap = "square";
 
       // --- EJE X (Horizontal a y = oy) ---
-      if (oy >= sheet.padding && oy <= sheet.height - sheet.padding) {
+      if (oy >= B.t && oy <= B.b) {
         ctx.beginPath();
-        ctx.moveTo(sheet.padding, oy);
-        ctx.lineTo(sheet.width - sheet.padding, oy);
+        ctx.moveTo(B.l, oy);
+        ctx.lineTo(B.r, oy);
         ctx.stroke();
 
         // Flecha en extremo derecho (+X)
         const arrowSize = 9 / zoom;
-        const arrowX = sheet.width - sheet.padding;
+        const arrowX = B.r;
         ctx.beginPath();
         ctx.moveTo(arrowX, oy);
         ctx.lineTo(arrowX - arrowSize, oy - arrowSize * 0.45);
@@ -6233,10 +6732,10 @@ class Renderer {
         ctx.textBaseline = "top";
 
         // Graduaciones a la derecha del origen (+X)
-        let meterX = 1;
+        let meterX = Math.max(1, Math.floor((B.l - ox) / ppm));
         while (true) {
           const px = ox + meterX * ppm;
-          if (px > sheet.width - sheet.padding - 20 / zoom) break;
+          if (px > B.r - 20 / zoom) break;
 
           ctx.beginPath();
           ctx.moveTo(px, oy - tickMajor);
@@ -6247,7 +6746,7 @@ class Renderer {
 
           // Submúltiplo a 0.5m
           const halfPx = px - 0.5 * ppm;
-          if (halfPx < sheet.width - sheet.padding) {
+          if (halfPx < B.r) {
             ctx.beginPath();
             ctx.moveTo(halfPx, oy - tickMinor);
             ctx.lineTo(halfPx, oy + tickMinor);
@@ -6258,10 +6757,10 @@ class Renderer {
         }
 
         // Graduaciones a la izquierda del origen (-X)
-        meterX = 1;
+        meterX = Math.max(1, Math.floor((ox - B.r) / ppm));
         while (true) {
           const px = ox - meterX * ppm;
-          if (px < sheet.padding + 10 / zoom) break;
+          if (px < B.l + 10 / zoom) break;
 
           ctx.beginPath();
           ctx.moveTo(px, oy - tickMajor);
@@ -6271,7 +6770,7 @@ class Renderer {
           ctx.fillText(`-${meterX}`, px, oy + tickMajor + 2 / zoom);
 
           const halfPx = px + 0.5 * ppm;
-          if (halfPx > sheet.padding) {
+          if (halfPx > B.l) {
             ctx.beginPath();
             ctx.moveTo(halfPx, oy - tickMinor);
             ctx.lineTo(halfPx, oy + tickMinor);
@@ -6283,15 +6782,15 @@ class Renderer {
       }
 
       // --- EJE Y (Vertical a x = ox) ---
-      if (ox >= sheet.padding && ox <= sheet.width - sheet.padding) {
+      if (ox >= B.l && ox <= B.r) {
         ctx.beginPath();
-        ctx.moveTo(ox, sheet.height - sheet.padding);
-        ctx.lineTo(ox, sheet.padding);
+        ctx.moveTo(ox, B.b);
+        ctx.lineTo(ox, B.t);
         ctx.stroke();
 
         // Flecha en extremo superior (+Y)
         const arrowSize = 9 / zoom;
-        const arrowY = sheet.padding;
+        const arrowY = B.t;
         ctx.beginPath();
         ctx.moveTo(ox, arrowY);
         ctx.lineTo(ox - arrowSize * 0.45, arrowY + arrowSize);
@@ -6316,10 +6815,10 @@ class Renderer {
         ctx.textBaseline = "middle";
 
         // Graduaciones hacia arriba del origen (+Y físico)
-        let meterY = 1;
+        let meterY = Math.max(1, Math.floor((referenceFrame.yAxisUp ? oy - B.b : B.t - oy) / ppm));
         while (true) {
           const py = referenceFrame.yAxisUp ? (oy - meterY * ppm) : (oy + meterY * ppm);
-          if (py < sheet.padding + 20 / zoom) break;
+          if (py < B.t + 20 / zoom) break;
 
           ctx.beginPath();
           ctx.moveTo(ox - tickMajor, py);
@@ -6329,7 +6828,7 @@ class Renderer {
           ctx.fillText(`+${meterY}`, ox - tickMajor - 2 / zoom, py);
 
           const halfPy = referenceFrame.yAxisUp ? (py + 0.5 * ppm) : (py - 0.5 * ppm);
-          if (halfPy > sheet.padding) {
+          if (halfPy > B.t) {
             ctx.beginPath();
             ctx.moveTo(ox - tickMinor, halfPy);
             ctx.lineTo(ox + tickMinor, halfPy);
@@ -6340,10 +6839,10 @@ class Renderer {
         }
 
         // Graduaciones hacia abajo del origen (-Y físico)
-        meterY = 1;
+        meterY = Math.max(1, Math.floor((referenceFrame.yAxisUp ? B.t - oy : oy - B.b) / ppm));
         while (true) {
           const py = referenceFrame.yAxisUp ? (oy + meterY * ppm) : (oy - meterY * ppm);
-          if (py > sheet.height - sheet.padding - 10 / zoom) break;
+          if (py > B.b - 10 / zoom) break;
 
           ctx.beginPath();
           ctx.moveTo(ox - tickMajor, py);
@@ -6353,7 +6852,7 @@ class Renderer {
           ctx.fillText(`-${meterY}`, ox - tickMajor - 2 / zoom, py);
 
           const halfPy = referenceFrame.yAxisUp ? (py - 0.5 * ppm) : (py + 0.5 * ppm);
-          if (halfPy < sheet.height - sheet.padding) {
+          if (halfPy < B.b) {
             ctx.beginPath();
             ctx.moveTo(ox - tickMinor, halfPy);
             ctx.lineTo(ox + tickMinor, halfPy);
@@ -6571,6 +7070,23 @@ class Renderer {
     ctx.fillStyle = "#ffffff";
     ctx.fill();
     ctx.stroke();
+
+    // Masa fijada en el espacio: anillo de anclaje y marca de chincheta
+    if (body.pinned) {
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(17, 17, 17, 0.55)";
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#c62828";
+      ctx.beginPath();
+      ctx.arc(pos.x + r * 0.7, pos.y - r * 0.7, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // 2. Símbolo técnico de centro de masa (retícula ortogonal limpia)
     const arm = r * 0.72;
@@ -6932,25 +7448,25 @@ class Renderer {
       ctx.setLineDash([5, 5]);
       ctx.lineWidth = 1.0;
       ctx.strokeStyle = "rgba(17, 17, 17, 0.4)";
-      const sheetW = this.sheet ? this.sheet.width : 1600;
-      const sheetH = this.sheet ? this.sheet.height : 1000;
+      // Extensión de la guía: la hoja finita completa o, en la hoja infinita, la vista
+      const G = this.sheet && this.sheet.infinite ? this.viewRect() : { l: 0, t: 0, r: this.sheet ? this.sheet.width : 1600, b: this.sheet ? this.sheet.height : 1000 };
 
       if (options.lockX) {
         // Riel vertical: el resorte guía en Y
         const lx = (options.lockedXVal != null) ? options.lockedXVal : (p1.x + p2.x) / 2;
         ctx.beginPath();
-        ctx.moveTo(lx, 0);
-        ctx.lineTo(lx, sheetH);
+        ctx.moveTo(lx, G.t);
+        ctx.lineTo(lx, G.b);
         ctx.stroke();
 
         // Topes de riel en bordes de hoja
         ctx.setLineDash([]);
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(lx - 6, 0);
-        ctx.lineTo(lx + 6, 0);
-        ctx.moveTo(lx - 6, sheetH);
-        ctx.lineTo(lx + 6, sheetH);
+        ctx.moveTo(lx - 6, G.t);
+        ctx.lineTo(lx + 6, G.t);
+        ctx.moveTo(lx - 6, G.b);
+        ctx.lineTo(lx + 6, G.b);
         ctx.stroke();
 
         // Rótulo técnico
@@ -6967,18 +7483,18 @@ class Renderer {
         ctx.setLineDash([5, 5]);
         ctx.lineWidth = 1.0;
         ctx.beginPath();
-        ctx.moveTo(0, ly);
-        ctx.lineTo(sheetW, ly);
+        ctx.moveTo(G.l, ly);
+        ctx.lineTo(G.r, ly);
         ctx.stroke();
 
         // Topes de riel en bordes de hoja
         ctx.setLineDash([]);
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(0, ly - 6);
-        ctx.lineTo(0, ly + 6);
-        ctx.moveTo(sheetW, ly - 6);
-        ctx.lineTo(sheetW, ly + 6);
+        ctx.moveTo(G.l, ly - 6);
+        ctx.lineTo(G.l, ly + 6);
+        ctx.moveTo(G.r, ly - 6);
+        ctx.lineTo(G.r, ly + 6);
         ctx.stroke();
 
         // Rótulo técnico
@@ -7286,8 +7802,10 @@ class Renderer {
       const DPrev = vPrev.mag();
       const DNext = vNext.mag();
 
+      // Mismo sentido de enrollado que la física (fijado al tender la cuerda): si las masas se cruzan,
+      // los tramos se dibujan cruzados en X en lugar de saltar al otro lado de la polea
       const cross = vPrev.x * vNext.y - vPrev.y * vNext.x;
-      const isClockwise = cross < 0;
+      const isClockwise = options.wrap && options.wrap[j] !== undefined ? options.wrap[j] : cross < 0;
 
       const thetaPrev = Math.atan2(vPrev.y, vPrev.x);
       const alphaPrev = Math.acos(Math.max(-1, Math.min(1, r / Math.max(0.001, DPrev))));
@@ -7425,6 +7943,55 @@ class Renderer {
   /**
    * Renderiza el estado completo de la simulación
    */
+  /** Rectángulo del mundo visible en pantalla */
+  viewRect() {
+    const z = this.camera.zoom || 1;
+    const w = this.width > 0 ? this.width : 1280;
+    const h = this.height > 0 ? this.height : 800;
+    return { l: -this.camera.x / z, t: -this.camera.y / z, r: (w - this.camera.x) / z, b: (h - this.camera.y) / z };
+  }
+
+  /** Límites para dibujar ejes, cuadrícula y mapas de campo: margen de la hoja finita o la vista (hoja infinita) */
+  drawBounds() {
+    const s = this.sheet;
+    if (s && s.infinite) return this.viewRect();
+    return { l: s.padding, t: s.padding, r: s.width - s.padding, b: s.height - s.padding };
+  }
+
+  /** Líneas punteadas de alineación, con marcas en los puntos que coinciden */
+  drawAlignGuides(guides) {
+    const ctx = this.ctx;
+    const z = this.camera.zoom || 1;
+    const ext = 18 / z;
+    ctx.save();
+    ctx.strokeStyle = "#e91e63";
+    ctx.lineWidth = 1 / z;
+    ctx.setLineDash([5 / z, 4 / z]);
+    for (const g of guides) {
+      ctx.beginPath();
+      if (g.kind === "v") {
+        ctx.moveTo(g.x, g.a - ext);
+        ctx.lineTo(g.x, g.b + ext);
+      } else {
+        ctx.moveTo(g.a - ext, g.y);
+        ctx.lineTo(g.b + ext, g.y);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#e91e63";
+    const m = 2.5 / z;
+    for (const g of guides) {
+      for (const p of g.pts) {
+        ctx.beginPath();
+        ctx.moveTo(p.x - m, p.y - m); ctx.lineTo(p.x + m, p.y + m);
+        ctx.moveTo(p.x + m, p.y - m); ctx.lineTo(p.x - m, p.y + m);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   render(engine, inputState) {
     this.checkResize();
     this.clear();
@@ -7485,7 +8052,9 @@ class Renderer {
           if (springPairs.has(pairKey(conn))) {
             const d = Vector2D.sub(p2, p1);
             const len = d.mag() || 1;
-            const off = new Vector2D((-d.y / len) * 11, (d.x / len) * 11);
+            // Orientación común del par (por id de nodo): cada elemento queda siempre a su lado
+            const fl = conn.nodeA.id < conn.nodeB.id ? 1 : -1;
+            const off = new Vector2D((-d.y / len) * 11 * fl, (d.x / len) * 11 * fl);
             p1 = Vector2D.add(p1, off);
             p2 = Vector2D.add(p2, off);
           }
@@ -7501,7 +8070,7 @@ class Renderer {
             conn.nodeA,
             pulleys,
             conn.nodeB,
-            { isTaut: conn.isTaut },
+            { isTaut: conn.isTaut, wrap: conn._wrap },
             isHovered || isSelected,
             isDeleteMode
           );
@@ -7514,7 +8083,8 @@ class Renderer {
         if (conn.type === "spring" && damperPairs.has(pairKey(conn))) {
           const d = Vector2D.sub(endpoints.p2, endpoints.p1);
           const len = d.mag() || 1;
-          const off = new Vector2D((d.y / len) * 11, (-d.x / len) * 11);
+          const fl = conn.nodeA.id < conn.nodeB.id ? 1 : -1;
+          const off = new Vector2D((d.y / len) * 11 * fl, (-d.x / len) * 11 * fl);
           // Yugos de unión de los elementos en paralelo
           const ctxY = this.ctx;
           ctxY.save();
@@ -7617,6 +8187,8 @@ class Renderer {
       this.drawInitialVelocities(engine);
       if (viz.velocity || viz.acceleration) this.drawMotionVectors(engine, viz, inputState);
       if (viz.freeBody) this.drawFreeBodyDiagrams(engine, inputState);
+      // 6. Guías de alineación temporales (al colocar o arrastrar objetos)
+      if (inputState && inputState.alignGuides && inputState.alignGuides.length) this.drawAlignGuides(inputState.alignGuides);
     } catch (err) {
       console.error("Renderer error during render loop:", err);
     } finally {
@@ -7649,6 +8221,7 @@ class Renderer {
  * (mismo lenguaje visual de plano técnico: trazo negro, rellenos blancos, rótulos monoespaciados)
  * ============================================================================
  */
+
 
 
 
@@ -8258,8 +8831,8 @@ Object.assign(Renderer.prototype, {
     const th = (L.angleDeg * Math.PI) / 180;
     const vx = L.speed * ppm * Math.cos(th);
     const vy = -L.speed * ppm * Math.sin(th);
-    const floorY = engine.sheet.height - engine.sheet.padding - L.projRadius;
-    const maxX = engine.sheet.width - engine.sheet.padding;
+    const floorY = engine.limits().maxY - L.projRadius;
+    const maxX = engine.limits().maxX;
     ctx.save();
     ctx.strokeStyle = "rgba(17,17,17,0.45)";
     ctx.lineWidth = 1.1;
@@ -8270,7 +8843,7 @@ Object.assign(Renderer.prototype, {
     for (let t = 0.02; t < 20; t += 0.02) {
       const x = m0.x + vx * t;
       const y = m0.y + vy * t + 0.5 * g * t * t;
-      if (y > floorY || x > maxX || x < 0 || y < -500) {
+      if (y > floorY || x > maxX || (!engine.sheet.infinite && x < 0) || y < m0.y - 5000) {
         break;
       }
       ctx.lineTo(x, y);
@@ -8317,14 +8890,23 @@ Object.assign(Renderer.prototype, {
    */
   autoScale(key, maxVal, targetPx = 110) {
     this._scales = this._scales || {};
+    this._peaks = this._peaks || {};
+    // Máximo reciente con olvido lento (≈ 4 s): una oscilación que pasa por cero no cambia la escala
+    // en cada ciclo (antes las flechas cambiaban de tamaño de golpe y parecían parpadear)
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const pk = this._peaks[key];
+    let peak = isFinite(maxVal) ? maxVal : 0;
+    if (pk) peak = Math.max(peak, pk.v * Math.exp(-Math.max(0, now - pk.t) / 4000));
+    this._peaks[key] = { v: peak, t: now };
     const cur = this._scales[key];
     // Por debajo de un umbral físico la magnitud se considera nula (evita escalas absurdas como 10⁻⁶)
     const minMeaningful = { v: 1e-3, a: 1e-3, f: 1e-6 }[key] || 1e-9;
-    if (!(maxVal > minMeaningful)) {
+    if (!(peak > minMeaningful)) {
       delete this._scales[key];
       return null;
     }
-    if (cur && maxVal * cur >= 45 && maxVal * cur <= 190) return cur;
+    maxVal = peak;
+    if (cur && maxVal * cur >= 40 && maxVal * cur <= 200) return cur;
     const raw = targetPx / maxVal;
     const e = Math.floor(Math.log10(raw));
     const m = raw / Math.pow(10, e);
@@ -8335,11 +8917,20 @@ Object.assign(Renderer.prototype, {
 
   resetVizScales() {
     this._scales = {};
+    this._peaks = {};
   },
 
   /**
    * Rastros de trayectoria que se desvanecen con la antigüedad, con marcas estroboscópicas cada 0.1 s
    */
+  /**
+   * ¿Se dibuja la trayectoria de este objeto? Con «Trayectorias» activado se ven todas salvo las que se
+   * ocultaron una a una; desactivado, sólo las que se activaron una a una (p. ej. desde la ventana de la masa).
+   */
+  trailVisible(node, viz = this.viz) {
+    return viz.trails ? !node.hideTrail : !!node.showTrail;
+  },
+
   drawTrails(engine, viz) {
     const ctx = this.ctx;
     const tNow = engine.simulationTime;
@@ -8348,7 +8939,7 @@ Object.assign(Renderer.prototype, {
     ctx.lineCap = "round";
     for (const [node, pts] of engine.trails) {
       if (!engine.nodes.includes(node) || pts.length < 2) continue;
-      if (!(viz.trails || node.showTrail)) continue;
+      if (!this.trailVisible(node, viz)) continue;
       ctx.lineWidth = 1.3;
       const alphaOf = (t) => Math.max(0.08, 0.6 * (1 - Math.min(1, (tNow - t) / span)));
       // Segmentos agrupados por tramos de opacidad (eficiente y con degradado temporal)
@@ -8387,12 +8978,34 @@ Object.assign(Renderer.prototype, {
     const ctx = this.ctx;
     const ppm = engine.pixelsPerMeter;
     const movers = engine.nodes.filter((n) => !n.isStatic && !n.isDragging);
+    // Aceleración mostrada: suavizada levemente (los picos de un solo fotograma, p. ej. en un choque, no
+    // hacen saltar la flecha) y conservada en los fotogramas en que la medición no es válida
+    const running = !engine.isPaused;
+    for (const n of engine.nodes) {
+      if (n.isStatic || n.isDragging) { n._aDisp = null; continue; }
+      if (n.aMeasValid) {
+        const ax = n.aMeasX || 0;
+        const ay = n.aMeasY || 0;
+        if (!n._aDisp || !running) n._aDisp = { x: ax, y: ay };
+        else {
+          n._aDisp.x += 0.45 * (ax - n._aDisp.x);
+          n._aDisp.y += 0.45 * (ay - n._aDisp.y);
+        }
+      }
+    }
     let maxV = 0;
     let maxA = 0;
     for (const n of movers) {
       maxV = Math.max(maxV, n.velocity.mag() / ppm);
-      if (n.aMeasValid) maxA = Math.max(maxA, Math.hypot(n.aMeasX || 0, n.aMeasY || 0) / ppm);
+      if (n._aDisp) maxA = Math.max(maxA, Math.hypot(n._aDisp.x, n._aDisp.y) / ppm);
     }
+    // Histéresis de visibilidad: una flecha aparece por encima de 3 px y sólo desaparece por debajo de 1.5 px
+    const visible = (n, key, len) => {
+      const was = n[key];
+      const on = was ? len > 1.5 : len > 3;
+      n[key] = on;
+      return on;
+    };
     const sv = viz.velocity ? this.autoScale("v", maxV) : null;
     const sa = viz.acceleration ? this.autoScale("a", maxA) : null;
     const showLabelsFor = (n) => movers.length <= 3 || inputState.selectedEntity === n || inputState.hoveredNode === n;
@@ -8403,7 +9016,7 @@ Object.assign(Renderer.prototype, {
         const sx = (n.velocity.x / ppm) * sv;
         const sy = (n.velocity.y / ppm) * sv;
         const len = Math.hypot(sx, sy);
-        if (len > 3) {
+        if (visible(n, "_vShown", len)) {
           const k = len > 240 ? 240 / len : 1;
           arrow(ctx, p.x, p.y, p.x + sx * k, p.y + sy * k, COLOR_V, 2.2);
           if (showLabelsFor(n)) {
@@ -8415,11 +9028,11 @@ Object.assign(Renderer.prototype, {
           }
         }
       }
-      if (sa && n.aMeasValid) {
-        const ax = ((n.aMeasX || 0) / ppm) * sa;
-        const ay = ((n.aMeasY || 0) / ppm) * sa;
+      if (sa && n._aDisp) {
+        const ax = (n._aDisp.x / ppm) * sa;
+        const ay = (n._aDisp.y / ppm) * sa;
         const len = Math.hypot(ax, ay);
-        if (len > 3) {
+        if (visible(n, "_aShown", len)) {
           const k = len > 240 ? 240 / len : 1;
           arrow(ctx, p.x, p.y, p.x + ax * k, p.y + ay * k, COLOR_A, 2.2, true);
           if (showLabelsFor(n)) {
@@ -8427,7 +9040,7 @@ Object.assign(Renderer.prototype, {
             ctx.fillStyle = COLOR_A;
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            ctx.fillText(`a = ${(Math.hypot(n.aMeasX || 0, n.aMeasY || 0) / ppm).toFixed(2)} m/s²`, p.x + ax * k + 4, p.y + ay * k + 2);
+            ctx.fillText(`a = ${(Math.hypot(n._aDisp.x, n._aDisp.y) / ppm).toFixed(2)} m/s²`, p.x + ax * k + 4, p.y + ay * k + 2);
           }
         }
       }
@@ -8647,12 +9260,15 @@ Object.assign(Renderer.prototype, {
   drawElectricField(engine) {
     if (!sceneHasCharges(engine)) return;
     const ctx = this.ctx;
-    const sheet = this.sheet;
-    const step = 44;
+    const B = this.drawBounds();
+    // En la hoja infinita la malla se ancla a múltiplos del paso (no "baila" al desplazar) y se aclara al alejar
+    const step = this.sheet.infinite ? Math.max(44, Math.ceil((B.r - B.l) / 60 / 44) * 44) : 44;
+    const x0 = this.sheet.infinite ? Math.floor(B.l / step) * step : B.l;
+    const y0 = this.sheet.infinite ? Math.floor(B.t / step) * step : B.t;
     const sources = fieldSourceCharges(engine);
     ctx.save();
-    for (let y = sheet.padding + step / 2; y < sheet.height - sheet.padding; y += step) {
-      for (let x = sheet.padding + step / 2; x < sheet.width - sheet.padding; x += step) {
+    for (let y = y0 + step / 2; y < B.b; y += step) {
+      for (let x = x0 + step / 2; x < B.r; x += step) {
         const E = electricFieldAt(engine, { x, y }, sources);
         if (!E) continue;
         const mag = Math.hypot(E.ex, E.ey);
@@ -8676,6 +9292,231 @@ Object.assign(Renderer.prototype, {
     else if (inst.type === "ruler") this.drawRuler(inst, engine, isHovered, isSelected, isDeleteMode);
     else if (inst.type === "launcher") this.drawLauncher(inst, engine, isHovered, isSelected, isDeleteMode);
     else if (inst.type === "string") this.drawWaveString(inst, engine, isHovered, isSelected, isDeleteMode);
+    else if (inst.type === "capacitor") this.drawCapacitor(inst, engine, isHovered, isSelected, isDeleteMode);
+  },
+
+  /**
+   * Capacitor de placas paralelas (perspectiva caballera, separación exagerada) conectado a un
+   * capacímetro digital de 3½ dígitos con selector de escala
+   */
+  drawCapacitor(C, engine, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const stroke = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    const lw = isHovered || isSelected ? 2.2 : 1.6;
+    const exempt = (fn) => (this.withExemptText ? this.withExemptText(fn) : fn());
+    const { cap, meter, meterW, meterH } = C.layout();
+    const s = C.plateSide();
+    const g = C.plateGap();
+    const x1 = cap.x - g / 2;
+    const x2 = cap.x + g / 2;
+    const cy = cap.y;
+    // Esquina de la placa en (y, z) proyectada: X = x + 0.5·z, Y = y − 0.35·z
+    const P = (x, y, z) => ({ x: x + 0.5 * z, y: cy + y - 0.35 * z });
+    const h = s / 2;
+    const plate = (x) => [P(x, -h, -h), P(x, h, -h), P(x, h, h), P(x, -h, h)];
+    const poly = (pts) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+    };
+    const mat = C.material;
+    ctx.save();
+
+    // --- Cables (ruta sin cruces): placa izquierda → borne Cx, placa derecha → borne COM ---
+    const T = C.terminals();
+    const yHigh = T.com.y + 30;
+    const yLow = T.com.y + 46;
+    const bL = P(x1, h, 0);
+    const bR = P(x2, h, 0);
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#c62828";
+    ctx.beginPath();
+    ctx.moveTo(bL.x, bL.y);
+    ctx.lineTo(bL.x, yLow);
+    ctx.lineTo(T.cx.x, yLow);
+    ctx.lineTo(T.cx.x, T.cx.y);
+    ctx.stroke();
+    ctx.strokeStyle = "#1a237e";
+    ctx.beginPath();
+    ctx.moveTo(bR.x, bR.y);
+    ctx.lineTo(bR.x, yHigh);
+    ctx.lineTo(T.com.x, yHigh);
+    ctx.lineTo(T.com.x, T.com.y);
+    ctx.stroke();
+
+    // --- Placa del fondo, dieléctrico y placa del frente ---
+    const plateFill = "#eceff1";
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = plateFill;
+    poly(plate(x1));
+    ctx.fill();
+    ctx.stroke();
+    if (mat.color) {
+      ctx.fillStyle = mat.color;
+      ctx.strokeStyle = "rgba(17,17,17,0.35)";
+      ctx.lineWidth = 1;
+      // Cara frontal (z = −h) y cara superior (y = −h) del bloque dieléctrico
+      poly([P(x1, -h, -h), P(x2, -h, -h), P(x2, h, -h), P(x1, h, -h)]);
+      ctx.fill();
+      ctx.stroke();
+      poly([P(x1, -h, -h), P(x1, -h, h), P(x2, -h, h), P(x2, -h, -h)]);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = plateFill;
+    poly(plate(x2));
+    ctx.fill();
+    ctx.stroke();
+    // Bornes de conexión en las placas
+    ctx.fillStyle = "#111";
+    for (const b of [bL, bR]) {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // --- Cotas: separación d (bajo las placas) y datos de la configuración ---
+    const yDim = P(0, h, -h).y + 16;
+    const fx1 = P(x1, h, -h).x;
+    const fx2 = P(x2, h, -h).x;
+    ctx.strokeStyle = "rgba(17,17,17,0.6)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(fx1, yDim - 5);
+    ctx.lineTo(fx1, yDim + 5);
+    ctx.moveTo(fx2, yDim - 5);
+    ctx.lineTo(fx2, yDim + 5);
+    ctx.moveTo(fx1, yDim);
+    ctx.lineTo(fx2, yDim);
+    ctx.stroke();
+    ctx.font = FONT;
+    ctx.fillStyle = "#111";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(`d = ${C.gapMM.toFixed(1)} mm`, (fx1 + fx2) / 2, yDim + 6);
+    ctx.textBaseline = "bottom";
+    const top = P(cap.x, -h, h).y - 8;
+    ctx.fillText(`A = ${Math.round(C.areaMM2)} mm²`, cap.x + 0.25 * s, top);
+    ctx.fillText(`${mat.name}`, cap.x + 0.25 * s, top - 13);
+
+    // --- Capacímetro ---
+    const mx = meter.x - meterW / 2;
+    const my = meter.y - meterH / 2;
+    ctx.lineWidth = isHovered || isSelected ? 2.6 : 2;
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(mx, my, meterW, meterH, 14);
+    else ctx.rect(mx, my, meterW, meterH);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(17,17,17,0.35)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(mx + 7, my + 7, meterW - 14, meterH - 14, 9);
+    else ctx.rect(mx + 7, my + 7, meterW - 14, meterH - 14);
+    ctx.stroke();
+
+    // Pantalla LCD de 3½ dígitos
+    const R = C.reading();
+    const lcd = { x: mx + 20, y: my + 30, w: meterW - 40, h: 56 };
+    ctx.fillStyle = R.off ? "#c9cfc3" : "#dfe7d6";
+    ctx.strokeStyle = "#111";
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(lcd.x, lcd.y, lcd.w, lcd.h);
+    ctx.strokeRect(lcd.x, lcd.y, lcd.w, lcd.h);
+    exempt(() => {
+      ctx.fillStyle = "rgba(17,17,17,0.55)";
+      ctx.font = '8px "SF Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("CAPACÍMETRO", meter.x, lcd.y - 6);
+      if (!R.off) {
+        ctx.fillStyle = "#1b1b1b";
+        ctx.font = 'bold 30px "SF Mono", monospace';
+        ctx.textBaseline = "middle";
+        if (R.over) {
+          ctx.textAlign = "left";
+          ctx.fillText(R.text, lcd.x + 10, lcd.y + lcd.h / 2 + 1);
+        } else {
+          ctx.textAlign = "right";
+          ctx.fillText(R.text, lcd.x + lcd.w - 34, lcd.y + lcd.h / 2 + 1);
+        }
+        ctx.font = 'bold 11px "SF Mono", monospace';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(R.unit, lcd.x + lcd.w - 6, lcd.y + lcd.h - 6);
+      }
+    });
+
+    // Selector de escala
+    const D = C.dialGeometry();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.fillStyle = "#f4f4f2";
+    ctx.beginPath();
+    ctx.arc(D.c.x, D.c.y, D.R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(D.c.x, D.c.y, D.R * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    const sel = D.marks.find((m) => m.index === C.rangeIndex) || D.marks[0];
+    ctx.strokeStyle = "#111";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(D.c.x - Math.cos(sel.angle) * D.R * 0.35, D.c.y + Math.sin(sel.angle) * D.R * 0.35);
+    ctx.lineTo(D.c.x + Math.cos(sel.angle) * (D.R - 6), D.c.y - Math.sin(sel.angle) * (D.R - 6));
+    ctx.stroke();
+    ctx.lineCap = "butt";
+    exempt(() => {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const m of D.marks) {
+        const active = m.index === C.rangeIndex;
+        ctx.font = active ? 'bold 10px "SF Mono", monospace' : '9px "SF Mono", monospace';
+        ctx.fillStyle = active ? "#111" : "rgba(17,17,17,0.5)";
+        const txt = m.index < 0 ? "OFF" : METER_RANGES[m.index].label + "F";
+        ctx.fillText(txt, m.x, m.y);
+      }
+    });
+
+    // Bornes COM y Cx
+    for (const [pt, col, txt] of [[T.com, "#1a237e", "COM"], [T.cx, "#c62828", "Cx"]]) {
+      ctx.fillStyle = "#111";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      exempt(() => {
+        ctx.fillStyle = "#111";
+        ctx.font = '8px "SF Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(txt, pt.x, pt.y - 11);
+      });
+    }
+
+    if (isSelected) {
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(17,17,17,0.45)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mx - 6, my - 6, meterW + 12, meterH + 12);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
   },
 
   /** Capa de fondo: regiones de campo y cubeta de ondas (por debajo de los cuerpos) */
@@ -8747,16 +9588,30 @@ Object.assign(Renderer.prototype, {
   drawEquipotentials(engine) {
     if (!sceneHasPointCharges(engine)) return;
     const sheet = this.sheet;
-    const key = this.fieldKey(engine) + "|V";
-    const step = 8;
-    const nx = Math.ceil(sheet.width / step) + 1;
-    const ny = Math.ceil(sheet.height / step) + 1;
+    // Malla de potencial: toda la hoja finita, o (hoja infinita) la vista ampliada con paso adaptado al zoom
+    let step = 8;
+    let gx0 = 0;
+    let gy0 = 0;
+    let gw = sheet.width;
+    let gh = sheet.height;
+    if (sheet.infinite) {
+      const Vw = this.viewRect();
+      step = Math.max(8, Math.ceil((Vw.r - Vw.l) / 200 / 8) * 8);
+      const blk = step * 16;
+      gx0 = Math.floor((Vw.l - 100) / blk) * blk;
+      gy0 = Math.floor((Vw.t - 100) / blk) * blk;
+      gw = Math.ceil((Vw.r + 100 - gx0) / blk) * blk;
+      gh = Math.ceil((Vw.b + 100 - gy0) / blk) * blk;
+    }
+    const nx = Math.ceil(gw / step) + 1;
+    const ny = Math.ceil(gh / step) + 1;
+    const key = this.fieldKey(engine) + `|V|${gx0},${gy0},${step},${nx},${ny}`;
     const nowE = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (this._equiKey !== key && (!this._equi || nowE - (this._equiT || 0) > 120)) {
       this._equiT = nowE;
       const V = new Float64Array(nx * ny);
       const sources = fieldSourceCharges(engine);
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) V[j * nx + i] = potentialAt(engine, { x: i * step, y: j * step }, sources);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) V[j * nx + i] = potentialAt(engine, { x: gx0 + i * step, y: gy0 + j * step }, sources);
       const qRef = Math.max(...sources.map((n) => Math.abs(n.charge)));
       const levels = [];
       for (const r of [0.25, 0.4, 0.6, 0.9, 1.3, 1.9, 2.8, 4.0]) {
@@ -8772,7 +9627,7 @@ Object.assign(Renderer.prototype, {
             const v0 = V[j * nx + i], v1 = V[j * nx + i + 1], v2 = V[(j + 1) * nx + i + 1], v3 = V[(j + 1) * nx + i];
             const c = (v0 > lv ? 1 : 0) | (v1 > lv ? 2 : 0) | (v2 > lv ? 4 : 0) | (v3 > lv ? 8 : 0);
             if (c === 0 || c === 15) continue;
-            const x = i * step, y = j * step;
+            const x = gx0 + i * step, y = gy0 + j * step;
             const lerp = (a, b) => (Math.abs(b - a) < 1e-12 ? 0.5 : (lv - a) / (b - a));
             const e = [
               { x: x + lerp(v0, v1) * step, y },
@@ -9398,7 +10253,7 @@ Object.assign(Renderer.prototype, {
     // Paneles flotantes visibles, barra de herramientas, zoom y leyenda
     if (typeof document !== "undefined") {
       const cr = this.canvas.getBoundingClientRect();
-      document.querySelectorAll(".hud-panel:not(.is-hidden), .toolbar, .zoom-controls, .cursor-coords-pill:not(.is-hidden), .dropdown.is-open .dropdown-menu").forEach((el) => {
+      document.querySelectorAll(".hud-panel:not(.is-hidden), .time-bar, .toolbar, .zoom-controls, .cursor-coords-pill:not(.is-hidden), .dropdown.is-open .dropdown-menu").forEach((el) => {
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) rects.push({ x: r.left - cr.left - 3, y: r.top - cr.top - 3, w: r.width + 6, h: r.height + 6, hud: true });
       });
@@ -9696,6 +10551,7 @@ Object.assign(Renderer.prototype, {
 
 
 
+
 /** Herramientas que crean un objeto con un solo clic */
 const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
 /** Herramientas que conectan dos nodos */
@@ -9782,6 +10638,7 @@ class InputController {
       this.selectEntity(null);
     }
     this.activeTool = tool;
+    this.alignGuides = [];
     this.selectedNodeA = null;
     this.selectedPulleyNode = null;
     this.selectedRopeNodes = [];
@@ -9795,7 +10652,19 @@ class InputController {
     }
   }
 
+  /**
+   * Escala de las tolerancias de clic: al alejar la vista (zoom < 1) o con el dedo el área útil se agranda,
+   * para que objetos finos (haces, cintas, bordes) se puedan tocar sin precisión de píxel
+   */
+  updateHitScale(e) {
+    if (e && e.pointerType) this._lastPointerType = e.pointerType;
+    const zoom = this.renderer ? this.renderer.camera.zoom : 1;
+    const touch = this._lastPointerType === "touch" || this._lastPointerType === "pen";
+    this.engine.hitScale = Math.max(1, 1 / Math.max(0.2, zoom)) * (touch ? 1.8 : 1);
+  }
+
   getPointerPos(e) {
+    this.updateHitScale(e);
     const rect = this.canvas.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
@@ -9878,18 +10747,102 @@ class InputController {
   /**
    * Crea los objetos del laboratorio que se colocan con un solo clic. Devuelve true si gestionó el clic.
    */
+  /* ---------------- Guías de alineación (como en Word / PowerPoint) ---------------- */
+
+  /** Puntos de referencia de un objeto para alinearlo con otros (centro, extremos o esquinas) */
+  alignPointsOf(obj) {
+    if (!obj) return [];
+    const pts = [];
+    if (obj.type === "slider" && obj.railCenter) pts.push(obj.railCenter);
+    if (obj.position) pts.push(obj.position);
+    else if (obj.p1 && obj.p2) pts.push(obj.p1, obj.p2);
+    else if (obj.x0 !== undefined && obj.length !== undefined) pts.push({ x: obj.x0, y: obj.y0 }, { x: obj.x0 + obj.length, y: obj.y0 });
+    else if (obj.x !== undefined && obj.width !== undefined) {
+      const top = obj.y !== undefined ? obj.y : obj.top;
+      const bottom = obj.y !== undefined ? obj.y + obj.height : obj.bottom;
+      if (top !== undefined && bottom !== undefined) {
+        pts.push({ x: obj.x, y: top }, { x: obj.x + obj.width, y: bottom }, { x: obj.x + obj.width / 2, y: (top + bottom) / 2 });
+      }
+    }
+    return pts.filter((p) => p && isFinite(p.x) && isFinite(p.y));
+  }
+
+  /**
+   * Ajuste de alineación: si alguno de los puntos que se mueven queda a menos de unos píxeles (en pantalla)
+   * de la x o la y de otro objeto (o del centro de la hoja), se ajusta exactamente y se guardan las guías
+   * punteadas que lo muestran. Mantener Alt pulsado desactiva el ajuste.
+   */
+  computeAlignment(movingPts, exclude = [], disabled = false) {
+    this.alignGuides = [];
+    if (disabled || !movingPts.length || !this.engine) return { dx: 0, dy: 0 };
+    const zoom = this.renderer ? this.renderer.camera.zoom : 1;
+    const T = 7 / zoom;
+    const ex = new Set(exclude);
+    const targets = [];
+    // Sólo objetos reales y visibles en pantalla (no el centro de la hoja, instrumentos ocultos u objetos lejanos)
+    const V = this.renderer && this.renderer.viewRect ? this.renderer.viewRect() : null;
+    const visible = (p) => !V || (p.x >= V.l && p.x <= V.r && p.y >= V.t && p.y <= V.b);
+    for (const n of this.engine.nodes) if (!ex.has(n)) targets.push(...this.alignPointsOf(n).filter(visible));
+    for (const inst of this.engine.instruments || []) {
+      if (ex.has(inst) || inst.hidden) continue;
+      targets.push(...this.alignPointsOf(inst).filter(visible));
+    }
+    if (!targets.length) return { dx: 0, dy: 0 };
+
+    let bestX = null;
+    let bestY = null;
+    for (const m of movingPts) {
+      for (const t of targets) {
+        const ddx = t.x - m.x;
+        const ddy = t.y - m.y;
+        if (Math.abs(ddx) < T && (!bestX || Math.abs(ddx) < Math.abs(bestX))) bestX = ddx;
+        if (Math.abs(ddy) < T && (!bestY || Math.abs(ddy) < Math.abs(bestY))) bestY = ddy;
+      }
+    }
+    const dx = bestX || 0;
+    const dy = bestY || 0;
+    // Guías: una línea por coordenada alineada, desde el objeto movido hasta los objetos con los que coincide
+    const eps = 0.5;
+    const vx = new Map();
+    const hy = new Map();
+    for (const m0 of movingPts) {
+      const m = { x: m0.x + dx, y: m0.y + dy };
+      for (const t of targets) {
+        if (bestX !== null && Math.abs(t.x - m.x) < eps) {
+          const key = Math.round(m.x * 2) / 2;
+          const g = vx.get(key) || { x: m.x, y1: m.y, y2: m.y, pts: [m] };
+          g.y1 = Math.min(g.y1, t.y, m.y); g.y2 = Math.max(g.y2, t.y, m.y); g.pts.push(t);
+          vx.set(key, g);
+        }
+        if (bestY !== null && Math.abs(t.y - m.y) < eps) {
+          const key = Math.round(m.y * 2) / 2;
+          const g = hy.get(key) || { y: m.y, x1: m.x, x2: m.x, pts: [m] };
+          g.x1 = Math.min(g.x1, t.x, m.x); g.x2 = Math.max(g.x2, t.x, m.x); g.pts.push(t);
+          hy.set(key, g);
+        }
+      }
+    }
+    for (const g of vx.values()) this.alignGuides.push({ kind: "v", x: g.x, a: g.y1, b: g.y2, pts: g.pts });
+    for (const g of hy.values()) this.alignGuides.push({ kind: "h", y: g.y, a: g.x1, b: g.x2, pts: g.pts });
+
+    return { dx, dy };
+  }
+
+  /** Herramientas que colocan un objeto con un clic (se alinean al colocarlas) */
+  isPlacementTool(tool = this.activeTool) {
+    return ["anchor", "slider", "motorized_slider", "mass", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"].includes(tool);
+  }
+
   handleLabPlacement(pos, targetNode) {
     const tool = this.activeTool;
-    const labTools = ["pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
+    const labTools = ["pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"];
     if (!labTools.includes(tool)) return false;
     if (targetNode && tool !== "photogate" && tool !== "ruler") return true;
 
     const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
     const pad = sheet.padding;
-    const clampPos = (m) => new Vector2D(
-      Math.max(pad + m, Math.min(sheet.width - pad - m, pos.x)),
-      Math.max(pad + m, Math.min(sheet.height - pad - m, pos.y))
-    );
+    const E = this.engine;
+    const clampPos = (m) => new Vector2D(E.clampX(pos.x, m), E.clampY(pos.y, m));
     let created = null;
     let isInstrument = false;
 
@@ -9905,20 +10858,20 @@ class InputController {
       this.engine.addNode(created);
     } else if (tool === "efield" || tool === "bfield") {
       const w = 400, h = 280;
-      const x = Math.max(pad, Math.min(sheet.width - pad - w, pos.x - w / 2));
-      const y = Math.max(pad, Math.min(sheet.height - pad - h, pos.y - h / 2));
+      const x = E.clampX(pos.x - w / 2, 0, w);
+      const y = E.clampY(pos.y - h / 2, 0, h);
       created = tool === "efield" ? new UniformEField({ x, y, width: w, height: h }) : new UniformBField({ x, y, width: w, height: h });
       isInstrument = true;
     } else if (tool === "string") {
       const length = 600;
-      const x0 = Math.max(pad + 60, Math.min(sheet.width - pad - length - 50, pos.x - length / 2));
-      const y0 = Math.max(pad + 80, Math.min(sheet.height - pad - 80, pos.y));
+      const x0 = E.clampX(pos.x - length / 2, 60, length + 50);
+      const y0 = E.clampY(pos.y, 80, 80);
       created = new WaveString({ x0, y0, length });
       isInstrument = true;
     } else if (tool === "ripple") {
       const w = 720, h = 480;
-      const x = Math.max(pad, Math.min(sheet.width - pad - w, pos.x - w / 2));
-      const y = Math.max(pad, Math.min(sheet.height - pad - h, pos.y - h / 2));
+      const x = E.clampX(pos.x - w / 2, 0, w);
+      const y = E.clampY(pos.y - h / 2, 0, h);
       created = new RippleTank({ x, y, width: w, height: h, separation: 0.6 });
       isInstrument = true;
     } else if (tool === "fixed_charge") {
@@ -9929,7 +10882,7 @@ class InputController {
       this.engine.addNode(created);
     } else if (tool === "fluid") {
       const width = 360;
-      const x = Math.max(pad, Math.min(sheet.width - pad - width, pos.x - width / 2));
+      const x = E.clampX(pos.x - width / 2, 0, width);
       created = new FluidTank({ x, width, height: 240, bottom: sheet.height - pad });
       isInstrument = true;
     } else if (tool === "launcher") {
@@ -9940,6 +10893,9 @@ class InputController {
       isInstrument = true;
     } else if (tool === "ruler") {
       created = new Ruler({ p1: pos, p2: pos });
+      isInstrument = true;
+    } else if (tool === "capacitor") {
+      created = new ParallelPlateCapacitor({ position: new Vector2D(E.clampX(pos.x, 320), E.clampY(pos.y, 170)), rangeIndex: 0 });
       isInstrument = true;
     }
 
@@ -9985,6 +10941,16 @@ class InputController {
       }
 
       const pos = this.getPointerPos(e);
+      // Selección previa al gesto (el primer clic de un doble clic ya cambia la selección)
+      const nowDown = performance.now();
+      if (!this._lastDown || nowDown - this._lastDown > 500) this._selBeforeGesture = this.selectedEntity;
+      this._lastDown = nowDown;
+      // Al colocar un objeto nuevo, se alinea con los existentes
+      if (e.button === 0 && this.isPlacementTool() && !this.engine.findNodeAt(pos)) {
+        const a = this.computeAlignment([pos], [], e.altKey);
+        pos.x += a.dx;
+        pos.y += a.dy;
+      }
       this.currentMousePos.copy(pos);
       this.prevMousePos.copy(pos);
 
@@ -10041,7 +11007,19 @@ class InputController {
           }
 
           // Instrumentos: arrastre por cuerpo o por manijas (puntería, extremos, tamaño)
-          const instHit = this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+          let instHit = this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+          // Entre objetos superpuestos se mantiene el que ya estaba seleccionado (para moverlo o editarlo)
+          if (instHit && this.engine.findInstrumentsAt) {
+            const keep = this.engine.findInstrumentsAt(pos).find((h) => h.inst === this.selectedEntity);
+            if (keep) instHit = keep;
+          }
+          // Controles que se accionan con un clic (p. ej. el selector de escala del capacímetro)
+          if (instHit && instHit.inst.onHandleClick && instHit.inst.onHandleClick(instHit.handle, this.engine)) {
+            this.selectEntity(instHit.inst);
+            if (this.onEntityPropertyChange) this.onEntityPropertyChange(instHit.inst);
+            this.updateCursor();
+            return;
+          }
           if (instHit) {
             this.selectEntity(instHit.inst);
             this.draggedInstrument = {
@@ -10093,13 +11071,13 @@ class InputController {
         if (!targetNode) {
           const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
           const pad = sheet.padding + 10;
-          pos.x = Math.max(pad, Math.min(sheet.width - pad, pos.x));
-          pos.y = Math.max(pad, Math.min(sheet.height - pad, pos.y));
+          pos.x = this.engine.clampX(pos.x, 10);
+          pos.y = this.engine.clampY(pos.y, 10);
 
           // Determinar inclinación del soporte según cercanía a los bordes de la hoja
           let hatchAngle = -Math.PI / 2; // Techo
-          if (pos.x < pad + 80) hatchAngle = Math.PI; // Pared izquierda
-          else if (pos.x > sheet.width - pad - 80) hatchAngle = 0; // Pared derecha
+          if (!sheet.infinite && pos.x < pad + 80) hatchAngle = Math.PI; // Pared izquierda
+          else if (!sheet.infinite && pos.x > sheet.width - pad - 80) hatchAngle = 0; // Pared derecha
           else if (pos.y > sheet.height - pad - 80) hatchAngle = Math.PI / 2; // Base inferior
 
           const anchor = new Anchor({
@@ -10120,8 +11098,8 @@ class InputController {
         if (!targetNode) {
           const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
           const pad = sheet.padding + 30;
-          pos.x = Math.max(pad + 100, Math.min(sheet.width - pad - 100, pos.x));
-          pos.y = Math.max(pad + 20, Math.min(sheet.height - pad - 40, pos.y));
+          pos.x = this.engine.clampX(pos.x, 130);
+          pos.y = this.engine.clampY(pos.y, 50, 70);
 
           const slider = new Slider({
             railCenter: pos,
@@ -10151,8 +11129,8 @@ class InputController {
         if (!targetNode) {
           const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
           const pad = sheet.padding + 30;
-          pos.x = Math.max(pad + 100, Math.min(sheet.width - pad - 100, pos.x));
-          pos.y = Math.max(pad + 20, Math.min(sheet.height - pad - 40, pos.y));
+          pos.x = this.engine.clampX(pos.x, 130);
+          pos.y = this.engine.clampY(pos.y, 50, 70);
 
           const slider = new MotorizedSlider({
             railCenter: pos,
@@ -10187,9 +11165,8 @@ class InputController {
       if (this.activeTool === "mass") {
         const r = 20;
         const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
-        const pad = sheet.padding + r;
-        pos.x = Math.max(pad, Math.min(sheet.width - pad, pos.x));
-        pos.y = Math.max(pad, Math.min(sheet.height - pad, pos.y));
+        pos.x = this.engine.clampX(pos.x, r);
+        pos.y = this.engine.clampY(pos.y, r);
 
         const body = new Body({
           position: pos,
@@ -10403,7 +11380,7 @@ class InputController {
         if (Math.abs(targetY - rf.origin.y) <= snapRadius) {
           targetY = rf.origin.y;
           snapped = true;
-          snapLabel = "🧲 Ep = 0 [ORIGEN (0.00 m)]";
+          snapLabel = "Ep = 0 [ORIGEN (0.00 m)]";
         }
 
         // 2. Imantación fuerte al Punto Más Bajo del péndulo o sistema
@@ -10412,7 +11389,7 @@ class InputController {
           if (lowestPt && Math.abs(targetY - lowestPt.y) <= snapRadius) {
             targetY = lowestPt.y;
             snapped = true;
-            snapLabel = "🧲 Ep = 0 [PUNTO MÁS BAJO]";
+            snapLabel = "Ep = 0 [PUNTO MÁS BAJO]";
           }
         }
 
@@ -10424,7 +11401,7 @@ class InputController {
           if (Math.abs(targetY - floorY) <= snapRadius) {
             targetY = floorY;
             snapped = true;
-            snapLabel = "🧲 Ep = 0 [SUELO]";
+            snapLabel = "Ep = 0 [SUELO]";
           }
         }
 
@@ -10434,14 +11411,14 @@ class InputController {
             if (Math.abs(targetY - node.position.y) <= 12) {
               targetY = node.position.y;
               snapped = true;
-              snapLabel = `🧲 Ep = 0 [${node.type === "anchor" ? "SOPORTE" : "MASA"}]`;
+              snapLabel = `Ep = 0 [${node.type === "anchor" ? "SOPORTE" : "MASA"}]`;
               break;
             }
             const r = node.radius || 20;
             if (Math.abs(targetY - (node.position.y + r)) <= 12) {
               targetY = node.position.y + r;
               snapped = true;
-              snapLabel = "🧲 Ep = 0 [BASE MASA]";
+              snapLabel = "Ep = 0 [BASE MASA]";
               break;
             }
           }
@@ -10472,6 +11449,18 @@ class InputController {
       // Arrastre de instrumentos
       if (this.draggedInstrument) {
         const d = this.draggedInstrument;
+        // Alineación al mover un instrumento entero o un extremo de la cinta métrica
+        if (d.handle === "body") {
+          if (!d.alignStart) d.alignStart = this.alignPointsOf(d.inst).map((p) => ({ x: p.x, y: p.y }));
+          const moved = d.alignStart.map((p) => ({ x: p.x + pos.x - d.start.x, y: p.y + pos.y - d.start.y }));
+          const a = this.computeAlignment(moved, [d.inst], e.altKey);
+          pos.x += a.dx;
+          pos.y += a.dy;
+        } else if (d.handle === "p1" || d.handle === "p2") {
+          const a = this.computeAlignment([pos], [d.inst], e.altKey);
+          pos.x += a.dx;
+          pos.y += a.dy;
+        }
         const delta = Vector2D.sub(pos, d.start);
         if (d.inst.applyDrag) d.inst.applyDrag(d.handle, pos, delta, d.state, this.engine);
         if (this.onEntityPropertyChange) this.onEntityPropertyChange(d.inst);
@@ -10515,21 +11504,36 @@ class InputController {
         if (this.pointerHistory.length > 5) this.pointerHistory.shift();
 
         const targetPos = Vector2D.add(pos, this.draggedNode.dragOffset);
+        // Guías de alineación con los demás objetos (riel: se alinea su centro; masas y soportes: su posición)
+        if (this.draggedNode.type !== "slider") {
+          // Se excluyen los cuerpos libres unidos al arrastrado (se mueven con él)
+          const linked = [this.draggedNode];
+          for (const c of this.engine.connectors) {
+            const other = c.nodeA === this.draggedNode ? c.nodeB : c.nodeB === this.draggedNode ? c.nodeA : null;
+            if (other && !other.isStatic) linked.push(other);
+          }
+          const a = this.computeAlignment([targetPos], linked, e.altKey);
+          targetPos.x += a.dx;
+          targetPos.y += a.dy;
+        }
         if (this.engine.sheet) {
           const r = this.draggedNode.radius || 20;
           const pad = this.engine.sheet.padding;
-          targetPos.x = Math.max(pad + r, Math.min(this.engine.sheet.width - pad - r, targetPos.x));
-          targetPos.y = Math.max(pad + r, Math.min(this.engine.sheet.height - pad - r, targetPos.y));
+          targetPos.x = this.engine.clampX(targetPos.x, r);
+          targetPos.y = this.engine.clampY(targetPos.y, r);
         }
 
         // Manejo específico para el Riel con Plataforma Deslizante
         if (this.draggedNode.type === "slider") {
           if (this.draggedNode.dragTarget === "rail") {
             const newCenter = Vector2D.add(pos, this.draggedNode.dragOffset);
+            const a = this.computeAlignment([newCenter], [this.draggedNode], e.altKey);
+            newCenter.x += a.dx;
+            newCenter.y += a.dy;
             if (this.engine.sheet) {
               const pad = this.engine.sheet.padding + 40;
-              newCenter.x = Math.max(pad, Math.min(this.engine.sheet.width - pad, newCenter.x));
-              newCenter.y = Math.max(pad, Math.min(this.engine.sheet.height - pad, newCenter.y));
+              newCenter.x = this.engine.clampX(newCenter.x, 40);
+              newCenter.y = this.engine.clampY(newCenter.y, 40);
             }
             this.draggedNode.railCenter.copy(newCenter);
             this.draggedNode.updatePositionFromS();
@@ -10579,6 +11583,13 @@ class InputController {
           this.onEntityPropertyChange(this.draggedNode);
         }
       } else {
+        // Con una herramienta de colocación activa se muestran las guías antes de hacer clic
+        if (this.isPlacementTool() && !this.engine.findNodeAt(pos)) {
+          const a = this.computeAlignment([pos], [], e.altKey);
+          this.currentMousePos.set(pos.x + a.dx, pos.y + a.dy);
+        } else {
+          this.alignGuides = [];
+        }
         // Detección de hover en espacio del mundo
         this.hoveredNode = this.engine.findNodeAt(pos);
         this.hoveredConnector = !this.hoveredNode ? this.engine.findConnectorAt(pos) : null;
@@ -10594,6 +11605,7 @@ class InputController {
     };
 
     const onPointerUp = () => {
+      if (!this.isPlacementTool()) this.alignGuides = [];
       if (this.isPanning) {
         this.isPanning = false;
         this.updateCursor();
@@ -10602,6 +11614,10 @@ class InputController {
       if (this.draggedInstrument) {
         const inst = this.draggedInstrument.inst;
         inst.isDragging = false;
+        if (inst.endDrag) {
+          inst.endDrag(this.draggedInstrument.handle, this.draggedInstrument.state);
+          if (this.onEntityPropertyChange) this.onEntityPropertyChange(inst);
+        }
         if (inst.type === "ruler" && inst.p1.dist(inst.p2) < 10) {
           inst.p2.set(inst.p1.x + 150, inst.p1.y);
         }
@@ -10711,6 +11727,17 @@ class InputController {
       e.preventDefault();
       if (!this.renderer) return;
 
+      // Rueda sobre una perilla (p. ej. el selector del capacímetro): la gira en lugar de hacer zoom
+      if (this.engine.findInstrumentAt) {
+        const hit = this.engine.findInstrumentAt(this.getPointerPos(e));
+        if (hit && hit.inst.turnKnob && (hit.handle === "dial" || hit.handle.startsWith("range:"))) {
+          hit.inst.turnKnob(e.deltaY < 0 ? 1 : -1);
+          this.selectEntity(hit.inst);
+          if (this.onEntityPropertyChange) this.onEntityPropertyChange(hit.inst);
+          return;
+        }
+      }
+
       const rect = c.getBoundingClientRect();
       const screenX = e.clientX - rect.left;
       const screenY = e.clientY - rect.top;
@@ -10783,7 +11810,14 @@ class InputController {
 
       const targetNode = this.engine.findNodeAt(pos);
       const targetConnector = !targetNode ? this.engine.findConnectorAt(pos) : null;
-      const instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+      let instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+      // Objetos superpuestos (p. ej. placas E y región B del selector de velocidades): cada doble clic
+      // en el mismo lugar pasa al siguiente
+      if (instHit && this.engine.findInstrumentsAt) {
+        const all = this.engine.findInstrumentsAt(pos);
+        const cur = all.findIndex((h) => h.inst === this._selBeforeGesture);
+        if (all.length > 1 && cur >= 0) instHit = all[(cur + 1) % all.length];
+      }
       const target = targetNode || targetConnector || (instHit ? instHit.inst : null);
 
       if (target) {
@@ -10794,11 +11828,67 @@ class InputController {
       }
     };
 
-    c.addEventListener("pointerdown", onPointerDown);
+    // ---- Pantallas táctiles: dos dedos = pellizco para zoom + arrastre para desplazar la vista ----
+    // Con un solo dedo se usan las herramientas normales; al apoyar el segundo se cancela la acción en curso.
+    const touches = new Map();
+    let pinch = null;
+    let touchLocked = false; // tras un pellizco, ignora el dedo restante hasta levantar todos
+    const pinchState = () => {
+      const pts = [...touches.values()];
+      const rect = c.getBoundingClientRect();
+      return {
+        cx: (pts[0].x + pts[1].x) / 2 - rect.left,
+        cy: (pts[0].y + pts[1].y) / 2 - rect.top,
+        d: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y))
+      };
+    };
+    const touchDown = (e) => {
+      if (e.pointerType === "touch") {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          onPointerUp(e); // termina el arrastre que empezó el primer dedo
+          pinch = pinchState();
+          touchLocked = true;
+          return;
+        }
+        if (touches.size > 2 || touchLocked) return;
+      }
+      onPointerDown(e);
+    };
+    const touchMove = (e) => {
+      if (e.pointerType === "touch" && touches.has(e.pointerId)) {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch && touches.size >= 2 && this.renderer) {
+          const now = pinchState();
+          const cam = this.renderer.camera;
+          cam.x += now.cx - pinch.cx;
+          cam.y += now.cy - pinch.cy;
+          this.renderer.zoomAt(now.cx, now.cy, now.d / pinch.d);
+          pinch = now;
+          if (this.onZoomChange) this.onZoomChange(cam.zoom);
+          return;
+        }
+        if (touchLocked) return;
+      }
+      onPointerMove(e);
+    };
+    const touchUp = (e) => {
+      if (e.pointerType === "touch") {
+        touches.delete(e.pointerId);
+        if (touches.size < 2) pinch = null;
+        if (touchLocked) {
+          if (touches.size === 0) touchLocked = false;
+          return;
+        }
+      }
+      onPointerUp(e);
+    };
+
+    c.addEventListener("pointerdown", touchDown);
     c.addEventListener("dblclick", onDblClick);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("pointermove", touchMove);
+    window.addEventListener("pointerup", touchUp);
+    window.addEventListener("pointercancel", touchUp);
     c.addEventListener("wheel", onWheel, { passive: false });
     c.addEventListener("contextmenu", (e) => e.preventDefault());
   }
@@ -11190,7 +12280,7 @@ class DataTableManager {
     if (this.isRecording) {
       this.nextSampleTime = this.engine.simulationTime;
       if (this.btnRecord) this.btnRecord.classList.add("is-recording");
-      if (this.btnRecordIcon) this.btnRecordIcon.textContent = "⏹";
+      if (this.btnRecordIcon) this.btnRecordIcon.textContent = "■";
       if (this.btnRecordText) this.btnRecordText.textContent = "Detener";
       if (this.badgeStatus) {
         this.badgeStatus.textContent = "GRABANDO";
@@ -11201,7 +12291,7 @@ class DataTableManager {
       this.captureCurrentLiveSample();
     } else {
       if (this.btnRecord) this.btnRecord.classList.remove("is-recording");
-      if (this.btnRecordIcon) this.btnRecordIcon.textContent = "⏺";
+      if (this.btnRecordIcon) this.btnRecordIcon.textContent = "●";
       if (this.btnRecordText) this.btnRecordText.textContent = "Grabar en Vivo";
       if (this.badgeStatus) {
         this.badgeStatus.textContent = "PAUSADO";
@@ -11946,7 +13036,7 @@ class GraphPanel {
 
   draw() {
     if (!this.isOpen || !this.canvas || !this.ctx) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const rect = this.canvas.getBoundingClientRect();
     const W = Math.max(200, rect.width);
     const H = Math.max(120, rect.height);
@@ -12102,6 +13192,7 @@ function formatTick(v) {
 
 
 
+
 const DEG = Math.PI / 180;
 
 /* ---------- utilidades de formato y montaje ---------- */
@@ -12190,7 +13281,7 @@ const EXPERIMENTS = [
         "Presiona ▶ (Espacio): ambas masas (1 kg y 8 kg) llegan a la fotopuerta a la vez.",
         "La fotopuerta mide el instante de paso y la rapidez v = d/Δt_bloqueo (diámetro / tiempo de bloqueo).",
         "Cambia g en Parámetros Físicos (p. ej. Luna 1.62 m/s²) y repite.",
-        "Activa 👁 Trayectorias: las marcas (cada 0.1 s) se separan cada vez más, señal de un movimiento acelerado."
+        "Activa Visualizar → Trayectorias: las marcas (cada 0.1 s) se separan cada vez más, señal de un movimiento acelerado."
       ],
       live(engine, ctx) {
         const g = engine.gravityVal;
@@ -12226,9 +13317,9 @@ const EXPERIMENTS = [
       teoria: "Tras el disparo sólo actúa el peso. En X no hay fuerza: v_x = v₀·cosθ constante. En Y la aceleración es −g. La trayectoria es una parábola (línea discontinua = predicción ideal). Desde el mismo nivel, ángulos complementarios (30° y 60°) dan el mismo alcance y 45° da el máximo.",
       ecuaciones: ["x(t) = v₀·cosθ·t", "y(t) = v₀·senθ·t − ½g·t²", "h_máx = v₀²·sen²θ / (2g)", "R (mismo nivel) = v₀²·sen(2θ) / g"],
       pasos: [
-        "Presiona ▶ para lanzar. Activa 👁 Vectores para ver que v_x no cambia y a = g siempre apunta hacia abajo.",
-        "Doble clic en el lanzador: cambia θ y v₀ y pulsa 🔥 Disparar (también puedes arrastrar la boca del cañón).",
-        "Compara el alcance medido con el teórico hasta el suelo (el disparo sale 0.8 m por encima).",
+        "Pulsa reproducir para lanzar. Activa Visualizar → Vectores para ver que v_x no cambia y a = g siempre apunta hacia abajo.",
+        "Doble clic en el lanzador: cambia θ y v₀ y pulsa Disparar (también puedes arrastrar la boca del cañón).",
+        "Compara el alcance y el tiempo de vuelo medidos con los teóricos al volver a la altura de la boca (en la hoja finita, también hasta el suelo: el disparo sale 0.8 m por encima).",
         "Prueba 30° y 60° con la misma v₀."
       ],
       live(engine, ctx) {
@@ -12238,17 +13329,25 @@ const EXPERIMENTS = [
         const th = L.angleDeg * DEG;
         const vx = L.speed * Math.cos(th);
         const vy = L.speed * Math.sin(th);
-        const floorY = engine.sheet.height - engine.sheet.padding;
         const muzzle = L.getMuzzle();
-        const H = (floorY - L.projRadius - muzzle.y) / ppm;
-        const tF = g > 0 ? (vy + Math.sqrt(vy * vy + 2 * g * H)) / g : null;
         const shot = L.lastShot;
-        return [
+        // Vuelta a la altura de la boca: T = 2·v₀·senθ/g, R = v₀²·sen(2θ)/g (válido con o sin suelo)
+        const rows = [
           { label: "Altura máxima sobre la boca", theo: fmt(g > 0 ? vy * vy / (2 * g) : null, "m"), meas: fmt(shot ? shot.maxH : null, "m") },
-          { label: "Tiempo de vuelo hasta el suelo", theo: fmt(tF, "s"), meas: fmt(shot ? shot.tFlight : null, "s") },
-          { label: "Alcance hasta el suelo", theo: fmt(tF !== null ? vx * tF : null, "m"), meas: fmt(shot ? shot.range : null, "m") },
-          { label: "Alcance a nivel de la boca", theo: fmt(g > 0 ? L.speed * L.speed * Math.sin(2 * th) / g : null, "m"), meas: "—" }
+          { label: "Tiempo de vuelo a nivel de la boca", theo: fmt(g > 0 ? (2 * vy) / g : null, "s"), meas: fmt(shot ? shot.levelTime : null, "s") },
+          { label: "Alcance a nivel de la boca", theo: fmt(g > 0 ? L.speed * L.speed * Math.sin(2 * th) / g : null, "m"), meas: fmt(shot ? shot.levelRange : null, "m") }
         ];
+        // Hasta el suelo: sólo en la hoja finita (la infinita no tiene suelo)
+        if (engine.hasGround()) {
+          const floorY = engine.sheet.height - engine.sheet.padding;
+          const H = (floorY - L.projRadius - muzzle.y) / ppm;
+          const tF = g > 0 ? (vy + Math.sqrt(vy * vy + 2 * g * H)) / g : null;
+          rows.push(
+            { label: "Tiempo de vuelo hasta el suelo", theo: fmt(tF, "s"), meas: fmt(shot ? shot.tFlight : null, "s") },
+            { label: "Alcance hasta el suelo", theo: fmt(tF !== null ? vx * tF : null, "m"), meas: fmt(shot ? shot.range : null, "m") }
+          );
+        }
+        return rows;
       }
     }
   },
@@ -12343,7 +13442,7 @@ const EXPERIMENTS = [
       pasos: [
         "Presiona ▶. La masa mayor desciende con aceleración constante.",
         "Doble clic en cada masa y cambia sus valores; con m₁ = m₂ el sistema queda en equilibrio.",
-        "Activa 👁 Diagrama de cuerpo libre y selecciona una masa: verás P y T.",
+        "Activa Visualizar → Fuerzas (DCL) y selecciona una masa: verás P y T.",
         "Con el DCL activo, selecciona la otra masa: la tensión T es la misma a ambos lados de la polea."
       ],
       live(engine, ctx) {
@@ -12482,7 +13581,7 @@ const EXPERIMENTS = [
   {
     id: "masa_resorte",
     category: "Oscilaciones",
-    icon: "〰",
+    icon: "∼",
     title: "Oscilador masa-resorte (MAS)",
     build(engine) {
       const ax = 700, ay = 140, L0 = 150, k = 40, m = 2.0;
@@ -12505,7 +13604,7 @@ const EXPERIMENTS = [
       pasos: [
         "Presiona ▶. La fotopuerta está en la posición de equilibrio (origen Y = 0).",
         "Doble clic en el resorte: cambia k. Doble clic en la masa: cambia m.",
-        "Activa 👁 Vectores: v es máxima al pasar por el equilibrio y a es máxima en los extremos (a = −ω²·y).",
+        "Activa Visualizar → Vectores: v es máxima al pasar por el equilibrio y a es máxima en los extremos (a = −ω²·y).",
         "Cambia g: el periodo no cambia, sólo la posición de equilibrio."
       ],
       live(engine, ctx) {
@@ -12665,7 +13764,7 @@ const EXPERIMENTS = [
   {
     id: "cuna_newton",
     category: "Conservación",
-    icon: "⚬",
+    icon: "○",
     title: "Péndulo de Newton",
     build(engine) {
       const n = 5, r = 18, gap = 1, L = 260, top = 180, x0 = 700 - (n - 1) * (r + gap / 2);
@@ -12732,7 +13831,7 @@ const EXPERIMENTS = [
         "Presiona ▶: órbita circular. Compara el periodo medido con el de Kepler.",
         "Doble clic en el planeta: sube v₀ a 7 m/s para una elipse (a crece, T crece).",
         "Con v₀ ≥ v_escape el planeta no regresa (E ≥ 0).",
-        "Activa 👁 Vectores: la aceleración siempre apunta al astro."
+        "Activa Visualizar → Vectores: la aceleración siempre apunta al astro."
       ],
       live(engine, ctx) {
         const ppm = engine.pixelsPerMeter;
@@ -12790,7 +13889,7 @@ const EXPERIMENTS = [
         "Presiona ▶: las esferas caen al agua; el arrastre amortigua el movimiento.",
         "Compara la fracción sumergida medida con ρ_c/ρ_f.",
         "Doble clic en el tanque: cambia el fluido (aceite, glicerina…).",
-        "Activa 👁 Diagrama de cuerpo libre y selecciona una esfera para ver P, E y el arrastre."
+        "Activa Visualizar → Fuerzas (DCL) y selecciona una esfera para ver P, E y el arrastre."
       ],
       live(engine, ctx) {
         const ppm = engine.pixelsPerMeter;
@@ -12843,7 +13942,7 @@ const EXPERIMENTS = [
       pasos: [
         "Presiona ▶ y espera a que las esferas se estabilicen.",
         "Doble clic en una esfera: cambia su carga (signo opuesto ⇒ se atraen).",
-        "Activa 👁 Campo eléctrico para ver las líneas de fuerza.",
+        "Activa Visualizar → Líneas de campo para ver las líneas de fuerza.",
         "Duplica la carga de una esfera: ¿cómo cambia el ángulo?"
       ],
       live(engine, ctx) {
@@ -12910,6 +14009,46 @@ const EXPERIMENTS = [
           { label: "|E| en la carga de prueba (N/C)", theo: fmt(Eth, "", 0), meas: Emeas !== null ? fmt(Emeas, "", 0) + " (m·a/q)" : "▶ para medir" },
           { label: "Potencial V en la carga de prueba", theo: fmt(V, "V", 0), meas: "—" },
           { label: "E_k + q·V (se conserva)", theo: "constante", meas: fmt(1000 * (0.5 * t.mass * v * v + t.charge * 1e-6 * V), "mJ", 4) }
+        ];
+      }
+    }
+  },
+  {
+    id: "capacitancia",
+    category: "Electrostática",
+    icon: "⊣⊢",
+    title: "Capacitor de placas paralelas",
+    build(engine) {
+      prepare(engine, { g: 0, mu: 0, originX: 700, originY: 450, datumY: 450 });
+      const cap = engine.addInstrument(new ParallelPlateCapacitor({ position: new Vector2D(800, 470), areaMM2: 5000, gapMM: 0.5, dielectric: "air", rangeIndex: 0 }));
+      return { cap };
+    },
+    guide: {
+      objetivo: "Estudiar cómo la capacitancia de un capacitor de placas paralelas depende del área de las placas, de su separación y del dieléctrico, y aprender a usar un capacímetro digital.",
+      teoria: "Dos placas conductoras de área A separadas una distancia d almacenan carga ±Q con una diferencia de potencial V; la capacitancia C = Q/V depende sólo de la geometría y del material entre las placas: C = κ·ε₀·A/d. El dieléctrico se polariza y reduce el campo entre las placas, por lo que C aumenta en el factor κ (constante dieléctrica). Cada muestra de material tiene un κ algo distinto del de tabla: mídelo. El capacímetro muestra 3½ dígitos (hasta 1999 cuentas): elige la escala más pequeña que no muestre «1» (fuera de escala) para tener la mejor resolución.",
+      ecuaciones: ["C = κ·ε₀·A / d", "ε₀ = 8.854×10⁻¹² F/m", "κ = C_material / C_aire", "C ∝ A   ·   C ∝ 1/d"],
+      pasos: [
+        "Con aire, A = 5000 mm² y d = 0.5 mm, lee C en la escala de 200 pF y compárala con ε₀·A/d.",
+        "Haz clic en el selector del capacímetro (o en su ventana) para cambiar la escala: si aparece «1», la escala es pequeña.",
+        "Duplica A: C se duplica. Duplica d: C se reduce a la mitad (gráfica C vs 1/d: recta de pendiente κ·ε₀·A).",
+        "Cambia el dieléctrico y calcula κ = C_material / C_aire con la misma A y d; compáralo con la tabla."
+      ],
+      live(engine, ctx) {
+        const c = ctx.cap;
+        const R = c.reading();
+        const A = c.areaMM2 * 1e-6;
+        const d = c.gapMM * 1e-3;
+        const best = METER_RANGES[c.bestRange()];
+        const rg = R.off || R.over ? best : METER_RANGES[c.rangeIndex];
+        const inUnit = (F) => F * rg.mult;
+        const measTxt = R.off ? "—" : R.over ? "1 (fuera de escala)" : `${R.text} ${R.unit}`;
+        const air = c.dielectric === "air";
+        const kMeas = R.farads ? (R.farads * d) / (EPS0 * A) : null;
+        return [
+          { label: "C con aire = ε₀·A/d", theo: fmt(inUnit(1.0006 * EPS0 * A / d), rg.unit, rg.dec), meas: air ? measTxt : "— (elige aire)" },
+          { label: `C con ${c.material.name.toLowerCase()} (κ de tabla)`, theo: fmt(inUnit(c.nominalCapacitance()), rg.unit, rg.dec), meas: measTxt, info: true },
+          { label: "κ medido = C·d/(ε₀·A)", theo: `${c.material.typical} (tabla)`, meas: fmt(kMeas, "", 2), info: true },
+          { label: "Escala adecuada", theo: `${best.label}F`, meas: c.rangeIndex < 0 ? "OFF" : `${METER_RANGES[c.rangeIndex].label}F`, info: true }
         ];
       }
     }
@@ -13002,7 +14141,7 @@ const EXPERIMENTS = [
         "Presiona ▶: con B saliente (⊙) una carga positiva gira en sentido horario.",
         "Duplica v₀ (doble clic en la partícula): el radio se duplica, el periodo no cambia.",
         "Cambia el signo de q o el sentido de B: el giro se invierte.",
-        "Activa 👁 Diagrama de cuerpo libre: F_B apunta siempre al centro."
+        "Activa Visualizar → Fuerzas (DCL): F_B apunta siempre al centro."
       ],
       live(engine, ctx) {
         const { field, p } = ctx;
@@ -13262,10 +14401,10 @@ const WELCOME_GUIDE = {
     teoria: "El motor integra las ecuaciones de Newton con el método simpléctico Velocity Verlet (16 sub-pasos por fotograma), que conserva la energía en sistemas sin rozamiento. Las cuerdas, varillas y rieles son ligaduras ideales; los resortes siguen la ley de Hooke; las cargas, la ley de Coulomb y la fuerza de Lorentz; los astros, la gravitación universal. Las ondas resuelven la ecuación de onda en una cuerda y en una cubeta.",
     ecuaciones: ["ΣF = m·a", "E_mecánica + E_disipada = constante", "p = Σ m·v"],
     pasos: [
-      "🧪 Experimentos: carga un montaje guiado con su teoría y comparación teoría–medición.",
-      "➕ Agregar: construye tus propios montajes por categorías (soportes, cuerpos, conectores, campos, instrumentos).",
+      "Experimentos: carga un montaje guiado con su teoría y comparación teoría–medición.",
+      "Agregar: construye tus propios montajes por categorías (soportes, cuerpos, conectores, campos, instrumentos).",
       "Doble clic sobre cualquier objeto para editar sus propiedades.",
-      "👁 Visualizar: vectores v y a con escala automática, trayectorias, diagrama de cuerpo libre, líneas de campo y equipotenciales (atajos V, A, T, F, L, E)."
+      "Visualizar: vectores v y a con escala automática, trayectorias, diagrama de cuerpo libre, líneas de campo y equipotenciales (atajos V, A, T, F, L, E)."
     ],
     live(engine) {
       const tel = engine.calculateTelemetry();
@@ -13293,10 +14432,18 @@ const WELCOME_GUIDE = {
 
 
 
+
 const $ = (id) => document.getElementById(id);
 
 /** Preferencias de visualización y gráfica por experimento */
 const EXP_UI = {
+  capacitancia: {
+    select: (c) => c.cap,
+    inspect: true,
+    viz: {},
+    minimize: [["telemetry-panel", "btn-minimize-telemetry"], ["hud-panel", "btn-minimize-panel"]],
+    focus: (c) => ({ l: c.cap.position.x - 330, r: c.cap.position.x + 260, t: c.cap.position.y - 200, b: c.cap.position.y + 205 })
+  },
   caida_libre: { graph: (c) => ({ id: c.ball.id, k1: "y", k2: "vy" }), viz: { velocity: true } },
   tiro_parabolico: { graph: (c) => ({ id: c.launcher.lastShot ? c.launcher.lastShot.body.id : "system", k1: "vx", k2: "vy" }), viz: { velocity: true, acceleration: true } },
   plano_inclinado: { graph: (c) => ({ id: c.rail.id, k1: "vs", k2: "s" }), viz: {} },
@@ -13364,6 +14511,7 @@ function installLabUI(app) {
   initGlobalLabParams(app);
   initLabInspector(app);
   initGuide(app);
+  initKeyboardValues(app);
 
   app.currentExperiment = null;
 
@@ -13402,7 +14550,39 @@ function installLabUI(app) {
       app.graph.clear();
     }
     app.showGuide(def.title, def.category, def.guide, ctx);
+    // Montajes cuyos controles viven en la ventana del objeto (p. ej. el capacitor): se abre de inmediato
+    // Paneles que no aportan en este montaje se minimizan (se pueden volver a abrir)
+    for (const [pid, bid] of ui.minimize || []) {
+      const p = $(pid);
+      if (p && !p.classList.contains("is-minimized") && $(bid)) $(bid).click();
+    }
+    if (ui.inspect && ui.select) {
+      app.openInspector(ui.select(ctx));
+      // En pantallas anchas la ventana se coloca a la izquierda (bajo la telemetría) para no tapar el montaje
+      const ip = $("object-inspector-panel");
+      if (ip && window.innerWidth > 900) {
+        const tel = $("telemetry-panel");
+        const below = tel && !tel.classList.contains("is-hidden") ? tel.getBoundingClientRect().bottom + 10 : 72;
+        ip.style.left = "20px";
+        ip.style.right = "auto";
+        ip.style.top = `${Math.round(below)}px`;
+      }
+    }
     app.centerView();
+    // Acercar la vista al montaje cuando es pequeño frente a la hoja (dejando libre la ventana de la izquierda)
+    if (ui.focus) {
+      const b = ui.focus(ctx);
+      const R = app.renderer;
+      const W = R.width;
+      const H = R.height;
+      const left = ui.inspect && window.innerWidth > 900 ? 280 : 0;
+      const z = Math.max(R.camera.minZoom, Math.min(R.camera.maxZoom, (W - left - 80) / (b.r - b.l), (H - 230) / (b.b - b.t)));
+      R.camera.zoom = z;
+      R.camera.x = left + (W - left) / 2 - (z * (b.l + b.r)) / 2;
+      R.camera.y = H / 2 - (z * (b.t + b.b)) / 2;
+      R._autoFit = false;
+      R.clampCamera();
+    }
     app.updateZoomUI(app.renderer.camera.zoom);
     app.updateTelemetry();
     app.renderer.render(engine, app.input);
@@ -13417,15 +14597,18 @@ function installLabUI(app) {
   app.fireLauncher = (launcher) => {
     launcher.fire(engine);
     app.input.triggerSceneModified();
+    // Disparar es lanzar: si la simulación estaba en pausa, se pone en marcha (si no, el proyectil
+    // quedaría inmóvil en la boca del cañón hasta pulsar ▶)
+    if (engine.isPaused && !app.isRewinding) app.playForward();
     if (app.graph && app.currentExperiment && app.currentExperiment.def.id === "tiro_parabolico") {
       const body = launcher.lastShot.body;
       app.graph.setSelection(body.id, "vx", "vy");
     }
   };
 
-  // Pantallas estrechas (móvil): los paneles arrancan minimizados para dejar ver el lienzo
-  if (window.innerWidth <= 640) {
-    [["telemetry-panel", "btn-minimize-telemetry"], ["hud-panel", "btn-minimize-panel"], ["timescale-panel", "btn-minimize-timescale"]].forEach(([pid, bid]) => {
+  // Pantallas estrechas o bajas (móvil en vertical u horizontal): los paneles arrancan minimizados para dejar ver el lienzo
+  if (window.innerWidth <= 640 || window.innerHeight <= 520) {
+    [["telemetry-panel", "btn-minimize-telemetry"], ["hud-panel", "btn-minimize-panel"]].forEach(([pid, bid]) => {
       const p = $(pid);
       if (p) p.classList.add("is-minimized");
       const b = $(bid);
@@ -13502,6 +14685,13 @@ function saveVizPrefs(app) {
 }
 
 function setVizLayer(app, key, on) {
+  // Trayectorias: la casilla global es «todas / ninguna» (borra también las activadas una a una)
+  if (key === "trails") {
+    for (const n of app.engine.nodes) {
+      n.showTrail = false;
+      n.hideTrail = false;
+    }
+  }
   app.renderer.viz[key] = on;
   if (key === "velocity" || key === "acceleration" || key === "freeBody") app.renderer.resetVizScales();
   syncVizCheckboxes(app);
@@ -13518,8 +14708,20 @@ function initVizToggles(app) {
   } catch (err) { /* sin preferencias guardadas */ }
 
   document.querySelectorAll("#viz-menu input[data-viz]").forEach((chk) => {
-    chk.addEventListener("change", () => setVizLayer(app, chk.dataset.viz, chk.checked));
+    chk.addEventListener("change", () => {
+      // Trayectorias a medias (algunas): un clic las quita todas
+      if (chk.dataset.viz === "trails" && chk._wasSome) {
+        setVizLayer(app, "trails", false);
+        return;
+      }
+      setVizLayer(app, chk.dataset.viz, chk.checked);
+    });
+    (chk.closest("label") || chk).addEventListener("pointerdown", () => { chk._wasSome = chk.indeterminate; });
+    chk.addEventListener("keydown", () => { chk._wasSome = chk.indeterminate; });
   });
+  // Al abrir el menú, el estado de «Trayectorias» refleja lo elegido objeto a objeto
+  const vizBtn = $("btn-viz-toggle");
+  if (vizBtn) vizBtn.addEventListener("click", () => syncVizCheckboxes(app));
 
   // Atajos de teclado: V, A, T, F, L, E (no actúan mientras se escribe en un campo)
   document.addEventListener("keydown", (e) => {
@@ -13529,13 +14731,28 @@ function initVizToggles(app) {
     const key = VIZ_SHORTCUTS[e.key.toLowerCase()];
     if (!key) return;
     e.preventDefault();
-    setVizLayer(app, key, !app.renderer.viz[key]);
+    if (key === "trails") setVizLayer(app, "trails", trailsState(app) === "none");
+    else setVizLayer(app, key, !app.renderer.viz[key]);
   });
   syncVizCheckboxes(app);
 }
 
+/** Estado de las trayectorias: "all" (todas), "none" (ninguna) o "some" (algunas) */
+function trailsState(app) {
+  const movers = app.engine.nodes.filter((n) => !n.isStatic);
+  if (movers.length === 0) return app.renderer.viz.trails ? "all" : "none";
+  const on = movers.filter((n) => app.renderer.trailVisible(n)).length;
+  return on === 0 ? "none" : on === movers.length ? "all" : "some";
+}
+
 function syncVizCheckboxes(app) {
   document.querySelectorAll("#viz-menu input[data-viz]").forEach((chk) => {
+    if (chk.dataset.viz === "trails") {
+      const st = trailsState(app);
+      chk.checked = st !== "none";
+      chk.indeterminate = st === "some";
+      return;
+    }
     chk.checked = !!app.renderer.viz[chk.dataset.viz];
   });
   const btn = $("btn-viz-toggle");
@@ -13604,7 +14821,16 @@ function initGuide(app) {
     if (btnTool) btnTool.classList.toggle("active", v);
     if (v) app.refreshGuide();
   };
-  if (btnTool) btnTool.addEventListener("click", () => setVisible(panel.classList.contains("is-hidden")));
+  if (btnTool) btnTool.addEventListener("click", () => {
+    const open = panel.classList.contains("is-hidden");
+    if (open) {
+      // Al abrirla con «?» se muestra expandida
+      panel.classList.remove("is-minimized");
+      const minBtn = $("btn-minimize-guide");
+      if (minBtn) minBtn.textContent = "—";
+    }
+    setVisible(open);
+  });
   if (btnClose) btnClose.addEventListener("click", () => setVisible(false));
   if (btnReload) btnReload.addEventListener("click", () => {
     if (app.currentExperiment) app.loadExperiment(app.currentExperiment.def.id);
@@ -13619,14 +14845,10 @@ function initGuide(app) {
     $("guide-ecuaciones").innerHTML = (guide.ecuaciones || []).map((e) => `<span class="eq">${escapeHtml(e)}</span>`).join("");
     $("guide-pasos").innerHTML = (guide.pasos || []).map((p) => `<li>${escapeHtml(p)}</li>`).join("");
     if (btnReload) btnReload.classList.toggle("is-hidden", !app.currentExperiment);
-    // En pantallas bajas la bienvenida arranca minimizada para no tapar el lienzo
-    const compact = (!app.currentExperiment && window.innerHeight < 860) || window.innerWidth <= 640;
-    if (panel) panel.classList.toggle("is-minimized", compact);
     const gb = $("guide-body");
     if (gb) gb.scrollTop = 0;
-    const minBtn = $("btn-minimize-guide");
-    if (minBtn) minBtn.textContent = compact ? "□" : "—";
-    setVisible(true);
+    // La guía no se abre sola: sólo se actualiza su contenido; se muestra con el botón «?»
+    if (panel && !panel.classList.contains("is-hidden")) app.refreshGuide();
   };
 
   app.refreshGuide = () => {
@@ -13647,7 +14869,96 @@ function initGuide(app) {
 /* ==========================================================================
    INSPECTOR DE LOS OBJETOS DEL LABORATORIO
    ========================================================================== */
-const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple"];
+const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple", "inspector-sec-capacitor"];
+
+/* ==========================================================================
+   VALORES CON TECLADO: cada barra reguladora lleva un campo numérico al lado
+   ========================================================================== */
+function initKeyboardValues(app) {
+  const ppm = () => app.engine.pixelsPerMeter || 100;
+  const ranges = [...document.querySelectorAll(".hud-panel input[type=range]")].filter((r) => {
+    if (r.hidden || r.id === "slider-timeline") return false;
+    // Las que ya tienen su propio campo exacto (masa, carga) no se duplican
+    const group = r.closest(".control-group");
+    return !(group && group.querySelector(".num-row"));
+  });
+  const pairs = [];
+  for (const r of ranges) {
+    const scale = r.dataset.unitScale === "ppm" ? () => 1 / ppm() : () => 1;
+    const num = document.createElement("input");
+    num.type = "number";
+    num.className = "schematic-num-input range-num";
+    num.setAttribute("aria-label", "Valor exacto");
+    num.title = "Escribe un valor y pulsa Enter";
+    const decimals = () => {
+      const st = parseFloat(r.step) * scale();
+      if (!isFinite(st) || st <= 0) return 2;
+      return Math.min(4, Math.max(0, Math.ceil(-Math.log10(st) - 1e-9)));
+    };
+    const syncLimits = () => {
+      const k = scale();
+      num.min = String(+(parseFloat(r.min) * k).toFixed(6));
+      num.max = String(+(parseFloat(r.max) * k).toFixed(6));
+      num.step = String(+(parseFloat(r.step) * k).toPrecision(6));
+    };
+    const fromRange = () => {
+      if (document.activeElement === num) return;
+      syncLimits();
+      num.value = (parseFloat(r.value) * scale()).toFixed(decimals());
+    };
+    const apply = () => {
+      const v = parseFloat(String(num.value).replace(",", "."));
+      if (!isFinite(v)) { fromRange(); return; }
+      const raw = Math.max(parseFloat(r.min), Math.min(parseFloat(r.max), v / scale()));
+      r.value = String(raw);
+      r.dispatchEvent(new Event("input", { bubbles: true }));
+      r.dispatchEvent(new Event("change", { bubbles: true }));
+      num.value = (parseFloat(r.value) * scale()).toFixed(decimals());
+    };
+    num.addEventListener("change", apply);
+    num.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { apply(); num.blur(); }
+      if (e.key === "Escape") { fromRange(); num.blur(); }
+      e.stopPropagation(); // no disparar atajos (espacio, punto, letras) mientras se escribe
+    });
+    r.addEventListener("input", fromRange);
+    // Barra + campo en la misma fila
+    const row = document.createElement("div");
+    row.className = "range-num-row";
+    r.parentNode.insertBefore(row, r);
+    row.appendChild(r);
+    row.appendChild(num);
+    fromRange();
+    pairs.push(fromRange);
+  }
+  // Los valores también cambian desde el código (inspector, presets, experimentos): se resincronizan
+  setInterval(() => { for (const f of pairs) f(); }, 300);
+  // Los campos recién creados respetan el estado activo/inactivo de su sección (p. ej. la escala)
+  if (app.syncScaleAvailability) app.syncScaleAvailability();
+
+  // Cinta métrica: longitud y ángulo exactos (mueve el extremo final desde el inicial)
+  const rulerLen = $("num-insp-ruler-len");
+  const rulerAng = $("num-insp-ruler-ang");
+  const applyRuler = () => {
+    const e = app.editingEntity || app.input.selectedEntity;
+    if (!e || e.type !== "ruler") return;
+    const L = parseFloat(String(rulerLen.value).replace(",", "."));
+    const th = (parseFloat(String(rulerAng.value).replace(",", ".")) * Math.PI) / 180;
+    if (!isFinite(L) || !isFinite(th) || L < 0) return;
+    e.p2.set(e.p1.x + L * ppm() * Math.cos(th), e.p1.y - L * ppm() * Math.sin(th));
+    app.hasModifiedSetup = true;
+    app.updateInspectorValues(e);
+    app.renderer.render(app.engine, app.input);
+  };
+  for (const el of [rulerLen, rulerAng]) {
+    if (!el) continue;
+    el.addEventListener("change", applyRuler);
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { applyRuler(); el.blur(); }
+      ev.stopPropagation();
+    });
+  }
+}
 
 function initLabInspector(app) {
   const engine = app.engine;
@@ -13697,6 +15008,41 @@ function initLabInspector(app) {
   bindRange("slider-insp-launcher-angle", "launcher", (l, v) => (l.angleDeg = v));
   bindRange("slider-insp-launcher-speed", "launcher", (l, v) => (l.speed = v));
   bindRange("slider-insp-launcher-mass", "launcher", (l, v) => (l.projMass = v));
+  // ---- Capacitor de placas paralelas ----
+  bindRange("slider-insp-cap-area", "capacitor", (c, v) => (c.areaMM2 = v));
+  bindRange("slider-insp-cap-gap", "capacitor", (c, v) => (c.gapMM = v));
+  document.querySelectorAll("#inspector-cap-diel .preset-btn").forEach((b) => b.addEventListener("click", () => {
+    const c = ent();
+    if (c && c.type === "capacitor") { c.dielectric = b.dataset.diel; modified(c); }
+  }));
+  document.querySelectorAll("#inspector-cap-range .preset-btn").forEach((b) => b.addEventListener("click", () => {
+    const c = ent();
+    if (c && c.type === "capacitor") { c.setRange(parseInt(b.dataset.range, 10)); modified(c); }
+  }));
+
+  // ---- Masa: trayectoria propia (decidir cuáles se ven) ----
+  const chkTrail = $("chk-insp-trail");
+  if (chkTrail) chkTrail.addEventListener("change", (e) => {
+    const b = ent();
+    if (!b || b.isStatic) return;
+    if (app.renderer.viz.trails) b.hideTrail = !e.target.checked;
+    else b.showTrail = e.target.checked;
+    syncVizCheckboxes(app);
+    app.renderer.render(engine, app.input);
+  });
+
+  // ---- Masa: fijar en el espacio ----
+  const chkPin = $("chk-insp-pin");
+  if (chkPin) chkPin.addEventListener("change", (e) => {
+    const b = ent();
+    if (b && b.type === "body" && b.setPinned) {
+      b.setPinned(e.target.checked);
+      app.hasModifiedSetup = true;
+      app.renderer.render(engine, app.input);
+      app.updateInspectorValues(b);
+    }
+  });
+
   const chkTheory = $("chk-insp-launcher-theory");
   if (chkTheory) chkTheory.addEventListener("change", (e) => {
     const l = ent();
@@ -13736,9 +15082,9 @@ function initLabInspector(app) {
     t.fluidName = match ? match.name : "Fluido";
   });
   bindRange("slider-insp-fluid-cd", "fluid", (t, v) => (t.dragCoeff = v));
-  bindRange("slider-insp-fluid-h", "fluid", (t, v) => (t.height = Math.min(v, engine.sheet.height - 2 * engine.sheet.padding - 60)));
+  bindRange("slider-insp-fluid-h", "fluid", (t, v) => (t.height = Math.min(v, engine.limits().maxY - engine.limits().minY - 60)));
   bindRange("slider-insp-fluid-w", "fluid", (t, v) => {
-    t.width = Math.min(v, engine.sheet.width - engine.sheet.padding - t.x);
+    t.width = Math.min(v, engine.limits().maxX - t.x);
   });
 
   // ---- Fotopuerta ----
@@ -13796,7 +15142,7 @@ function initLabInspector(app) {
   bindRange("slider-insp-str-mu", "string", (st, v) => (st.mu = v));
   bindRange("slider-insp-str-g", "string", (st, v) => (st.damping = v));
   bindRange("slider-insp-str-l", "string", (st, v) => {
-    st.length = Math.min(v, engine.sheet.width - engine.sheet.padding - st.x0 - 50);
+    st.length = Math.min(v, engine.limits().maxX - st.x0 - 50);
     st.setRest();
   });
   document.querySelectorAll("#inspector-str-left .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
@@ -13881,6 +15227,7 @@ function initLabInspector(app) {
       case "bfield": show("inspector-sec-bfield", "CAMPO MAGNÉTICO", "LORENTZ"); break;
       case "string": show("inspector-sec-string", "CUERDA TENSA", "ONDA 1D"); break;
       case "ripple": show("inspector-sec-ripple", "CUBETA DE ONDAS", "ONDA 2D"); break;
+      case "capacitor": show("inspector-sec-capacitor", "CAPACITOR DE PLACAS", "CAPACITANCIA"); break;
       case "body":
         if (entity.charge && title) title.textContent = entity.mass < 0.1 ? "PARTÍCULA CARGADA" : "ESFERA CARGADA";
         break;
@@ -13916,6 +15263,10 @@ function updateLabInspectorValues(app, e) {
   const ppm = engine.pixelsPerMeter;
   switch (e.type) {
     case "body": {
+      const pin = $("chk-insp-pin");
+      if (pin) pin.checked = !!e.pinned;
+      const tr = $("chk-insp-trail");
+      if (tr) tr.checked = app.renderer.trailVisible(e);
       setVal("num-insp-mass", +e.mass.toPrecision(4));
       setVal("num-insp-charge", e.charge || 0);
       setVal("slider-insp-charge", e.charge || 0);
@@ -13964,8 +15315,12 @@ function updateLabInspectorValues(app, e) {
       if (chk) chk.checked = e.showTheory;
       const s = e.lastShot;
       setText("val-insp-launcher-h", s ? `${s.maxH.toFixed(2)} m` : "—");
-      setText("val-insp-launcher-r", s && s.range !== null ? `${s.range.toFixed(2)} m` : "—");
-      setText("val-insp-launcher-t", s && s.tFlight !== null ? `${s.tFlight.toFixed(3)} s` : "—");
+      // Hasta el suelo (hoja finita) o, si no aterriza (hoja infinita), hasta volver a la altura de la boca
+      const toLevel = s && s.range === null && s.levelRange !== null;
+      const r = s ? (s.range !== null ? s.range : s.levelRange) : null;
+      const tf = s ? (s.tFlight !== null ? s.tFlight : s.levelTime) : null;
+      setText("val-insp-launcher-r", r !== null ? `${r.toFixed(2)} m${toLevel ? " (nivel boca)" : ""}` : "—");
+      setText("val-insp-launcher-t", tf !== null ? `${tf.toFixed(3)} s${toLevel ? " (nivel boca)" : ""}` : "—");
       break;
     }
     case "fluid":
@@ -13997,6 +15352,25 @@ function updateLabInspectorValues(app, e) {
       setText("val-insp-ruler-d", `${Math.hypot(dx, dy).toFixed(3)} m`);
       setText("val-insp-ruler-dxy", `${dx.toFixed(3)} / ${dy.toFixed(3)} m`);
       setText("val-insp-ruler-ang", `${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1)}°`);
+      setVal("num-insp-ruler-len", Math.hypot(dx, dy).toFixed(3));
+      setVal("num-insp-ruler-ang", (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1));
+      break;
+    }
+    case "capacitor": {
+      setVal("slider-insp-cap-area", e.areaMM2);
+      setText("val-insp-cap-area", `${Math.round(e.areaMM2)} mm²`);
+      setVal("slider-insp-cap-gap", e.gapMM);
+      setText("val-insp-cap-gap", `${e.gapMM.toFixed(1)} mm`);
+      document.querySelectorAll("#inspector-cap-diel .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.diel === e.dielectric));
+      document.querySelectorAll("#inspector-cap-range .preset-btn").forEach((b) => b.classList.toggle("active", parseInt(b.dataset.range, 10) === e.rangeIndex));
+      const R = e.reading();
+      setText("val-insp-cap-read", R.off ? "apagado" : R.over ? "1 (fuera de escala)" : `${R.text} ${R.unit}`);
+      if (e.rangeIndex >= 0) {
+        const r = METER_RANGES[e.rangeIndex];
+        setText("val-insp-cap-res", `${(r.fs / 2000 * r.mult).toFixed(r.dec)} ${r.unit}`);
+      } else {
+        setText("val-insp-cap-res", "—");
+      }
       break;
     }
     case "efield": {
@@ -14108,11 +15482,15 @@ if (typeof window !== "undefined") {
   window.Ruler = Ruler;
 }
 
+// Iconos de reproducir / pausar (SVG de trazo simple, sin emojis)
+const ICON_PLAY = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" stroke="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5v11l9-5.5z"/></svg>';
+const ICON_PAUSE = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" stroke="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>';
+
 class PhysicsSandboxApp {
   constructor() {
     this.canvas = document.getElementById("canvas");
     this.engine = new PhysicsEngine();
-    // Estado inicial: lienzo en blanco, sin sistema de referencia visible (se activa desde 📐 Referencia)
+    // Estado inicial: lienzo en blanco, sin sistema de referencia visible (se activa desde Referencia)
     const rfInit = this.engine.referenceFrame;
     if (rfInit) {
       rfInit.showAxes = false;
@@ -14121,6 +15499,22 @@ class PhysicsSandboxApp {
       rfInit.showCursorCoords = false;
     }
     this.renderer = new Renderer(this.canvas);
+    // Objetos perdidos en el vacío (hoja infinita): se quitan de la selección y de las listas
+    this.engine.onNodeLost = (node) => {
+      if (this.input && this.input.selectedEntity === node) this.input.selectEntity(null);
+      if (this.input && this.input.hoveredNode === node) this.input.hoveredNode = null;
+      if (this.graph) this.graph.updateTargetList();
+      if (this.tableManager) this.tableManager.updateTargetList();
+    };
+    // El motor y el dibujo comparten la misma hoja (finita o infinita)
+    this.renderer.sheet = this.engine.sheet;
+    let infinitePref = FEATURES.infiniteSheet;
+    try {
+      const saved = localStorage.getItem("lab.infiniteSheet");
+      if (saved === "0" || saved === "1") infinitePref = saved === "1";
+    } catch (e) { /* almacenamiento no disponible */ }
+    this.engine.setInfiniteSheet(infinitePref);
+    this.renderer.camera.minZoom = infinitePref ? 0.2 : 0.45;
     this.input = new InputController(
       this.canvas,
       this.engine,
@@ -14227,6 +15621,8 @@ class PhysicsSandboxApp {
       }
     }
 
+    // Estado inicial: simulación en pausa (se inicia con ▶ o la barra espaciadora)
+    this.pauseSimulation();
     this.startLoop();
   }
 
@@ -14295,8 +15691,8 @@ class PhysicsSandboxApp {
     if (sliderDamping) sliderDamping.value = 0;
     if (valDamping) valDamping.textContent = "0.00 N·s/m";
 
-    // Reanudar la simulación si estuviera pausada y rebobinar tiempo a 0
-    this.engine.isPaused = false;
+    // La escena arranca en pausa con el tiempo en 0
+    this.pauseSimulation();
     this.engine.simulationTime = 0;
     this.engine.history = [];
     this.engine.historyIndex = -1;
@@ -14369,7 +15765,7 @@ class PhysicsSandboxApp {
     if (sliderDamping) sliderDamping.value = 0;
     if (valDamping) valDamping.textContent = "0.00 N·s/m";
 
-    this.engine.isPaused = false;
+    this.pauseSimulation();
     this.engine.simulationTime = 0;
     this.engine.history = [];
     this.engine.historyIndex = -1;
@@ -14449,7 +15845,7 @@ class PhysicsSandboxApp {
     if (sliderDamping) sliderDamping.value = 0;
     if (valDamping) valDamping.textContent = "0.00 N·s/m";
 
-    this.engine.isPaused = false;
+    this.pauseSimulation();
     this.engine.simulationTime = 0;
     this.engine.history = [];
     this.engine.historyIndex = -1;
@@ -14520,6 +15916,7 @@ class PhysicsSandboxApp {
           launcher: "Clic: Lanzador",
           photogate: "Clic: Fotopuerta",
           ruler: "Arrastra: Cinta Métrica",
+          capacitor: "Clic: Capacitor",
           spring: "Une 2 nodos: Resorte",
           damper: "Une 2 nodos: Amortiguador",
           rod: "Une 2 nodos: Varilla",
@@ -14670,6 +16067,7 @@ class PhysicsSandboxApp {
     if (btnClear) {
       btnClear.addEventListener("click", () => {
         this.engine.clear();
+        this.pauseSimulation();
         this.hasModifiedSetup = true;
         if (this.graph) {
           this.graph.updateTargetList();
@@ -15172,7 +16570,9 @@ class PhysicsSandboxApp {
 
     // Atajos de teclado: Barra espaciadora para pausar y reanudar la simulación
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Space") {
+      const t = e.target;
+      const typing = t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(t.type)));
+      if (e.code === "Space" && !typing) {
         e.preventDefault();
         this.togglePause();
       } else if (e.key === "Escape") {
@@ -15290,7 +16690,6 @@ class PhysicsSandboxApp {
   initDraggablePanels() {
     this.setupDraggableWindow("hud-panel", "panel-header", "btn-minimize-panel");
     this.setupDraggableWindow("telemetry-panel", "telemetry-header", "btn-minimize-telemetry");
-    this.setupDraggableWindow("timescale-panel", "timescale-header", "btn-minimize-timescale");
     this.setupDraggableWindow("object-inspector-panel", "inspector-header", "btn-minimize-inspector");
     this.setupDraggableWindow("data-table-panel", "data-table-header", "btn-minimize-data-table");
     this.setupDraggableWindow("reference-frame-panel", "reference-frame-header", "btn-minimize-ref-frame");
@@ -15313,6 +16712,15 @@ class PhysicsSandboxApp {
         btnMinimize.title = isMin ? "Restaurar ventana" : "Minimizar ventana";
         btnMinimize.setAttribute("aria-label", isMin ? "Restaurar ventana" : "Minimizar ventana");
       }
+      // En pantallas pequeñas, la ventana restaurada se sube lo necesario para caber entera
+      if (!isMin) requestAnimationFrame(() => {
+        const r = panel.getBoundingClientRect();
+        const H = window.innerHeight;
+        if (r.bottom > H - 8) {
+          panel.style.top = `${Math.max(8, H - 8 - r.height)}px`;
+          panel.style.bottom = "auto";
+        }
+      });
     };
 
     if (btnMinimize) {
@@ -15914,6 +17322,12 @@ class PhysicsSandboxApp {
     const rf = this.engine.referenceFrame;
     if (!rf) return;
 
+    // Hoja finita / infinita
+    document.querySelectorAll("#rf-sheet-mode .preset-btn").forEach((b) => {
+      b.addEventListener("click", () => this.setInfiniteSheet(b.dataset.sheet === "infinite"));
+    });
+    this.syncSheetUI();
+
     // Checkboxes de visualización
     const chkAxes = document.getElementById("chk-rf-axes");
     const chkGrid = document.getElementById("chk-rf-grid");
@@ -15924,6 +17338,7 @@ class PhysicsSandboxApp {
       chkAxes.checked = rf.showAxes;
       chkAxes.addEventListener("change", (e) => {
         rf.showAxes = e.target.checked;
+        this.syncScaleAvailability();
         this.renderer.render(this.engine, this.input);
       });
     }
@@ -15932,6 +17347,7 @@ class PhysicsSandboxApp {
       chkGrid.checked = rf.showGrid;
       chkGrid.addEventListener("change", (e) => {
         rf.showGrid = e.target.checked;
+        this.syncScaleAvailability();
         this.renderer.render(this.engine, this.input);
       });
     }
@@ -15987,7 +17403,13 @@ class PhysicsSandboxApp {
     if (btnOrigCenter) {
       btnOrigCenter.addEventListener("click", () => {
         const sheet = this.engine.sheet || { width: 1400, height: 900 };
-        rf.setOrigin(sheet.width / 2, sheet.height / 2);
+        if (sheet.infinite) {
+          // Hoja infinita: centro de la vista actual
+          const V = this.renderer.viewRect();
+          rf.setOrigin(Math.round((V.l + V.r) / 2), Math.round((V.t + V.b) / 2));
+        } else {
+          rf.setOrigin(sheet.width / 2, sheet.height / 2);
+        }
         this.updateReferenceFrameUI();
         this.renderer.render(this.engine, this.input);
       });
@@ -15996,7 +17418,12 @@ class PhysicsSandboxApp {
     if (btnOrigBottomLeft) {
       btnOrigBottomLeft.addEventListener("click", () => {
         const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
-        rf.setOrigin(sheet.padding + 50, sheet.height - sheet.padding - 50);
+        if (sheet.infinite) {
+          const V = this.renderer.viewRect();
+          rf.setOrigin(Math.round(V.l + 80), Math.round(V.b - 80));
+        } else {
+          rf.setOrigin(sheet.padding + 50, sheet.height - sheet.padding - 50);
+        }
         this.updateReferenceFrameUI();
         this.renderer.render(this.engine, this.input);
       });
@@ -16128,7 +17555,21 @@ class PhysicsSandboxApp {
   /**
    * Sincroniza la visualización de los controles con el estado actual del ReferenceFrame
    */
+  /**
+   * La escala sólo se ve en los ejes y la cuadrícula: si ambos están ocultos, sus controles se desactivan
+   */
+  syncScaleAvailability() {
+    const rf = this.engine.referenceFrame;
+    const sec = document.getElementById("rf-scale-section");
+    if (!rf || !sec) return;
+    const enabled = !!(rf.showAxes || rf.showGrid);
+    sec.classList.toggle("is-disabled", !enabled);
+    sec.title = enabled ? "" : "Activa los ejes o la cuadrícula para cambiar la escala";
+    sec.querySelectorAll("input, button").forEach((el) => { el.disabled = !enabled; });
+  }
+
   updateReferenceFrameUI(skipActiveInputs = false) {
+    this.syncScaleAvailability();
     const rf = this.engine.referenceFrame;
     if (!rf) return;
 
@@ -16139,6 +17580,7 @@ class PhysicsSandboxApp {
 
     if (chkAxes) chkAxes.checked = rf.showAxes;
     if (chkGrid) chkGrid.checked = rf.showGrid;
+    if (this.syncSheetUI) this.syncSheetUI();
     if (chkDatum) chkDatum.checked = rf.showPotentialZero;
     if (chkCursor) chkCursor.checked = rf.showCursorCoords;
 
@@ -16152,7 +17594,7 @@ class PhysicsSandboxApp {
     const sliderPpm = document.getElementById("slider-rf-ppm");
     const valPpm = document.getElementById("val-rf-ppm");
     if (sliderPpm) sliderPpm.value = rf.pixelsPerMeter;
-    if (valPpm) valPpm.textContent = `${Math.round(rf.pixelsPerMeter)} px/m (1 m = ${Math.round(rf.pixelsPerMeter)} px)`;
+    if (valPpm) valPpm.textContent = `${Math.round(rf.pixelsPerMeter)} px/m`;
 
     const ppmPresets = document.querySelectorAll("#rf-ppm-presets .preset-btn");
     ppmPresets.forEach((btn) => {
@@ -16196,20 +17638,20 @@ class PhysicsSandboxApp {
 
     if (this.isRewinding) {
       this.engine.isPaused = false;
-      if (btnPauseText) btnPauseText.textContent = "⏸";
+      if (btnPauseText) btnPauseText.innerHTML = ICON_PAUSE;
       if (badgeStatus) {
         badgeStatus.textContent = "REWINDING";
         badgeStatus.style.background = "#e1f5fe";
       }
     } else {
       if (this.engine.isPaused) {
-        if (btnPauseText) btnPauseText.textContent = "▶";
+        if (btnPauseText) btnPauseText.innerHTML = ICON_PLAY;
         if (badgeStatus) {
           badgeStatus.textContent = "PAUSED";
           badgeStatus.style.background = "#fff3cd";
         }
       } else {
-        if (btnPauseText) btnPauseText.textContent = "⏸";
+        if (btnPauseText) btnPauseText.innerHTML = ICON_PAUSE;
         if (badgeStatus) {
           badgeStatus.textContent = "RUNNING";
           badgeStatus.style.background = "#f0f0f0";
@@ -16222,6 +17664,57 @@ class PhysicsSandboxApp {
     this.setRewindMode(!this.isRewinding);
   }
 
+  /**
+   * Cambia entre hoja finita e infinita (reversible). Al volver a la hoja finita, los objetos que
+   * quedaron fuera se traen dentro de sus bordes y la vista se recentra.
+   */
+  setInfiniteSheet(on) {
+    on = !!on;
+    this.engine.setInfiniteSheet(on);
+    this.renderer.sheet = this.engine.sheet;
+    this.renderer.camera.minZoom = on ? 0.2 : 0.45;
+    if (!on) {
+      const E = this.engine;
+      for (const n of E.nodes) {
+        if (n.type === "slider" && n.railCenter) {
+          n.railCenter.x = E.clampX(n.railCenter.x, 40);
+          n.railCenter.y = E.clampY(n.railCenter.y, 40);
+          if (n.updatePositionFromS) n.updatePositionFromS();
+        } else if (n.position) {
+          const r = n.radius || 20;
+          n.position.x = E.clampX(n.position.x, r);
+          n.position.y = E.clampY(n.position.y, r);
+        }
+      }
+      for (const inst of E.instruments || []) {
+        if (inst.position) {
+          inst.position.x = E.clampX(inst.position.x, 20);
+          inst.position.y = E.clampY(inst.position.y, 20);
+        } else if (inst.x0 !== undefined && inst.length !== undefined) {
+          inst.x0 = E.clampX(inst.x0, 20, inst.length + 10);
+          inst.y0 = E.clampY(inst.y0, 60, 60);
+        } else if (inst.x !== undefined && inst.width !== undefined) {
+          inst.x = E.clampX(inst.x, 0, inst.width);
+          if (inst.y !== undefined && inst.height !== undefined) inst.y = E.clampY(inst.y, 0, inst.height);
+        }
+      }
+      if (E.referenceFrame) E.referenceFrame.setOrigin(E.referenceFrame.origin.x, E.referenceFrame.origin.y);
+      E.solveConstraints(false);
+      this.renderer.resetView();
+    }
+    try { localStorage.setItem("lab.infiniteSheet", on ? "1" : "0"); } catch (e) { /* sin almacenamiento */ }
+    this.syncSheetUI();
+    this.hasModifiedSetup = true;
+    if (this.wakeRender) this.wakeRender();
+    this.renderer.render(this.engine, this.input);
+  }
+
+  /** Refleja en el menú de referencia el tipo de hoja */
+  syncSheetUI() {
+    const sheet = this.engine.sheet;
+    document.querySelectorAll("#rf-sheet-mode .preset-btn").forEach((b) => b.classList.toggle("active", (b.dataset.sheet === "infinite") === !!sheet.infinite));
+  }
+
   pauseSimulation() {
     this.engine.isPaused = true;
     this.isRewinding = false;
@@ -16230,7 +17723,7 @@ class PhysicsSandboxApp {
     const badgeStatus = document.getElementById("badge-status");
 
     if (btnRewind) btnRewind.classList.remove("active");
-    if (btnPauseText) btnPauseText.textContent = "▶";
+    if (btnPauseText) btnPauseText.innerHTML = ICON_PLAY;
     if (badgeStatus) {
       badgeStatus.textContent = "PAUSED";
       badgeStatus.style.background = "#fff3cd";
@@ -16256,7 +17749,7 @@ class PhysicsSandboxApp {
     const badgeStatus = document.getElementById("badge-status");
 
     if (btnRewind) btnRewind.classList.remove("active");
-    if (btnPauseText) btnPauseText.textContent = "⏸";
+    if (btnPauseText) btnPauseText.innerHTML = ICON_PAUSE;
     if (badgeStatus) {
       badgeStatus.textContent = "RUNNING";
       badgeStatus.style.background = "#f0f0f0";
@@ -16360,7 +17853,12 @@ class PhysicsSandboxApp {
           this.accumulator -= fixedDt;
         }
 
-        // 2. Renderizado esquemático con previsualizaciones
+        // 2. Renderizado esquemático con previsualizaciones.
+        // Con la simulación en pausa y sin interacción reciente no cambia nada: se omite el redibujado
+        // (ahorra CPU/batería, sobre todo en móviles).
+        const idle = this.engine.isPaused && !this.isRewinding && timestamp - (this._lastInteraction || 0) > 400;
+        if (idle && this._idleRendered) return;
+        this._idleRendered = idle;
         this.renderer.render(this.engine, this.input);
         if (this.editingEntity) {
           this.updateInspectorValues(this.editingEntity);
@@ -16380,6 +17878,12 @@ class PhysicsSandboxApp {
       }
     };
 
+    // Cualquier interacción (puntero, teclado, controles, cambio de tamaño) reactiva el redibujado
+    const wake = () => { this._lastInteraction = performance.now(); this._idleRendered = false; };
+    ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "input", "change", "click", "resize"].forEach((ev) =>
+      window.addEventListener(ev, wake, { capture: true, passive: true })
+    );
+    this.wakeRender = wake;
     requestAnimationFrame(loop);
   }
 }

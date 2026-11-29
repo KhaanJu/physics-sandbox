@@ -661,27 +661,91 @@ button.schematic-btn.btn-clear-full {
   padding: 10px 12px;
 }
 
-/* Ventana de Control Temporal y Retroceso */
-.timescale-panel {
-  top: 262px;
-  left: 20px;
-  right: auto;
-  width: 285px;
+/* Barra fija de control temporal (abajo, centrada) */
+.time-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  width: min(760px, calc(100vw - 340px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  background: var(--panel-bg);
+  border: var(--border-width) solid var(--line-color);
+  box-shadow: 3px 3px 0px rgba(17, 17, 17, 0.15);
+  backdrop-filter: blur(4px);
+  font-size: 11px;
+  z-index: 31;
+  user-select: none;
 }
 
-.timescale-panel.is-minimized {
-  width: 220px;
+.time-bar .transport-row {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  flex: none;
 }
 
-.timescale-panel .panel-body {
-  padding: 12px 14px;
+.time-bar .transport-btn {
+  width: 34px;
+  padding: 5px 0;
 }
 
-#group-timeline {
-  margin-top: 8px;
-  margin-bottom: 8px;
-  border-top: 1px dashed #ccc;
-  padding-top: 8px;
+.time-bar-timeline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 80px;
+}
+
+.time-bar-timeline input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.time-bar-value {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  min-width: 58px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-bar .timescale-presets {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+  flex: none;
+}
+
+.time-bar .timescale-presets .preset-btn {
+  padding: 4px 6px;
+  min-width: 0;
+}
+
+/* Pantallas medianas y pequeñas: la barra ocupa el ancho y el zoom y la guía suben sobre ella */
+@media (max-width: 1000px) {
+  .time-bar {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    transform: none;
+    gap: 8px;
+  }
+  #zoom-controls { bottom: 66px; right: 12px; }
+  #guide-panel { bottom: 104px; }
+}
+
+@media (max-width: 640px) {
+  .time-bar { flex-wrap: wrap; justify-content: center; }
+  .time-bar-timeline { order: 3; flex-basis: 100%; }
+  #zoom-controls { bottom: 100px; }
+  #guide-panel { bottom: 140px !important; }
 }
 
 .transport-row {
@@ -752,7 +816,7 @@ button.schematic-btn.btn-clear-full {
    ========================================================================== */
 .zoom-controls {
   position: absolute;
-  bottom: 20px;
+  bottom: 20px; /* alineado con la barra de tiempo */
   right: 20px;
   display: flex;
   align-items: center;
@@ -1257,7 +1321,7 @@ button.schematic-btn.btn-clear-full {
 /* Ventana de guía del experimento */
 .guide-panel {
   top: auto;
-  bottom: 60px;
+  bottom: 72px;
   right: 20px;
   width: 380px;
   max-width: 95vw;
@@ -1381,7 +1445,6 @@ button.schematic-btn.btn-clear-full {
   /* Paneles escalonados bajo la barra (arrancan minimizados en pantallas estrechas) */
   #telemetry-panel { top: 140px; }
   #hud-panel { top: 184px; }
-  #timescale-panel { top: 228px; }
   #object-inspector-panel,
   #data-table-panel,
   #reference-frame-panel,
@@ -1519,3 +1582,194 @@ button.schematic-btn.btn-clear-full {
 .telemetry-box .telemetry-row strong {
   font-weight: 700;
 }
+
+/* Pantallas bajas (móvil en horizontal): los paneles abiertos nunca salen de la pantalla y se desplazan por dentro */
+@media (max-height: 520px) {
+  .hud-panel:not(.is-minimized) {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .guide-panel .guide-body {
+    max-height: calc(100dvh - 120px);
+  }
+  .cursor-coords-pill { display: none; }
+}
+
+/* Sin rebote ni selección accidental del lienzo en táctiles */
+html, body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Botón de ayuda «?» de la barra de herramientas */
+.toolbar .tool-btn.tool-help {
+  width: 34px;
+  justify-content: center;
+  padding: 7px 0;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* ---------- Menú del sistema de referencia ---------- */
+.reference-frame-panel { width: 300px; }
+
+.rf-body { padding: 4px 14px 12px; }
+
+.rf-section {
+  padding: 10px 0;
+  border-bottom: 1px dashed #d6d6d0;
+}
+.rf-section:last-child { border-bottom: none; padding-bottom: 2px; }
+
+.rf-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-gray);
+}
+.rf-head sub { text-transform: none; }
+
+.rf-val {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--line-color);
+  font-variant-numeric: tabular-nums;
+}
+.rf-unit {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--accent-gray);
+}
+
+/* Capas: fichas que se rellenan al activarse */
+.rf-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.rf-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line-color);
+  background: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.08s ease, color 0.08s ease;
+}
+.rf-chip:hover { background: #f2f2ee; }
+.rf-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.rf-chip-icon {
+  width: 14px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+}
+.rf-chip:has(input:checked) {
+  background: var(--line-color);
+  color: #fff;
+}
+.rf-chip:has(input:focus-visible) { outline: 2px solid #1565c0; outline-offset: 1px; }
+
+/* Campos numéricos compactos */
+.rf-fields {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.rf-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.rf-field input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Botones segmentados en una línea */
+.rf-seg {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--line-color);
+}
+.rf-seg-5 { grid-template-columns: repeat(5, 1fr); }
+.rf-seg .preset-btn {
+  border: none;
+  border-left: 1px solid var(--line-color);
+  padding: 6px 2px;
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rf-seg .preset-btn:first-child { border-left: none; }
+
+.rf-section input[type="range"] {
+  width: 100%;
+  margin: 0 0 8px;
+}
+
+.rf-seg-2 { grid-template-columns: repeat(2, 1fr); }
+
+/* Fijar masa en el espacio (inspector) */
+.insp-pin { margin: 8px 0 2px; }
+
+/* Barra reguladora + valor escrito con teclado */
+.range-num-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.range-num-row input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.range-num-row .range-num {
+  flex: none;
+  width: 68px;
+  padding: 2px 5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ruler-fields { margin-bottom: 8px; }
+
+/* Capacitor: rejillas de botones del inspector */
+.timescale-presets.cap-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.timescale-presets.cap-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.timescale-presets.cap-grid-3 .preset-btn,
+.timescale-presets.cap-grid-4 .preset-btn { padding: 5px 2px; }
+
+/* Iconos SVG de trazo (barra de herramientas y control temporal) */
+.ico { width: 15px; height: 15px; display: block; }
+.tool-btn .tool-icon { display: inline-flex; align-items: center; }
+.transport-btn .ico, #btn-pause-text .ico { width: 13px; height: 13px; margin: 0 auto; }
+#btn-pause-text { display: inline-flex; }
+
+.insp-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 2px; }
+
+/* Escala desactivada (ejes y cuadrícula ocultos) */
+.rf-section.is-disabled { opacity: 0.4; }
+.rf-section.is-disabled input, .rf-section.is-disabled button { cursor: not-allowed; pointer-events: none; }

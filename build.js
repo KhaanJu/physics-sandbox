@@ -7,6 +7,7 @@ const files = [
   "js/entities.js",
   "js/lab_entities.js",
   "js/lab_waves.js",
+  "js/lab_capacitor.js",
   "js/reference_frame.js",
   "js/lab_physics.js",
   "js/physics.js",

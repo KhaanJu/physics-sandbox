@@ -26,6 +26,31 @@ También es posible cargar experimentos específicos añadiendo el parámetro `e
 
 ---
 
+## Aplicación Android
+
+La app se empaqueta con [Capacitor](https://capacitorjs.com): la misma web, minificada, dentro de una app nativa que funciona sin conexión. Requiere Node.js, JDK 21 y el Android SDK (`ANDROID_HOME`, o `android/local.properties` con `sdk.dir=...`).
+
+```bash
+npm install            # Capacitor y esbuild (una sola vez)
+npm run android:apk    # genera www/, sincroniza y compila el APK de depuración
+```
+
+El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk` (instalable con `adb install -r` o copiándolo al teléfono). Para publicar en Google Play: `npm run android:release` (genera un `.aab`; antes hay que configurar una clave de firma en `android/app/build.gradle`).
+
+- `npm run build:www` — sólo genera `www/` (bundle y CSS minificados, manifiesto e iconos).
+- `npx cap open android` — abre el proyecto en Android Studio.
+- La app se muestra en horizontal (`sensorLandscape`); los iconos están en `assets/icons/`.
+
+### Optimización para móviles
+
+- El lienzo se dibuja como máximo a 2× la densidad de píxeles (en pantallas 3× ahorra ~55 % de píxeles sin pérdida visible).
+- En pausa y sin interacción, no se redibuja (0 fotogramas por segundo en reposo: menos batería).
+- Gestos táctiles: un dedo usa la herramienta activa; dos dedos hacen zoom (pellizco) y desplazan la vista.
+- En pantallas pequeñas o bajas los paneles arrancan minimizados y, al abrirse, se ajustan a la pantalla y se desplazan por dentro.
+- El bundle minificado pasa de 631 KB a 337 KB. Sin recursos externos: funciona sin conexión.
+
+---
+
 ## Características principales
 
 - **Mecánica clásica:** cuerpos puntuales, apoyos fijos, poleas ideales (fijas y móviles), rieles con rozamiento de Coulomb y topes elásticos, rieles motorizados y campos gravitatorios centrales (órbitas de Kepler).
@@ -33,14 +58,21 @@ También es posible cargar experimentos específicos añadiendo el parámetro `e
 - **Electromagnetismo:** cargas fijas y móviles (fuerza de Coulomb), placas con campo eléctrico uniforme y regiones con campo magnético transversal (fuerza de Lorentz integrada mediante el algoritmo de Boris).
 - **Ondas:** simulación 1D de cuerda tensa con solución exacta por diferencias finitas (condición de Courant C = 1) y cubeta de ondas 2D para estudio de reflexión, refracción, difracción e interferencia.
 - **Instrumentación:** lanzador de proyectiles con ajuste de ángulo y velocidad, fotopuertas con cálculo de tiempo de bloqueo y cinta métrica.
-- **Visualización didáctica:** vectores de velocidad y aceleración en escala normalizada, diagramas de cuerpo libre (DCL), líneas de campo eléctrico y curvas equipotenciales.
+- **Visualización didáctica:** vectores de velocidad y aceleración en escala normalizada, diagramas de cuerpo libre (DCL), líneas de campo eléctrico y curvas equipotenciales. Las flechas no parpadean al moverse rápido: la escala se basa en el máximo reciente (se olvida en ≈ 4 s), la aceleración mostrada se suaviza levemente y aparecen/desaparecen con histéresis.
+- **Hoja infinita (reversible):** por defecto la hoja no tiene bordes ni suelo; la vista se desplaza y aleja libremente (zoom mínimo 20 %) y la cuadrícula, los ejes, los mapas de campo y las guías se extienden por toda la vista. El origen de coordenadas arranca centrado. Una masa que se pierde en el vacío (a más de 40 m de la escena) se elimina con sus conectores para que no siga interactuando; al reiniciar o rebobinar vuelve a su sitio. Lo que depende del suelo (reposo, rozamiento y rebote contra el suelo) sólo existe en la hoja finita; el tiro parabólico mide el tiempo de vuelo y el alcance al volver a la altura de la boca en ambas hojas (y, en la finita, también hasta el suelo). Se cambia en *Referencia → Hoja (Finita / Infinita)*; al volver a la finita, los objetos que quedaron fuera se traen dentro de sus bordes. El modo inicial se define en `js/features.js` (`infiniteSheet`) y la elección se recuerda en el navegador.
+- **Valores con teclado:** cada barra reguladora (ventanas de objetos, parámetros globales, escala) tiene al lado un campo para escribir el valor exacto (Enter para aplicar, Esc para cancelar), en las mismas unidades que muestra (las longitudes en metros). La cinta métrica admite longitud y ángulo exactos.
+- **Poleas:** el sentido en que la cuerda abraza cada polea se fija al tenderla; si las masas se cruzan, los tramos se cruzan en X en vez de saltar al otro lado de la polea (antes las masas se intercambiaban).
+- **Objetos fáciles de tocar:** las regiones de campo (placas E y campo B) se seleccionan, editan, mueven o borran desde cualquier punto de su interior, no sólo desde el borde; las tolerancias de clic crecen al alejar la vista y con el dedo, y si dos objetos se superponen cada doble clic en el mismo lugar pasa al siguiente.
+- **Trayectorias a elección:** cada masa tiene en su ventana el interruptor «Trayectoria» para mostrar u ocultar la suya; *Visualizar → Trayectorias* (o la tecla T) las pone todas o las quita todas, y se marca a medias cuando sólo algunas están activas.
+- **Fijar una masa en el espacio:** en la ventana de la masa (doble clic), «📌 Fijar» la deja inmóvil como un soporte, conservando su masa y su carga (una masa cargada fija actúa como fuente del campo). Se marca con un anillo punteado.
+- **Guías de alineación:** al colocar o arrastrar objetos aparecen líneas punteadas temporales y el objeto se ajusta exactamente a la x o la y de otros objetos visibles en pantalla, como en Word o PowerPoint. Mantener Alt pulsado desactiva el ajuste.
 - **Control temporal:** simulación en tiempo real, pausa interactiva con conservación estricta de ligaduras y rebobinado fotograma a fotograma.
 
 ---
 
 ## Experimentos guiados
 
-El simulador incluye 20 montajes preconfigurados organizados por área:
+El simulador incluye 23 montajes preconfigurados organizados por área:
 
 ### Mecánica
 - Caída libre y tiro vertical (`caida_libre`)
@@ -65,6 +97,7 @@ El simulador incluye 20 montajes preconfigurados organizados por área:
 
 ### Electromagnetismo
 - Ley de Coulomb y equilibrio electrostático (`coulomb`)
+- Capacitor de placas paralelas y capacímetro digital (`capacitancia`): C = κ·ε₀·A/d con área (1000–50000 mm²), separación (0.5–10 mm) y seis dieléctricos (aire, mica, papel, parafina, porcelana, vidrio). El capacímetro de 3½ dígitos tiene una perilla de escala (200 pF–200 µF, «1» = fuera de escala) que se gira arrastrándola, con la rueda del ratón, con un clic (siguiente escala) o tocando la marca deseada y el κ de cada material varía ±4 % en cada carga de página, como las muestras reales, para medirlo
 - Líneas de campo y superficies equipotenciales (`lineas_campo`)
 - Deflexión de partículas en placas paralelas (`deflexion_electrica`)
 - Movimiento en ciclotrón (`ciclotron`)
@@ -84,6 +117,8 @@ node tests/physics_validation.mjs
 node tests/experiments_validation.mjs
 ```
 
+Las comprobaciones contra el suelo (reposo, frenado por rozamiento y rebote) requieren hoja finita: con la hoja infinita se muestran como omitidas en lugar de fallar.
+
 ---
 
 ## Estructura del código
@@ -92,12 +127,16 @@ node tests/experiments_validation.mjs
 - `style.css`: Estilos visuales con estética de plano técnico.
 - `server.js`: Servidor HTTP básico sin dependencias externas.
 - `build.js`: Script de empaquetado que genera `bundle.js`.
+- `scripts/build-www.mjs`: Genera `www/` (versión minificada para la app).
+- `capacitor.config.json`, `android/`: Proyecto Android (Capacitor).
+- `manifest.webmanifest`, `assets/icons/`: Manifiesto web e iconos.
 - `js/`:
   - `vector.js`: Operaciones de álgebra vectorial 2D.
   - `physics.js`: Motor de integración física, ligaduras y resolvedores.
   - `entities.js`: Definición de cuerpos, resortes, varillas y cuerdas.
   - `lab_entities.js`: Entidades de electromagnetismo, instrumentos y campos.
   - `lab_waves.js`: Simulador de ondas 1D y 2D.
+  - `lab_capacitor.js`: Capacitor de placas paralelas y capacímetro digital.
   - `renderer.js`: Renderizado en lienzo 2D y capas vectoriales.
   - `lab_renderer.js`: Dibujo de líneas de campo, equipotenciales y diagramas.
   - `lab_labels.js`: Sistema de posicionamiento y legibilidad de rótulos.

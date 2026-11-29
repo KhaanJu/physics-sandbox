@@ -8,6 +8,7 @@ import { Vector2D } from "./vector.js";
 import { Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider, Pulley, PulleyRope } from "./entities.js";
 import { Damper, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler, UniformEField, UniformBField } from "./lab_entities.js";
 import { WaveString, RippleTank } from "./lab_waves.js";
+import { ParallelPlateCapacitor } from "./lab_capacitor.js";
 
 /** Herramientas que crean un objeto con un solo clic */
 export const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
@@ -95,6 +96,7 @@ export class InputController {
       this.selectEntity(null);
     }
     this.activeTool = tool;
+    this.alignGuides = [];
     this.selectedNodeA = null;
     this.selectedPulleyNode = null;
     this.selectedRopeNodes = [];
@@ -108,7 +110,19 @@ export class InputController {
     }
   }
 
+  /**
+   * Escala de las tolerancias de clic: al alejar la vista (zoom < 1) o con el dedo el área útil se agranda,
+   * para que objetos finos (haces, cintas, bordes) se puedan tocar sin precisión de píxel
+   */
+  updateHitScale(e) {
+    if (e && e.pointerType) this._lastPointerType = e.pointerType;
+    const zoom = this.renderer ? this.renderer.camera.zoom : 1;
+    const touch = this._lastPointerType === "touch" || this._lastPointerType === "pen";
+    this.engine.hitScale = Math.max(1, 1 / Math.max(0.2, zoom)) * (touch ? 1.8 : 1);
+  }
+
   getPointerPos(e) {
+    this.updateHitScale(e);
     const rect = this.canvas.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
@@ -191,18 +205,102 @@ export class InputController {
   /**
    * Crea los objetos del laboratorio que se colocan con un solo clic. Devuelve true si gestionó el clic.
    */
+  /* ---------------- Guías de alineación (como en Word / PowerPoint) ---------------- */
+
+  /** Puntos de referencia de un objeto para alinearlo con otros (centro, extremos o esquinas) */
+  alignPointsOf(obj) {
+    if (!obj) return [];
+    const pts = [];
+    if (obj.type === "slider" && obj.railCenter) pts.push(obj.railCenter);
+    if (obj.position) pts.push(obj.position);
+    else if (obj.p1 && obj.p2) pts.push(obj.p1, obj.p2);
+    else if (obj.x0 !== undefined && obj.length !== undefined) pts.push({ x: obj.x0, y: obj.y0 }, { x: obj.x0 + obj.length, y: obj.y0 });
+    else if (obj.x !== undefined && obj.width !== undefined) {
+      const top = obj.y !== undefined ? obj.y : obj.top;
+      const bottom = obj.y !== undefined ? obj.y + obj.height : obj.bottom;
+      if (top !== undefined && bottom !== undefined) {
+        pts.push({ x: obj.x, y: top }, { x: obj.x + obj.width, y: bottom }, { x: obj.x + obj.width / 2, y: (top + bottom) / 2 });
+      }
+    }
+    return pts.filter((p) => p && isFinite(p.x) && isFinite(p.y));
+  }
+
+  /**
+   * Ajuste de alineación: si alguno de los puntos que se mueven queda a menos de unos píxeles (en pantalla)
+   * de la x o la y de otro objeto (o del centro de la hoja), se ajusta exactamente y se guardan las guías
+   * punteadas que lo muestran. Mantener Alt pulsado desactiva el ajuste.
+   */
+  computeAlignment(movingPts, exclude = [], disabled = false) {
+    this.alignGuides = [];
+    if (disabled || !movingPts.length || !this.engine) return { dx: 0, dy: 0 };
+    const zoom = this.renderer ? this.renderer.camera.zoom : 1;
+    const T = 7 / zoom;
+    const ex = new Set(exclude);
+    const targets = [];
+    // Sólo objetos reales y visibles en pantalla (no el centro de la hoja, instrumentos ocultos u objetos lejanos)
+    const V = this.renderer && this.renderer.viewRect ? this.renderer.viewRect() : null;
+    const visible = (p) => !V || (p.x >= V.l && p.x <= V.r && p.y >= V.t && p.y <= V.b);
+    for (const n of this.engine.nodes) if (!ex.has(n)) targets.push(...this.alignPointsOf(n).filter(visible));
+    for (const inst of this.engine.instruments || []) {
+      if (ex.has(inst) || inst.hidden) continue;
+      targets.push(...this.alignPointsOf(inst).filter(visible));
+    }
+    if (!targets.length) return { dx: 0, dy: 0 };
+
+    let bestX = null;
+    let bestY = null;
+    for (const m of movingPts) {
+      for (const t of targets) {
+        const ddx = t.x - m.x;
+        const ddy = t.y - m.y;
+        if (Math.abs(ddx) < T && (!bestX || Math.abs(ddx) < Math.abs(bestX))) bestX = ddx;
+        if (Math.abs(ddy) < T && (!bestY || Math.abs(ddy) < Math.abs(bestY))) bestY = ddy;
+      }
+    }
+    const dx = bestX || 0;
+    const dy = bestY || 0;
+    // Guías: una línea por coordenada alineada, desde el objeto movido hasta los objetos con los que coincide
+    const eps = 0.5;
+    const vx = new Map();
+    const hy = new Map();
+    for (const m0 of movingPts) {
+      const m = { x: m0.x + dx, y: m0.y + dy };
+      for (const t of targets) {
+        if (bestX !== null && Math.abs(t.x - m.x) < eps) {
+          const key = Math.round(m.x * 2) / 2;
+          const g = vx.get(key) || { x: m.x, y1: m.y, y2: m.y, pts: [m] };
+          g.y1 = Math.min(g.y1, t.y, m.y); g.y2 = Math.max(g.y2, t.y, m.y); g.pts.push(t);
+          vx.set(key, g);
+        }
+        if (bestY !== null && Math.abs(t.y - m.y) < eps) {
+          const key = Math.round(m.y * 2) / 2;
+          const g = hy.get(key) || { y: m.y, x1: m.x, x2: m.x, pts: [m] };
+          g.x1 = Math.min(g.x1, t.x, m.x); g.x2 = Math.max(g.x2, t.x, m.x); g.pts.push(t);
+          hy.set(key, g);
+        }
+      }
+    }
+    for (const g of vx.values()) this.alignGuides.push({ kind: "v", x: g.x, a: g.y1, b: g.y2, pts: g.pts });
+    for (const g of hy.values()) this.alignGuides.push({ kind: "h", y: g.y, a: g.x1, b: g.x2, pts: g.pts });
+
+    return { dx, dy };
+  }
+
+  /** Herramientas que colocan un objeto con un clic (se alinean al colocarlas) */
+  isPlacementTool(tool = this.activeTool) {
+    return ["anchor", "slider", "motorized_slider", "mass", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"].includes(tool);
+  }
+
   handleLabPlacement(pos, targetNode) {
     const tool = this.activeTool;
-    const labTools = ["pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
+    const labTools = ["pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"];
     if (!labTools.includes(tool)) return false;
     if (targetNode && tool !== "photogate" && tool !== "ruler") return true;
 
     const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
     const pad = sheet.padding;
-    const clampPos = (m) => new Vector2D(
-      Math.max(pad + m, Math.min(sheet.width - pad - m, pos.x)),
-      Math.max(pad + m, Math.min(sheet.height - pad - m, pos.y))
-    );
+    const E = this.engine;
+    const clampPos = (m) => new Vector2D(E.clampX(pos.x, m), E.clampY(pos.y, m));
     let created = null;
     let isInstrument = false;
 
@@ -218,20 +316,20 @@ export class InputController {
       this.engine.addNode(created);
     } else if (tool === "efield" || tool === "bfield") {
       const w = 400, h = 280;
-      const x = Math.max(pad, Math.min(sheet.width - pad - w, pos.x - w / 2));
-      const y = Math.max(pad, Math.min(sheet.height - pad - h, pos.y - h / 2));
+      const x = E.clampX(pos.x - w / 2, 0, w);
+      const y = E.clampY(pos.y - h / 2, 0, h);
       created = tool === "efield" ? new UniformEField({ x, y, width: w, height: h }) : new UniformBField({ x, y, width: w, height: h });
       isInstrument = true;
     } else if (tool === "string") {
       const length = 600;
-      const x0 = Math.max(pad + 60, Math.min(sheet.width - pad - length - 50, pos.x - length / 2));
-      const y0 = Math.max(pad + 80, Math.min(sheet.height - pad - 80, pos.y));
+      const x0 = E.clampX(pos.x - length / 2, 60, length + 50);
+      const y0 = E.clampY(pos.y, 80, 80);
       created = new WaveString({ x0, y0, length });
       isInstrument = true;
     } else if (tool === "ripple") {
       const w = 720, h = 480;
-      const x = Math.max(pad, Math.min(sheet.width - pad - w, pos.x - w / 2));
-      const y = Math.max(pad, Math.min(sheet.height - pad - h, pos.y - h / 2));
+      const x = E.clampX(pos.x - w / 2, 0, w);
+      const y = E.clampY(pos.y - h / 2, 0, h);
       created = new RippleTank({ x, y, width: w, height: h, separation: 0.6 });
       isInstrument = true;
     } else if (tool === "fixed_charge") {
@@ -242,7 +340,7 @@ export class InputController {
       this.engine.addNode(created);
     } else if (tool === "fluid") {
       const width = 360;
-      const x = Math.max(pad, Math.min(sheet.width - pad - width, pos.x - width / 2));
+      const x = E.clampX(pos.x - width / 2, 0, width);
       created = new FluidTank({ x, width, height: 240, bottom: sheet.height - pad });
       isInstrument = true;
     } else if (tool === "launcher") {
@@ -253,6 +351,9 @@ export class InputController {
       isInstrument = true;
     } else if (tool === "ruler") {
       created = new Ruler({ p1: pos, p2: pos });
+      isInstrument = true;
+    } else if (tool === "capacitor") {
+      created = new ParallelPlateCapacitor({ position: new Vector2D(E.clampX(pos.x, 320), E.clampY(pos.y, 170)), rangeIndex: 0 });
       isInstrument = true;
     }
 
@@ -298,6 +399,16 @@ export class InputController {
       }
 
       const pos = this.getPointerPos(e);
+      // Selección previa al gesto (el primer clic de un doble clic ya cambia la selección)
+      const nowDown = performance.now();
+      if (!this._lastDown || nowDown - this._lastDown > 500) this._selBeforeGesture = this.selectedEntity;
+      this._lastDown = nowDown;
+      // Al colocar un objeto nuevo, se alinea con los existentes
+      if (e.button === 0 && this.isPlacementTool() && !this.engine.findNodeAt(pos)) {
+        const a = this.computeAlignment([pos], [], e.altKey);
+        pos.x += a.dx;
+        pos.y += a.dy;
+      }
       this.currentMousePos.copy(pos);
       this.prevMousePos.copy(pos);
 
@@ -354,7 +465,19 @@ export class InputController {
           }
 
           // Instrumentos: arrastre por cuerpo o por manijas (puntería, extremos, tamaño)
-          const instHit = this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+          let instHit = this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+          // Entre objetos superpuestos se mantiene el que ya estaba seleccionado (para moverlo o editarlo)
+          if (instHit && this.engine.findInstrumentsAt) {
+            const keep = this.engine.findInstrumentsAt(pos).find((h) => h.inst === this.selectedEntity);
+            if (keep) instHit = keep;
+          }
+          // Controles que se accionan con un clic (p. ej. el selector de escala del capacímetro)
+          if (instHit && instHit.inst.onHandleClick && instHit.inst.onHandleClick(instHit.handle, this.engine)) {
+            this.selectEntity(instHit.inst);
+            if (this.onEntityPropertyChange) this.onEntityPropertyChange(instHit.inst);
+            this.updateCursor();
+            return;
+          }
           if (instHit) {
             this.selectEntity(instHit.inst);
             this.draggedInstrument = {
@@ -406,13 +529,13 @@ export class InputController {
         if (!targetNode) {
           const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
           const pad = sheet.padding + 10;
-          pos.x = Math.max(pad, Math.min(sheet.width - pad, pos.x));
-          pos.y = Math.max(pad, Math.min(sheet.height - pad, pos.y));
+          pos.x = this.engine.clampX(pos.x, 10);
+          pos.y = this.engine.clampY(pos.y, 10);
 
           // Determinar inclinación del soporte según cercanía a los bordes de la hoja
           let hatchAngle = -Math.PI / 2; // Techo
-          if (pos.x < pad + 80) hatchAngle = Math.PI; // Pared izquierda
-          else if (pos.x > sheet.width - pad - 80) hatchAngle = 0; // Pared derecha
+          if (!sheet.infinite && pos.x < pad + 80) hatchAngle = Math.PI; // Pared izquierda
+          else if (!sheet.infinite && pos.x > sheet.width - pad - 80) hatchAngle = 0; // Pared derecha
           else if (pos.y > sheet.height - pad - 80) hatchAngle = Math.PI / 2; // Base inferior
 
           const anchor = new Anchor({
@@ -433,8 +556,8 @@ export class InputController {
         if (!targetNode) {
           const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
           const pad = sheet.padding + 30;
-          pos.x = Math.max(pad + 100, Math.min(sheet.width - pad - 100, pos.x));
-          pos.y = Math.max(pad + 20, Math.min(sheet.height - pad - 40, pos.y));
+          pos.x = this.engine.clampX(pos.x, 130);
+          pos.y = this.engine.clampY(pos.y, 50, 70);
 
           const slider = new Slider({
             railCenter: pos,
@@ -464,8 +587,8 @@ export class InputController {
         if (!targetNode) {
           const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
           const pad = sheet.padding + 30;
-          pos.x = Math.max(pad + 100, Math.min(sheet.width - pad - 100, pos.x));
-          pos.y = Math.max(pad + 20, Math.min(sheet.height - pad - 40, pos.y));
+          pos.x = this.engine.clampX(pos.x, 130);
+          pos.y = this.engine.clampY(pos.y, 50, 70);
 
           const slider = new MotorizedSlider({
             railCenter: pos,
@@ -500,9 +623,8 @@ export class InputController {
       if (this.activeTool === "mass") {
         const r = 20;
         const sheet = this.engine.sheet || { width: 1400, height: 900, padding: 20 };
-        const pad = sheet.padding + r;
-        pos.x = Math.max(pad, Math.min(sheet.width - pad, pos.x));
-        pos.y = Math.max(pad, Math.min(sheet.height - pad, pos.y));
+        pos.x = this.engine.clampX(pos.x, r);
+        pos.y = this.engine.clampY(pos.y, r);
 
         const body = new Body({
           position: pos,
@@ -716,7 +838,7 @@ export class InputController {
         if (Math.abs(targetY - rf.origin.y) <= snapRadius) {
           targetY = rf.origin.y;
           snapped = true;
-          snapLabel = "🧲 Ep = 0 [ORIGEN (0.00 m)]";
+          snapLabel = "Ep = 0 [ORIGEN (0.00 m)]";
         }
 
         // 2. Imantación fuerte al Punto Más Bajo del péndulo o sistema
@@ -725,7 +847,7 @@ export class InputController {
           if (lowestPt && Math.abs(targetY - lowestPt.y) <= snapRadius) {
             targetY = lowestPt.y;
             snapped = true;
-            snapLabel = "🧲 Ep = 0 [PUNTO MÁS BAJO]";
+            snapLabel = "Ep = 0 [PUNTO MÁS BAJO]";
           }
         }
 
@@ -737,7 +859,7 @@ export class InputController {
           if (Math.abs(targetY - floorY) <= snapRadius) {
             targetY = floorY;
             snapped = true;
-            snapLabel = "🧲 Ep = 0 [SUELO]";
+            snapLabel = "Ep = 0 [SUELO]";
           }
         }
 
@@ -747,14 +869,14 @@ export class InputController {
             if (Math.abs(targetY - node.position.y) <= 12) {
               targetY = node.position.y;
               snapped = true;
-              snapLabel = `🧲 Ep = 0 [${node.type === "anchor" ? "SOPORTE" : "MASA"}]`;
+              snapLabel = `Ep = 0 [${node.type === "anchor" ? "SOPORTE" : "MASA"}]`;
               break;
             }
             const r = node.radius || 20;
             if (Math.abs(targetY - (node.position.y + r)) <= 12) {
               targetY = node.position.y + r;
               snapped = true;
-              snapLabel = "🧲 Ep = 0 [BASE MASA]";
+              snapLabel = "Ep = 0 [BASE MASA]";
               break;
             }
           }
@@ -785,6 +907,18 @@ export class InputController {
       // Arrastre de instrumentos
       if (this.draggedInstrument) {
         const d = this.draggedInstrument;
+        // Alineación al mover un instrumento entero o un extremo de la cinta métrica
+        if (d.handle === "body") {
+          if (!d.alignStart) d.alignStart = this.alignPointsOf(d.inst).map((p) => ({ x: p.x, y: p.y }));
+          const moved = d.alignStart.map((p) => ({ x: p.x + pos.x - d.start.x, y: p.y + pos.y - d.start.y }));
+          const a = this.computeAlignment(moved, [d.inst], e.altKey);
+          pos.x += a.dx;
+          pos.y += a.dy;
+        } else if (d.handle === "p1" || d.handle === "p2") {
+          const a = this.computeAlignment([pos], [d.inst], e.altKey);
+          pos.x += a.dx;
+          pos.y += a.dy;
+        }
         const delta = Vector2D.sub(pos, d.start);
         if (d.inst.applyDrag) d.inst.applyDrag(d.handle, pos, delta, d.state, this.engine);
         if (this.onEntityPropertyChange) this.onEntityPropertyChange(d.inst);
@@ -828,21 +962,36 @@ export class InputController {
         if (this.pointerHistory.length > 5) this.pointerHistory.shift();
 
         const targetPos = Vector2D.add(pos, this.draggedNode.dragOffset);
+        // Guías de alineación con los demás objetos (riel: se alinea su centro; masas y soportes: su posición)
+        if (this.draggedNode.type !== "slider") {
+          // Se excluyen los cuerpos libres unidos al arrastrado (se mueven con él)
+          const linked = [this.draggedNode];
+          for (const c of this.engine.connectors) {
+            const other = c.nodeA === this.draggedNode ? c.nodeB : c.nodeB === this.draggedNode ? c.nodeA : null;
+            if (other && !other.isStatic) linked.push(other);
+          }
+          const a = this.computeAlignment([targetPos], linked, e.altKey);
+          targetPos.x += a.dx;
+          targetPos.y += a.dy;
+        }
         if (this.engine.sheet) {
           const r = this.draggedNode.radius || 20;
           const pad = this.engine.sheet.padding;
-          targetPos.x = Math.max(pad + r, Math.min(this.engine.sheet.width - pad - r, targetPos.x));
-          targetPos.y = Math.max(pad + r, Math.min(this.engine.sheet.height - pad - r, targetPos.y));
+          targetPos.x = this.engine.clampX(targetPos.x, r);
+          targetPos.y = this.engine.clampY(targetPos.y, r);
         }
 
         // Manejo específico para el Riel con Plataforma Deslizante
         if (this.draggedNode.type === "slider") {
           if (this.draggedNode.dragTarget === "rail") {
             const newCenter = Vector2D.add(pos, this.draggedNode.dragOffset);
+            const a = this.computeAlignment([newCenter], [this.draggedNode], e.altKey);
+            newCenter.x += a.dx;
+            newCenter.y += a.dy;
             if (this.engine.sheet) {
               const pad = this.engine.sheet.padding + 40;
-              newCenter.x = Math.max(pad, Math.min(this.engine.sheet.width - pad, newCenter.x));
-              newCenter.y = Math.max(pad, Math.min(this.engine.sheet.height - pad, newCenter.y));
+              newCenter.x = this.engine.clampX(newCenter.x, 40);
+              newCenter.y = this.engine.clampY(newCenter.y, 40);
             }
             this.draggedNode.railCenter.copy(newCenter);
             this.draggedNode.updatePositionFromS();
@@ -892,6 +1041,13 @@ export class InputController {
           this.onEntityPropertyChange(this.draggedNode);
         }
       } else {
+        // Con una herramienta de colocación activa se muestran las guías antes de hacer clic
+        if (this.isPlacementTool() && !this.engine.findNodeAt(pos)) {
+          const a = this.computeAlignment([pos], [], e.altKey);
+          this.currentMousePos.set(pos.x + a.dx, pos.y + a.dy);
+        } else {
+          this.alignGuides = [];
+        }
         // Detección de hover en espacio del mundo
         this.hoveredNode = this.engine.findNodeAt(pos);
         this.hoveredConnector = !this.hoveredNode ? this.engine.findConnectorAt(pos) : null;
@@ -907,6 +1063,7 @@ export class InputController {
     };
 
     const onPointerUp = () => {
+      if (!this.isPlacementTool()) this.alignGuides = [];
       if (this.isPanning) {
         this.isPanning = false;
         this.updateCursor();
@@ -915,6 +1072,10 @@ export class InputController {
       if (this.draggedInstrument) {
         const inst = this.draggedInstrument.inst;
         inst.isDragging = false;
+        if (inst.endDrag) {
+          inst.endDrag(this.draggedInstrument.handle, this.draggedInstrument.state);
+          if (this.onEntityPropertyChange) this.onEntityPropertyChange(inst);
+        }
         if (inst.type === "ruler" && inst.p1.dist(inst.p2) < 10) {
           inst.p2.set(inst.p1.x + 150, inst.p1.y);
         }
@@ -1024,6 +1185,17 @@ export class InputController {
       e.preventDefault();
       if (!this.renderer) return;
 
+      // Rueda sobre una perilla (p. ej. el selector del capacímetro): la gira en lugar de hacer zoom
+      if (this.engine.findInstrumentAt) {
+        const hit = this.engine.findInstrumentAt(this.getPointerPos(e));
+        if (hit && hit.inst.turnKnob && (hit.handle === "dial" || hit.handle.startsWith("range:"))) {
+          hit.inst.turnKnob(e.deltaY < 0 ? 1 : -1);
+          this.selectEntity(hit.inst);
+          if (this.onEntityPropertyChange) this.onEntityPropertyChange(hit.inst);
+          return;
+        }
+      }
+
       const rect = c.getBoundingClientRect();
       const screenX = e.clientX - rect.left;
       const screenY = e.clientY - rect.top;
@@ -1096,7 +1268,14 @@ export class InputController {
 
       const targetNode = this.engine.findNodeAt(pos);
       const targetConnector = !targetNode ? this.engine.findConnectorAt(pos) : null;
-      const instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+      let instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
+      // Objetos superpuestos (p. ej. placas E y región B del selector de velocidades): cada doble clic
+      // en el mismo lugar pasa al siguiente
+      if (instHit && this.engine.findInstrumentsAt) {
+        const all = this.engine.findInstrumentsAt(pos);
+        const cur = all.findIndex((h) => h.inst === this._selBeforeGesture);
+        if (all.length > 1 && cur >= 0) instHit = all[(cur + 1) % all.length];
+      }
       const target = targetNode || targetConnector || (instHit ? instHit.inst : null);
 
       if (target) {
@@ -1107,11 +1286,67 @@ export class InputController {
       }
     };
 
-    c.addEventListener("pointerdown", onPointerDown);
+    // ---- Pantallas táctiles: dos dedos = pellizco para zoom + arrastre para desplazar la vista ----
+    // Con un solo dedo se usan las herramientas normales; al apoyar el segundo se cancela la acción en curso.
+    const touches = new Map();
+    let pinch = null;
+    let touchLocked = false; // tras un pellizco, ignora el dedo restante hasta levantar todos
+    const pinchState = () => {
+      const pts = [...touches.values()];
+      const rect = c.getBoundingClientRect();
+      return {
+        cx: (pts[0].x + pts[1].x) / 2 - rect.left,
+        cy: (pts[0].y + pts[1].y) / 2 - rect.top,
+        d: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y))
+      };
+    };
+    const touchDown = (e) => {
+      if (e.pointerType === "touch") {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          onPointerUp(e); // termina el arrastre que empezó el primer dedo
+          pinch = pinchState();
+          touchLocked = true;
+          return;
+        }
+        if (touches.size > 2 || touchLocked) return;
+      }
+      onPointerDown(e);
+    };
+    const touchMove = (e) => {
+      if (e.pointerType === "touch" && touches.has(e.pointerId)) {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch && touches.size >= 2 && this.renderer) {
+          const now = pinchState();
+          const cam = this.renderer.camera;
+          cam.x += now.cx - pinch.cx;
+          cam.y += now.cy - pinch.cy;
+          this.renderer.zoomAt(now.cx, now.cy, now.d / pinch.d);
+          pinch = now;
+          if (this.onZoomChange) this.onZoomChange(cam.zoom);
+          return;
+        }
+        if (touchLocked) return;
+      }
+      onPointerMove(e);
+    };
+    const touchUp = (e) => {
+      if (e.pointerType === "touch") {
+        touches.delete(e.pointerId);
+        if (touches.size < 2) pinch = null;
+        if (touchLocked) {
+          if (touches.size === 0) touchLocked = false;
+          return;
+        }
+      }
+      onPointerUp(e);
+    };
+
+    c.addEventListener("pointerdown", touchDown);
     c.addEventListener("dblclick", onDblClick);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("pointermove", touchMove);
+    window.addEventListener("pointerup", touchUp);
+    window.addEventListener("pointercancel", touchUp);
     c.addEventListener("wheel", onWheel, { passive: false });
     c.addEventListener("contextmenu", (e) => e.preventDefault());
   }
