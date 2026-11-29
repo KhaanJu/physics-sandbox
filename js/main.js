@@ -37,6 +37,17 @@ if (typeof window !== "undefined") {
   window.Ruler = Ruler;
 }
 
+// Iconos de las burbujas de las ventanas minimizadas
+const PANEL_ICONS = {
+  "telemetry-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M1.5 9h3l2-5 3 9 2-6h3\"/></svg>",
+  "hud-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 4h10M3 8h10M3 12h10\"/><circle cx=\"6\" cy=\"4\" r=\"1.3\" fill=\"#fff\"/><circle cx=\"10\" cy=\"8\" r=\"1.3\" fill=\"#fff\"/><circle cx=\"5\" cy=\"12\" r=\"1.3\" fill=\"#fff\"/></svg>",
+  "object-inspector-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.5 2.5l3 3-8 8H2.5v-3z\"/></svg>",
+  "reference-frame-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.5 13V2.5M3.5 13H14M2 4l1.5-1.5L5 4M12.5 11.5 14 13l-1.5 1.5\"/></svg>",
+  "guide-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 3.5h4.5a1.5 1.5 0 0 1 1 .5 1.5 1.5 0 0 1 1-.5h4.5v9H9a1.5 1.5 0 0 0-1 .5 1.5 1.5 0 0 0-1-.5H2.5zM8 4v9\"/></svg>",
+  "graph-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 2.5v11h11M4.5 11l3-4 2.5 2 3.5-5\"/></svg>",
+  "data-table-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 3.5h11v9h-11zM2.5 6.5h11M2.5 9.5h11M6.5 3.5v9\"/></svg>"
+};
+
 // Iconos de reproducir / pausar (SVG de trazo simple, sin emojis)
 const ICON_PLAY = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" stroke="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5v11l9-5.5z"/></svg>';
 const ICON_PAUSE = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" stroke="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>';
@@ -453,29 +464,29 @@ class PhysicsSandboxApp {
       if (isAdding) {
         btnAddToggle.classList.add("active");
         const labels = {
-          anchor: "Clic: Soporte Fijo",
-          slider: "Clic: Riel",
-          motorized_slider: "Clic: Riel Motorizado",
-          mass: "Clic: Masa Libre",
-          charged_mass: "Clic: Masa con Carga",
-          pulley: "Clic: Polea Fija",
-          mobile_pulley: "Clic: Polea Móvil",
-          fixed_charge: "Clic: Carga Fija",
-          attractor: "Clic: Astro Central",
-          fluid: "Clic: Tanque de Fluido",
-          particle: "Clic: Partícula Cargada",
-          efield: "Clic: Placas Paralelas",
-          bfield: "Clic: Campo Magnético",
-          string: "Clic: Cuerda Tensa",
-          ripple: "Clic: Cubeta de Ondas",
-          launcher: "Clic: Lanzador",
-          photogate: "Clic: Fotopuerta",
-          ruler: "Arrastra: Cinta Métrica",
-          capacitor: "Clic: Capacitor",
-          spring: "Une 2 nodos: Resorte",
-          damper: "Une 2 nodos: Amortiguador",
-          rod: "Une 2 nodos: Varilla",
-          rope: "Cuerda: inicio → poleas → fin"
+          anchor: "Soporte Fijo",
+          slider: "Riel",
+          motorized_slider: "Riel Motorizado",
+          mass: "Masa Libre",
+          charged_mass: "Masa con Carga",
+          pulley: "Polea Fija",
+          mobile_pulley: "Polea Móvil",
+          fixed_charge: "Carga Fija",
+          attractor: "Astro Central",
+          fluid: "Tanque de Fluido",
+          particle: "Partícula Cargada",
+          efield: "Placas Paralelas",
+          bfield: "Campo Magnético",
+          string: "Cuerda Tensa",
+          ripple: "Cubeta de Ondas",
+          launcher: "Lanzador",
+          photogate: "Fotopuerta",
+          ruler: "Cinta Métrica",
+          capacitor: "Capacitor",
+          spring: "Resorte",
+          damper: "Amortiguador",
+          rod: "Varilla",
+          rope: "Cuerda"
         };
         addToggleText.textContent = labels[activeTool] || "Agregar";
       } else {
@@ -1197,6 +1208,34 @@ class PhysicsSandboxApp {
 
   centerView() {
     this.renderer.resetView();
+    // Pantallas verticales (teléfonos): la hoja de 14 × 9 m quedaría diminuta; se encuadra el montaje
+    const R = this.renderer;
+    const W = R.width, H = R.height;
+    if (!(H > W * 1.15) || !this.input || !this.input.alignPointsOf) return;
+    const pts = [];
+    for (const n of this.engine.nodes) {
+      const r = (n.radius || 20) + 40;
+      pts.push({ x: n.position.x - r, y: n.position.y - r }, { x: n.position.x + r, y: n.position.y + r });
+      if (n.type === "slider" && n.railCenter) {
+        const L = (n.railLength || 300) / 2;
+        pts.push({ x: n.railCenter.x - L, y: n.railCenter.y }, { x: n.railCenter.x + L, y: n.railCenter.y });
+      }
+    }
+    for (const i of this.engine.instruments) {
+      if (i.hidden) continue;
+      if (i.layout) { const p = i.position; pts.push({ x: p.x - 340, y: p.y - 200 }, { x: p.x + 260, y: p.y + 200 }); continue; }
+      for (const p of this.input.alignPointsOf(i)) pts.push({ x: p.x - 40, y: p.y - 60 }, { x: p.x + 40, y: p.y + 60 });
+    }
+    if (pts.length < 2) return;
+    const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
+    const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+    const top = 70, bottom = 150; // barra de herramientas / barra de tiempo
+    const z = Math.max(R.camera.minZoom, Math.min(1.4, (W - 24) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
+    R.camera.zoom = z;
+    R.camera.x = W / 2 - (z * (x0 + x1)) / 2;
+    R.camera.y = top + (H - top - bottom) / 2 - (z * (y0 + y1)) / 2;
+    R._autoFit = false;
+    R.clampCamera();
   }
 
   /**
@@ -1257,23 +1296,53 @@ class PhysicsSandboxApp {
 
     if (!panel || !header) return;
 
+    // Minimizada, la ventana se reduce a una burbuja flotante con su icono (como las vistas emergentes
+    // de las apps móviles): se arrastra a cualquier lugar y un toque la vuelve a abrir
+    const left = header.querySelector(".panel-header-left") || header;
+    if (!left.querySelector(".panel-bubble")) {
+      const bubble = document.createElement("span");
+      bubble.className = "panel-bubble";
+      bubble.innerHTML = PANEL_ICONS[panelId] || PANEL_ICONS["hud-panel"];
+      const t = header.querySelector(".panel-header-title");
+      bubble.title = `${t ? t.textContent.trim() : "Ventana"} — toca para abrir`;
+      left.prepend(bubble);
+    }
+    let lastToggle = 0;
+
     // --- 1. Lógica de Minimizar / Restaurar ---
     const toggleMinimize = (e) => {
       if (e) e.stopPropagation();
+      // Un doble clic que sigue a un toque de restauración no debe volver a minimizar
+      if (e && e.type === "dblclick" && performance.now() - lastToggle < 500) return;
+      lastToggle = performance.now();
+      const r0 = panel.getBoundingClientRect();
+      const rightSide = r0.left + r0.width / 2 > window.innerWidth / 2;
       panel.classList.toggle("is-minimized");
+      // Las ventanas del lado derecho se recogen hacia su borde derecho (y se abren hacia la izquierda)
+      if (panel.classList.contains("is-minimized") && rightSide && panel.style.left) {
+        panel.style.left = `${Math.round(r0.right - 44)}px`;
+      }
       const isMin = panel.classList.contains("is-minimized");
       if (btnMinimize) {
         btnMinimize.textContent = isMin ? "□" : "—";
         btnMinimize.title = isMin ? "Restaurar ventana" : "Minimizar ventana";
         btnMinimize.setAttribute("aria-label", isMin ? "Restaurar ventana" : "Minimizar ventana");
       }
-      // En pantallas pequeñas, la ventana restaurada se sube lo necesario para caber entera
+      // La ventana restaurada se desplaza lo necesario para caber entera en la pantalla
       if (!isMin) requestAnimationFrame(() => {
+        if (rightSide && panel.style.left) {
+          panel.style.left = `${Math.round(r0.right - panel.getBoundingClientRect().width)}px`;
+        }
         const r = panel.getBoundingClientRect();
         const H = window.innerHeight;
+        const W = window.innerWidth;
         if (r.bottom > H - 8) {
           panel.style.top = `${Math.max(8, H - 8 - r.height)}px`;
           panel.style.bottom = "auto";
+        }
+        if (r.right > W - 8 || r.left < 8) {
+          panel.style.left = `${Math.max(8, Math.min(W - 8 - r.width, r.left))}px`;
+          panel.style.right = "auto";
         }
       });
     };
@@ -1301,11 +1370,13 @@ class PhysicsSandboxApp {
     let initialLeft = 0;
     let initialTop = 0;
 
+    let movedPanel = false;
     const onPointerDown = (e) => {
       // Ignorar si se hace clic en botones de la cabecera
       if (e.target.closest("button") || e.target.closest(".badge")) return;
 
       isDraggingPanel = true;
+      movedPanel = false;
       startPointerX = e.clientX;
       startPointerY = e.clientY;
 
@@ -1330,6 +1401,7 @@ class PhysicsSandboxApp {
 
       const deltaX = e.clientX - startPointerX;
       const deltaY = e.clientY - startPointerY;
+      if (Math.hypot(deltaX, deltaY) > 5) movedPanel = true;
 
       let newLeft = initialLeft + deltaX;
       let newTop = initialTop + deltaY;
@@ -1353,6 +1425,8 @@ class PhysicsSandboxApp {
         header.style.cursor = "grab";
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
+        // Burbuja: un toque sin arrastrar la abre
+        if (!movedPanel && panel.classList.contains("is-minimized")) toggleMinimize();
       }
     };
 

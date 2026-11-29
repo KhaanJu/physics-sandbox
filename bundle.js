@@ -23,8 +23,8 @@
  * ============================================================================
  */
 const FEATURES = {
-  dataTable: false,
-  liveGraph: false,
+  dataTable: true,
+  liveGraph: true,
   // Hoja de trabajo infinita (sin bordes laterales ni techo; el suelo se conserva).
   // Es el modo inicial; se puede cambiar en cualquier momento desde Referencia → Hoja (Finita / Infinita).
   infiniteSheet: true
@@ -2882,9 +2882,12 @@ class WaveString {
       if (this.leftMode === "pulse") {
         // El cruce del umbral se interpola linealmente dentro del paso interno
         const cross = (a, b) => tNow - dt * (Math.abs(b) - thr) / Math.max(1e-12, Math.abs(b) - Math.abs(a));
-        if (this.arrival.tStart === null && Math.abs(y[2]) > thr) this.arrival.tStart = cross(yp[2], y[2]);
-        // Detector a 10 celdas del extremo (justo en el extremo fijo la onda incidente y la reflejada se anulan)
-        if (this.arrival.tStart !== null && this.arrival.tEnd === null && Math.abs(y[N - 10]) > thr) this.arrival.tEnd = cross(yp[N - 10], y[N - 10]);
+        // Detectores de paso del frente del pulso (umbral 0.3·A) al 10 % y al 75 % de la cuerda: lejos del
+        // generador y del extremo derecho, donde el pulso reflejado se superpondría al incidente y retrasaría
+        // el cruce (error que crecía con la tensión, porque el pulso se alarga: ancho ≈ v·Δt_pulso)
+        const [iS, iE] = this.detectorCells();
+        if (this.arrival.tStart === null && Math.abs(y[iS]) > thr) this.arrival.tStart = cross(yp[iS], y[iS]);
+        if (this.arrival.tStart !== null && this.arrival.tEnd === null && Math.abs(y[iE]) > thr) this.arrival.tEnd = cross(yp[iE], y[iE]);
       }
     }
     this.time = t;
@@ -2906,11 +2909,19 @@ class WaveString {
   }
 
   /** Velocidad de propagación medida con el pulso entre las celdas 2 y N−10: v = (L − 12Δx) / Δt */
+  /** Celdas de los dos detectores de paso del pulso (10 % y 75 % de la longitud) */
+  detectorCells() {
+    const N = this.segments;
+    return [Math.max(2, Math.round(0.1 * N)), Math.round(0.75 * N)];
+  }
+
+  /** Rapidez medida: distancia entre detectores / tiempo entre los pasos del frente del pulso */
   measuredSpeed(ppm) {
     const a = this.arrival;
     if (a.tStart === null || a.tEnd === null || a.tEnd <= a.tStart) return null;
     const L = this.length / ppm;
-    return (L * (this.segments - 12)) / this.segments / (a.tEnd - a.tStart);
+    const [iS, iE] = this.detectorCells();
+    return (L * (iE - iS)) / this.segments / (a.tEnd - a.tStart);
   }
 
   /** Posiciones de los nodos medidos (mínimos locales de la envolvente) en m desde el extremo izquierdo */
@@ -2975,8 +2986,16 @@ class WaveString {
   }
 
   // --- Interacción: arrastrar el cuerpo, o pulsar la cuerda (perfil triangular) ---
+  /** Punto de la sonda (en coordenadas del mundo) */
+  probePoint(ppm = this._ppm || 100) {
+    return this.pointAt(Math.round(this.probe * this.segments), ppm);
+  }
+
   hitTest(p, k = 1) {
     if (p.x < this.x0 - 30 * k || p.x > this.x0 + this.length + 30 * k) return null;
+    // La sonda (punto naranja) se arrastra a lo largo de la cuerda
+    const pp = this.probePoint();
+    if (Math.hypot(p.x - pp.x, p.y - pp.y) <= 9 * k) return "probe";
     if (Math.abs(p.x - this.x0) <= 22 * k && Math.abs(p.y - this.y0) <= 30 * k) return "body";
     if (p.x > this.x0 + 8 && p.x < this.x0 + this.length - 4) {
       const i = Math.round(((p.x - this.x0) / this.length) * this.segments);
@@ -2994,6 +3013,11 @@ class WaveString {
   applyDrag(handle, p, delta, state, engine) {
     const ppm = engine.pixelsPerMeter;
     const sheet = engine.sheet;
+    if (handle === "probe") {
+      // Mover la sonda: sólo cambia el punto donde se mide (fracción de L entre 2 % y 98 %)
+      this.probe = Math.max(0.02, Math.min(0.98, (p.x - this.x0) / this.length));
+      return;
+    }
     if (handle === "pluck") {
       // Perfil triangular con vértice en el puntero y extremos en reposo; velocidad inicial nula
       const N = this.segments;
@@ -5346,7 +5370,11 @@ class PhysicsEngine {
     }
     const oldPos = new Map();
 
+    const halfStep = Math.floor(this.subSteps / 2);
+    let vMid = null;
     for (let s = 0; s < this.subSteps; s++) {
+      // Velocidades a mitad del fotograma (para medir la aceleración en el instante final)
+      if (s === halfStep) vMid = new Map(this.nodes.map((n) => [n, { x: n.velocity.x, y: n.velocity.y }]));
       if (shakeRods.length > 0) {
         for (const n of this.nodes) oldPos.set(n, { x: n.position.x, y: n.position.y });
       }
@@ -5503,11 +5531,19 @@ class PhysicsEngine {
       }
     }
 
-    // Aceleración real medida (incluye tensiones, normales y choques)
+    // Aceleración real medida (incluye tensiones, normales y choques), referida al instante final del
+    // fotograma con una derivada hacia atrás de 2.º orden: a(t) ≈ (3·v(t) − 4·v(t−Δt/2) + v(t−Δt)) / Δt.
+    // (Δv/Δt sobre todo el fotograma sería la aceleración de medio fotograma antes.)
     for (const item of vStart) {
       if (!this.nodes.includes(item.n)) continue;
-      item.n.aMeasX = (item.n.velocity.x - item.x) / dt;
-      item.n.aMeasY = (item.n.velocity.y - item.y) / dt;
+      const vm = vMid && vMid.get(item.n);
+      if (vm && this.subSteps % 2 === 0) {
+        item.n.aMeasX = (3 * item.n.velocity.x - 4 * vm.x + item.x) / dt;
+        item.n.aMeasY = (3 * item.n.velocity.y - 4 * vm.y + item.y) / dt;
+      } else {
+        item.n.aMeasX = (item.n.velocity.x - item.x) / dt;
+        item.n.aMeasY = (item.n.velocity.y - item.y) / dt;
+      }
       // Sólo es una medida física si el cuerpo evolucionó libremente durante todo el paso
       item.n.aMeasValid = !item.n.isDragging && !item.n._wasDragged;
       item.n._wasDragged = item.n.isDragging;
@@ -7943,6 +7979,36 @@ class Renderer {
   /**
    * Renderiza el estado completo de la simulación
    */
+  /** Contorno punteado y nombre de los objetos o sistemas que se están midiendo */
+  drawMeasureTargets(engine) {
+    const ctx = this.ctx;
+    const z = this.camera.zoom || 1;
+    for (const t of this.measureTargets) {
+      const nodes = t.nodes.filter((n) => engine.nodes.includes(n));
+      if (!nodes.length) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const n of nodes) {
+        const r = (n.radius || 14) + 8;
+        x0 = Math.min(x0, n.position.x - r); y0 = Math.min(y0, n.position.y - r);
+        x1 = Math.max(x1, n.position.x + r); y1 = Math.max(y1, n.position.y + r);
+      }
+      ctx.save();
+      ctx.strokeStyle = "rgba(21, 101, 192, 0.75)";
+      ctx.lineWidth = 1.2 / z;
+      ctx.setLineDash([5 / z, 4 / z]);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 8 / z); else ctx.rect(x0, y0, x1 - x0, y1 - y0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = `700 ${10 / z}px "SF Mono", monospace`;
+      ctx.fillStyle = "#1565c0";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(t.label, x0, y0 - 3 / z);
+      ctx.restore();
+    }
+  }
+
   /** Rectángulo del mundo visible en pantalla */
   viewRect() {
     const z = this.camera.zoom || 1;
@@ -8176,6 +8242,9 @@ class Renderer {
           this.drawAttractor(node, isHovered, isSelected, isDeleteMode);
         }
       }
+
+      // 3b. Lo que se mide en la tabla o la gráfica: contorno punteado con su nombre
+      if (this.measureTargets && this.measureTargets.length) this.drawMeasureTargets(engine);
 
       // 4. Instrumentos de medición y dispositivos
       for (const inst of instruments) {
@@ -9188,7 +9257,16 @@ Object.assign(Renderer.prototype, {
     // Ubicación: la primera esquina/zona libre de objetos y paneles (abajo-izq., abajo-centro, arriba-centro, abajo-der.)
     const W = this.width;
     const H = this.height;
+    // Huecos libres junto a las barras fijas (en teléfonos la barra de tiempo ocupa dos filas)
+    const cr = this.canvas.getBoundingClientRect();
+    const bar = typeof document !== "undefined" ? document.getElementById("timescale-panel") : null;
+    const tb = typeof document !== "undefined" ? document.querySelector(".toolbar") : null;
+    const barTop = bar ? bar.getBoundingClientRect().top - cr.top : H - 60;
+    const tbBottom = tb ? tb.getBoundingClientRect().bottom - cr.top : 56;
     const spots = [
+      { x: 12, y: Math.round(barTop - h - 10) },
+      { x: W - w - 12, y: Math.round(barTop - h - 10) },
+      { x: 12, y: Math.round(tbBottom + 10) },
       { x: 18, y: H - h - 60 },
       { x: Math.round(W / 2 - w / 2), y: H - h - 16 },
       { x: Math.round(W / 2 - w / 2), y: 64 },
@@ -9899,11 +9977,27 @@ Object.assign(Renderer.prototype, {
       ctx.lineWidth = 1.2;
       ctx.strokeRect(xEnd, s.y0 - 26, 40, 52);
     }
-    // Sonda
+    // Sonda: punto donde se mide y(t) (se arrastra a lo largo de la cuerda); muestra su elongación
     const ip = Math.round(s.probe * N);
     const pp = s.pointAt(ip, ppm);
+    const yp = s.displayY ? s.displayY(ip) : s.y[ip];
+    ctx.save();
+    ctx.strokeStyle = "rgba(230, 81, 0, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(pp.x, s.y0); ctx.lineTo(pp.x, pp.y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(pp.x - 4, s.y0); ctx.lineTo(pp.x + 4, s.y0); ctx.stroke();
+    ctx.restore();
     ctx.fillStyle = "#e65100";
-    ctx.beginPath(); ctx.arc(pp.x, pp.y, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(pp.x, pp.y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = FONT_SMALL;
+    ctx.fillStyle = "#e65100";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`sonda y = ${(Math.abs(yp) < 5e-4 ? 0 : yp).toFixed(3)} m`, pp.x + 7, Math.min(pp.y, s.y0) - 6);
     if (isSelected) {
       ctx.setLineDash([3, 3]);
       ctx.strokeStyle = this.strokeColor;
@@ -10553,7 +10647,7 @@ Object.assign(Renderer.prototype, {
 
 
 /** Herramientas que crean un objeto con un solo clic */
-const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
+const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"];
 /** Herramientas que conectan dos nodos */
 const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper"];
 
@@ -11842,10 +11936,41 @@ class InputController {
         d: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y))
       };
     };
+    // ---- Doble toque y pulsación larga (pantallas táctiles, sobre todo iOS, que no emite dblclick) ----
+    let tapStart = null;   // { x, y, t } del dedo actual
+    let lastTap = null;    // último toque corto completado
+    let pressTimer = null; // pulsación larga
+    let lastSynth = 0;     // para no duplicar con el dblclick nativo (Android sí lo emite)
+    const isTouchLike = (e) => e.pointerType === "touch" || e.pointerType === "pen";
+    const openProps = (x, y) => {
+      lastSynth = performance.now();
+      onDblClick({ clientX: x, clientY: y, synthetic: true, preventDefault() {}, stopPropagation() {} });
+    };
+    const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+
     const touchDown = (e) => {
+      if (isTouchLike(e)) {
+        tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+        cancelPress();
+        // Mantener pulsado (≈ 0.55 s) sin mover el dedo sobre un objeto: abre sus propiedades
+        pressTimer = setTimeout(() => {
+          pressTimer = null;
+          if (!tapStart || touches.size > 1) return;
+          const pos = this.getPointerPos({ clientX: tapStart.x, clientY: tapStart.y });
+          const onObject = this.engine.findNodeAt(pos) || this.engine.findConnectorAt(pos) || (this.engine.findInstrumentAt && this.engine.findInstrumentAt(pos));
+          if (!onObject) return;
+          onPointerUp(e); // suelta el arrastre que empezó el dedo
+          lastTap = null;
+          tapStart = null;
+          openProps(e.clientX, e.clientY);
+          if (navigator.vibrate) navigator.vibrate(12);
+        }, 550);
+      }
       if (e.pointerType === "touch") {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (touches.size === 2) {
+          cancelPress();
+          tapStart = null;
           onPointerUp(e); // termina el arrastre que empezó el primer dedo
           pinch = pinchState();
           touchLocked = true;
@@ -11856,6 +11981,10 @@ class InputController {
       onPointerDown(e);
     };
     const touchMove = (e) => {
+      if (tapStart && isTouchLike(e) && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 10) {
+        cancelPress();
+        tapStart = null; // es un arrastre, no un toque
+      }
       if (e.pointerType === "touch" && touches.has(e.pointerId)) {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (pinch && touches.size >= 2 && this.renderer) {
@@ -11873,6 +12002,22 @@ class InputController {
       onPointerMove(e);
     };
     const touchUp = (e) => {
+      cancelPress();
+      if (isTouchLike(e) && tapStart && e.type === "pointerup") {
+        const now = performance.now();
+        const quick = now - tapStart.t < 350;
+        if (quick && lastTap && now - lastTap.t < 380 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+          // Doble toque: se completa el gesto normal y se abren las propiedades del objeto
+          lastTap = null;
+          tapStart = null;
+          if (e.pointerType === "touch") touches.delete(e.pointerId);
+          onPointerUp(e);
+          openProps(e.clientX, e.clientY);
+          return;
+        }
+        lastTap = quick ? { x: e.clientX, y: e.clientY, t: now } : null;
+        tapStart = null;
+      }
       if (e.pointerType === "touch") {
         touches.delete(e.pointerId);
         if (touches.size < 2) pinch = null;
@@ -11885,7 +12030,11 @@ class InputController {
     };
 
     c.addEventListener("pointerdown", touchDown);
-    c.addEventListener("dblclick", onDblClick);
+    // dblclick nativo (ratón, Android): se ignora si el doble toque ya lo atendió
+    c.addEventListener("dblclick", (e) => {
+      if (performance.now() - lastSynth < 600) return;
+      onDblClick(e);
+    });
     window.addEventListener("pointermove", touchMove);
     window.addEventListener("pointerup", touchUp);
     window.addEventListener("pointercancel", touchUp);
@@ -11907,6 +12056,208 @@ class InputController {
  */
 
 
+/**
+ * Texto de un ángulo expresado en múltiplos de π: fracción simple si lo es (π/9, −2π/3, π), si no «0.1234π»
+ */
+function piText(v) {
+  const x = parseFloat(v);
+  if (!isFinite(x)) return String(v);
+  if (Math.abs(x) < 5e-5) return "0";
+  for (let d = 1; d <= 12; d++) {
+    const nmr = Math.round(x * d);
+    if (nmr !== 0 && Math.abs(x * d - nmr) < 5e-4 * d) {
+      const g = gcd(Math.abs(nmr), d);
+      const a = nmr / g, b = d / g;
+      const num = a === 1 ? "π" : a === -1 ? "−π" : `${a < 0 ? "−" : ""}${Math.abs(a)}π`;
+      return b === 1 ? num : `${num}/${b}`;
+    }
+  }
+  return `${x.toFixed(4).replace("-", "−")}π`;
+}
+function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+
+// Nombres claros y explicación de cada magnitud (para quien no sabe física)
+const COLUMN_NAMES = {
+  "t (s)": [
+    "t (s)",
+    "Tiempo transcurrido desde el inicio."
+  ],
+  "E_cinética (J)": [
+    "Energía cinética (J)",
+    "Energía por estar en movimiento: crece con la rapidez (½·m·v²)."
+  ],
+  "E_potencial (J)": [
+    "Energía potencial (J)",
+    "Energía por la altura: crece cuanto más arriba está (m·g·h)."
+  ],
+  "E_mecánica (J)": [
+    "Energía mecánica (J)",
+    "Cinética + potencial. Sin rozamiento se mantiene constante."
+  ],
+  "E_disipada (J)": [
+    "Energía perdida (J)",
+    "Energía convertida en calor por rozamiento, amortiguamiento o choques."
+  ],
+  "E_mec + E_dis (J)": [
+    "Energía total (J)",
+    "Mecánica + perdida: siempre constante (conservación de la energía)."
+  ],
+  "E_elástica (J)": [
+    "Energía elástica (J)",
+    "Energía guardada en el resorte al estirarlo o comprimirlo (½·k·Δx²)."
+  ],
+  "E_gravitatoria (J)": [
+    "Energía por la altura (J)",
+    "Energía potencial gravitatoria de la masa (m·g·h)."
+  ],
+  "h (m)": [
+    "Altura h (m)",
+    "Altura sobre el nivel cero de energía."
+  ],
+  "X (m)": [
+    "Posición x (m)",
+    "Posición horizontal (positiva hacia la derecha)."
+  ],
+  "Y (m)": [
+    "Posición y (m)",
+    "Posición vertical (positiva hacia arriba)."
+  ],
+  "|v| (m/s)": [
+    "Rapidez (m/s)",
+    "Qué tan rápido va, sin importar hacia dónde (siempre positiva)."
+  ],
+  "Rapidez v (m/s)": [
+    "Rapidez (m/s)",
+    "Qué tan rápido va, sin importar hacia dónde (siempre positiva)."
+  ],
+  "v_x (m/s)": [
+    "Velocidad horizontal v_x (m/s)",
+    "Velocidad hacia la derecha (+) o hacia la izquierda (−)."
+  ],
+  "v_y (m/s)": [
+    "Velocidad vertical v_y (m/s)",
+    "Velocidad hacia arriba (+) o hacia abajo (−)."
+  ],
+  "a_x (m/s²)": [
+    "Aceleración horizontal a_x (m/s²)",
+    "Cuánto cambia la velocidad horizontal cada segundo, con su sentido (+ derecha, − izquierda)."
+  ],
+  "a_y (m/s²)": [
+    "Aceleración vertical a_y (m/s²)",
+    "Cuánto cambia la velocidad vertical cada segundo, con su sentido (+ arriba, − abajo). En caída libre vale −9.81."
+  ],
+  "v_t (m/s)": [
+    "Velocidad tangencial v_t (m/s)",
+    "Tangencial: velocidad a lo largo de la trayectoria del péndulo, con sentido (+ hacia la derecha, − hacia la izquierda en la parte baja)."
+  ],
+  "ω (rad/s)": [
+    "Velocidad de giro ω (rad/s)",
+    "Qué tan rápido gira alrededor del punto de suspensión, con sentido."
+  ],
+  "a_t (m/s²)": [
+    "Aceleración tangencial a_t (m/s²)",
+    "Tangencial: va a lo largo de la trayectoria y hace ir más rápido o más lento. Siempre empuja hacia el centro del balanceo: es cero abajo y máxima en los extremos."
+  ],
+  "a_c (m/s²)": [
+    "Aceleración centrípeta a_c (m/s²)",
+    "Centrípeta: apunta hacia el punto de suspensión y no cambia la rapidez, sólo dobla la trayectoria. Es máxima abajo y cero en los extremos (v²/L)."
+  ],
+  "s (m)": [
+    "Posición en el riel s (m)",
+    "Distancia recorrida a lo largo del riel desde su centro."
+  ],
+  "v_s (m/s)": [
+    "Velocidad en el riel v_s (m/s)",
+    "Velocidad a lo largo del riel, con sentido."
+  ],
+  "a_s (m/s²)": [
+    "Aceleración en el riel a_s (m/s²)",
+    "Cuánto cambia la velocidad a lo largo del riel cada segundo, con sentido."
+  ],
+  "Ángulo θ (°)": [
+    "Ángulo θ (°)",
+    "Inclinación respecto de la vertical: + a la derecha, − a la izquierda."
+  ],
+  "Tensión T (N)": [
+    "Tensión de la cuerda T (N)",
+    "Fuerza con que la cuerda o varilla tira de la masa."
+  ],
+  "p_x (kg·m/s)": [
+    "Momento horizontal p_x (kg·m/s)",
+    "Cantidad de movimiento horizontal total (masa × velocidad). Sin fuerzas externas se conserva."
+  ],
+  "p_y (kg·m/s)": [
+    "Momento vertical p_y (kg·m/s)",
+    "Cantidad de movimiento vertical total (masa × velocidad)."
+  ],
+  "|v|_media (m/s)": [
+    "Rapidez media (m/s)",
+    "Promedio de la rapidez de todos los cuerpos."
+  ],
+  "Long. L (m)": [
+    "Longitud L (m)",
+    "Longitud actual del elemento."
+  ],
+  "Longitud L (m)": [
+    "Longitud L (m)",
+    "Longitud total de la cuerda."
+  ],
+  "Deform. Δx (m)": [
+    "Estiramiento Δx (m)",
+    "Cuánto está estirado (+) o comprimido (−) el resorte respecto de su longitud natural."
+  ],
+  "Fuerza |F| (N)": [
+    "Fuerza del resorte (N)",
+    "Fuerza que hace el resorte (ley de Hooke: F = k·Δx)."
+  ],
+  "Fuerza F (N)": [
+    "Fuerza del amortiguador (N)",
+    "Fuerza que frena el movimiento (F = c·v)."
+  ],
+  "v_rel (m/s)": [
+    "Velocidad relativa (m/s)",
+    "Qué tan rápido se acercan o alejan los extremos del amortiguador."
+  ],
+  "Potencia disipada (W)": [
+    "Potencia perdida (W)",
+    "Energía convertida en calor cada segundo."
+  ],
+  "x_cm (m)": [
+    "Centro de masas x_cm (m)",
+    "Posición horizontal del centro de masas del sistema (el «punto promedio» ponderado por las masas)."
+  ],
+  "y_cm (m)": [
+    "Centro de masas y_cm (m)",
+    "Posición vertical del centro de masas del sistema."
+  ],
+    "Estado": [
+    "Estado",
+    "Si la cuerda está tensa o floja."
+  ]
+};
+
+/**
+ * Guarda un archivo generado en el navegador: en móviles (y la app) abre el menú de compartir del sistema
+ * si admite archivos; en el resto, lo descarga.
+ */
+function saveFile(blob, fileName, mime = blob.type) {
+  try {
+    const file = new File([blob], fileName, { type: mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      navigator.share({ files: [file], title: fileName }).catch(() => {});
+      return;
+    }
+  } catch (e) { /* sin Web Share: descarga normal */ }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.setAttribute("download", fileName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 class DataTableManager {
   constructor(engine, input, app) {
     this.engine = engine;
@@ -11915,6 +12266,12 @@ class DataTableManager {
 
     this.isOpen = false;
     this.isRecording = false;
+    // Unidad de los ángulos en la tabla y la gráfica: "deg" (grados), "rad" (radianes) o "pi" (múltiplos de π rad)
+    this.angleUnit = "deg";
+    try {
+      const u = localStorage.getItem("lab.angleUnit");
+      if (u === "rad" || u === "pi") this.angleUnit = u;
+    } catch (e) { /* sin almacenamiento */ }
     this.dtSample = 0.10; // Salto temporal por defecto (100 ms)
     this.nextSampleTime = 0.0;
     this.selectedTargetId = "system"; // "system" | entity.id
@@ -11965,6 +12322,9 @@ class DataTableManager {
     if (btnClose) {
       btnClose.addEventListener("click", () => this.close());
     }
+    document.querySelectorAll(".angle-unit .preset-btn").forEach((b) => b.addEventListener("click", () => this.setAngleUnit(b.dataset.unit)));
+    const btnCopy = document.getElementById("btn-table-copy");
+    if (btnCopy) btnCopy.addEventListener("click", () => this.copyToClipboard());
 
     if (btnToolTable) {
       btnToolTable.addEventListener("click", () => this.toggle());
@@ -11973,6 +12333,7 @@ class DataTableManager {
     if (this.targetSelect) {
       this.targetSelect.addEventListener("change", (e) => {
         this.selectedTargetId = e.target.value;
+        if (this.app && this.app.updateMeasureHighlight) this.app.updateMeasureHighlight();
         this.updateColumns();
         // Si hay historial grabado, re-tabular automáticamente con el nuevo target
         if (this.engine.history && this.engine.history.length > 1) {
@@ -12050,6 +12411,7 @@ class DataTableManager {
     this.panel.style.zIndex = "40";
 
     this.updateTargetList();
+    if (this.app && this.app.updateMeasureHighlight) this.app.updateMeasureHighlight();
 
     // Si la tabla está vacía y hay historial acumulado, tabularlo automáticamente
     if (this.rows.length === 0 && this.engine.history && this.engine.history.length > 10) {
@@ -12063,6 +12425,7 @@ class DataTableManager {
     this.panel.classList.add("is-hidden");
     const btnToolTable = document.getElementById("btn-tool-table");
     if (btnToolTable) btnToolTable.classList.remove("active");
+    if (this.app && this.app.updateMeasureHighlight) this.app.updateMeasureHighlight();
   }
 
   toggle() {
@@ -12076,100 +12439,340 @@ class DataTableManager {
   updateTargetList() {
     if (!this.targetSelect) return;
     const currentVal = this.selectedTargetId;
-    this.targetSelect.innerHTML = "";
-
-    // 1. Opción general de sistema
-    const optSys = document.createElement("option");
-    optSys.value = "system";
-    optSys.textContent = "Todo el Sistema (Energía, Rapidez y Trabajo)";
-    this.targetSelect.appendChild(optSys);
-
-    // 2. Nodos individuales
-    for (let i = 0; i < this.engine.nodes.length; i++) {
-      const node = this.engine.nodes[i];
-      const opt = document.createElement("option");
-      opt.value = node.id;
-      if (node.type === "slider") {
-        opt.textContent = `Riel: ${node.label || "Riel"} [m = ${node.mass.toFixed(1)} kg]`;
-      } else if (node.type === "body") {
-        opt.textContent = `Masa: ${node.label || "m"} [m = ${node.mass.toFixed(2)} kg${node.charge ? `, q = ${node.charge.toFixed(0)} µC` : ""}]`;
-      } else if (node.type === "anchor") {
-        opt.textContent = `Soporte Fijo: ${node.label || "Soporte"}`;
-      } else if (node.type === "pulley") {
-        opt.textContent = node.isStatic
-          ? `Polea Fija: ${node.label || "Polea"}`
-          : `Polea Móvil: ${node.label || "Polea"} [m = ${node.mass.toFixed(1)} kg]`;
-      } else if (node.type === "charge") {
-        opt.textContent = `Carga fija [Q = ${node.charge.toFixed(0)} µC]`;
-      } else if (node.type === "attractor") {
-        opt.textContent = `Astro central [M = ${node.massKg.toExponential(1)} kg]`;
-      } else {
-        opt.textContent = `Nodo: ${node.id}`;
-      }
-      this.targetSelect.appendChild(opt);
-    }
-
-    // 3. Conectores individuales
-    const ppm = this.engine.pixelsPerMeter || 100;
-    for (let i = 0; i < this.engine.connectors.length; i++) {
-      const conn = this.engine.connectors[i];
-      const opt = document.createElement("option");
-      opt.value = conn.id;
-      if (conn.type === "spring") {
-        opt.textContent = `Resorte [k = ${conn.stiffness.toFixed(0)} N/m, L₀ = ${(conn.restLength / ppm).toFixed(2)} m]`;
-      } else if (conn.type === "rod") {
-        const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
-        opt.textContent = isPendulum ? `Péndulo (Varilla) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Varilla Rígida [L = ${(conn.length / ppm).toFixed(2)} m]`;
-      } else if (conn.type === "rope") {
-        const numP = conn.pulleyNodes ? conn.pulleyNodes.length : (conn.pulleyNode ? 1 : 0);
-        if (numP > 0) {
-          opt.textContent = `Cuerda (${numP} polea${numP !== 1 ? 's' : ''}) [L = ${(conn.length / ppm).toFixed(2)} m]`;
-        } else {
-          const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
-          opt.textContent = isPendulum ? `Péndulo (Cuerda) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Cuerda Inelástica [L = ${(conn.length / ppm).toFixed(2)} m]`;
-        }
-      } else if (conn.type === "pulley_rope") {
-        opt.textContent = `Cuerda de Polea [L = ${(conn.length / ppm).toFixed(2)} m]`;
-      } else if (conn.type === "damper") {
-        opt.textContent = `Amortiguador [c = ${conn.coefficient.toFixed(1)} N·s/m]`;
-      } else {
-        opt.textContent = `Conector: ${conn.id}`;
-      }
-      this.targetSelect.appendChild(opt);
-    }
-
-    // 4. Instrumentos con magnitudes propias (cuerda tensa)
-    for (const inst of (this.engine.instruments || [])) {
-      if (!inst.getValues) continue;
-      const opt = document.createElement("option");
-      opt.value = inst.id;
-      opt.textContent = `${inst.label || inst.type} [${inst.id}]`;
-      this.targetSelect.appendChild(opt);
-    }
-
-    // Restaurar selección previa si existe
-    const hasCurrent = Array.from(this.targetSelect.options).some(o => o.value === currentVal);
-    if (hasCurrent) {
-      this.targetSelect.value = currentVal;
-      this.selectedTargetId = currentVal;
-    } else {
-      this.targetSelect.value = "system";
-      this.selectedTargetId = "system";
-    }
-
+    const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const cat = this.catalog();
+    let html = `<optgroup label="General"><option value="system">${cat.systems.length > 1 ? "Todo (todos los sistemas)" : "Todo el conjunto"}</option></optgroup>`;
+    const group = (label, items) => {
+      if (!items.length) return;
+      html += `<optgroup label="${label}">` + items.map((it) => `<option value="${it.id}">${esc(it.name)}</option>`).join("") + "</optgroup>";
+    };
+    group("Sistemas", cat.systems);
+    group("Objetos", cat.objects);
+    group("Conectores", cat.connectors);
+    group("Instrumentos", cat.instruments);
+    this.targetSelect.innerHTML = html;
+    const has = Array.from(this.targetSelect.options).some((o) => o.value === currentVal);
+    this.selectedTargetId = has ? currentVal : "system";
+    this.targetSelect.value = this.selectedTargetId;
     this.updateColumns();
+    if (this.app && this.app.updateMeasureHighlight) this.app.updateMeasureHighlight();
   }
 
+  /* ---------------- Catálogo de lo que se puede medir: sistemas, objetos, conectores ---------------- */
+
+  /**
+   * Sistemas: grupos de objetos móviles unidos entre sí por conectores (cuerdas, varillas, resortes,
+   * amortiguadores, poleas). Los soportes y cargas fijas son el entorno: no unen sistemas distintos.
+   */
+  findSystems() {
+    const E = this.engine;
+    const dyn = (n) => n && !n.isStatic;
+    const parent = new Map();
+    for (const n of E.nodes) if (dyn(n)) parent.set(n, n);
+    const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    const connNodes = (c) => [c.nodeA, c.nodeB, c.pulleyNode, ...(c.nodes || []), ...(c.pulleyNodes || [])].filter(Boolean);
+    for (const c of E.connectors) {
+      const ns = [...new Set(connNodes(c))].filter(dyn);
+      for (let i = 1; i < ns.length; i++) { const ra = find(ns[0]), rb = find(ns[i]); if (ra !== rb) parent.set(ra, rb); }
+    }
+    const groups = new Map();
+    for (const n of parent.keys()) { const r = find(n); if (!groups.has(r)) groups.set(r, { nodes: [], conns: [] }); groups.get(r).nodes.push(n); }
+    for (const c of E.connectors) {
+      const d = connNodes(c).find(dyn);
+      if (d && groups.has(find(d))) groups.get(find(d)).conns.push(c);
+    }
+    const out = [...groups.values()].filter((g) => g.conns.length > 0);
+    const cx = (g) => Math.min(...g.nodes.map((n) => n.position.x));
+    out.sort((x, y) => cx(x) - cx(y));
+    out.forEach((g, i) => {
+      g.id = "sys:" + g.nodes.map((n) => n.id).sort()[0];
+      g.kind = this.systemKind(g);
+      g.name = `Sistema ${i + 1}: ${g.kind}`;
+    });
+    return out;
+  }
+
+  /** Nombre descriptivo de un sistema según lo que contiene */
+  systemKind(g) {
+    const bodies = g.nodes.filter((n) => n.type === "body").length;
+    const t = (ty) => g.conns.filter((c) => c.type === ty).length;
+    const pulleys = g.conns.filter((c) => c.type === "pulley_rope" || (c.pulleyNodes && c.pulleyNodes.length)).length;
+    const links = t("rod") + t("rope") - g.conns.filter((c) => c.type === "rope" && c.pulleyNodes && c.pulleyNodes.length).length;
+    const springs = t("spring"), dampers = t("damper");
+    const touchesFixed = g.conns.some((c) => [c.nodeA, c.nodeB].some((n) => n && n.isStatic));
+    let kind;
+    if (pulleys) kind = bodies === 2 && pulleys === 1 ? "Máquina de Atwood" : "Sistema de poleas";
+    else if (springs && !links) kind = dampers ? "Masa–resorte amortiguado" : bodies === 1 ? "Masa–resorte" : "Masas y resortes";
+    else if (links && !springs && touchesFixed) kind = bodies === 1 ? "Péndulo" : bodies === 2 ? "Péndulo doble" : `Péndulo de ${bodies} masas`;
+    else kind = "Masas unidas";
+    const parts = [];
+    parts.push(`${bodies} masa${bodies !== 1 ? "s" : ""}`);
+    const ropes = t("rope") - g.conns.filter((c) => c.type === "rope" && c.pulleyNodes && c.pulleyNodes.length).length;
+    const rods = t("rod");
+    if (ropes) parts.push(`${ropes} cuerda${ropes !== 1 ? "s" : ""}`);
+    if (rods) parts.push(`${rods} varilla${rods !== 1 ? "s" : ""}`);
+    if (springs) parts.push(`${springs} resorte${springs !== 1 ? "s" : ""}`);
+    if (dampers) parts.push(`${dampers} amortiguador${dampers !== 1 ? "es" : ""}`);
+    if (pulleys) parts.push(`${pulleys} cuerda${pulleys !== 1 ? "s" : ""} con polea`);
+    return `${kind} (${parts.join(", ")})`;
+  }
+
+  /**
+   * Catálogo con nombres únicos: si hay varios del mismo tipo se numeran de izquierda a derecha
+   * (Masa 1, Masa 2...). Si el objeto tiene rótulo propio (A, B, planeta...) se usa.
+   */
+  catalog() {
+    const E = this.engine;
+    const ppm = E.pixelsPerMeter || 100;
+    const byX = (a, b) => (a.x - b.x) || (a.y - b.y);
+    const numbered = (items) => {
+      const counts = {};
+      for (const it of items) counts[it.base] = (counts[it.base] || 0) + 1;
+      const seen = {};
+      items.sort(byX);
+      for (const it of items) {
+        seen[it.base] = (seen[it.base] || 0) + 1;
+        const own = it.own && it.own.toLowerCase() !== it.base.toLowerCase() ? it.own : "";
+        const nm = own ? `${it.base} ${own}` : counts[it.base] > 1 ? `${it.base} ${seen[it.base]}` : it.base;
+        it.short = nm;
+        it.name = it.info ? `${nm} [${it.info}]` : nm;
+      }
+      return items;
+    };
+    const ownLabel = (n) => (n.label && !/^(masa|m|proyectil|soporte|polea.*)$/i.test(n.label) ? n.label : "");
+    const objects = numbered(E.nodes.map((n) => {
+      let base = "Objeto", info = "";
+      if (n.type === "body") {
+        base = n.charge ? (n.mass < 0.1 ? "Partícula" : "Esfera cargada") : "Masa";
+        if (n.isProjectile) base = "Proyectil";
+        info = `${n.mass < 0.1 ? (n.mass * 1000).toFixed(1) + " g" : n.mass.toFixed(2) + " kg"}${n.charge ? `, ${n.charge > 0 ? "+" : ""}${n.charge.toFixed(0)} µC` : ""}${n.pinned ? ", fija" : ""}`;
+      } else if (n.type === "anchor") base = "Soporte";
+      else if (n.type === "slider") { base = n.isMotorized ? "Riel motorizado" : "Riel"; info = `${n.mass.toFixed(1)} kg`; }
+      else if (n.type === "pulley") { base = n.isStatic ? "Polea fija" : "Polea móvil"; if (!n.isStatic) info = `${n.mass.toFixed(1)} kg`; }
+      else if (n.type === "charge") { base = "Carga fija"; info = `${n.charge > 0 ? "+" : ""}${n.charge.toFixed(0)} µC`; }
+      else if (n.type === "attractor") base = "Astro";
+      return { id: n.id, base, own: n.type === "body" ? ownLabel(n) : "", info, x: n.position.x, y: n.position.y, nodes: [n] };
+    }));
+    const connectors = numbered(E.connectors.map((c) => {
+      const a = c.nodeA, b = c.nodeB;
+      const mid = a && b ? { x: (a.position.x + b.position.x) / 2, y: (a.position.y + b.position.y) / 2 } : { x: 0, y: 0 };
+      const pend = (a && a.isStatic) || (b && b.isStatic);
+      let base = "Conector", info = "";
+      const L = ((c.length || 0) / ppm).toFixed(2);
+      if (c.type === "spring") { base = "Resorte"; info = `k = ${c.stiffness.toFixed(0)} N/m`; }
+      else if (c.type === "damper") { base = "Amortiguador"; info = `c = ${c.coefficient.toFixed(1)} N·s/m`; }
+      else if (c.type === "pulley_rope" || (c.pulleyNodes && c.pulleyNodes.length)) { base = "Cuerda con polea"; info = `L = ${L} m`; }
+      else if (c.type === "rod") { base = pend ? "Péndulo (varilla)" : "Varilla"; info = `L = ${L} m`; }
+      else if (c.type === "rope") { base = pend ? "Péndulo (cuerda)" : "Cuerda"; info = `L = ${L} m`; }
+      return { id: c.id, base, own: "", info, x: mid.x, y: mid.y, nodes: [a, b, ...(c.pulleyNodes || [])].filter(Boolean) };
+    }));
+    const instruments = numbered((E.instruments || []).filter((i) => i.getValues && !i.hidden).map((i) => ({
+      id: i.id, base: i.label || i.type, own: "", info: "", x: i.x0 !== undefined ? i.x0 : (i.position ? i.position.x : 0), y: 0, nodes: []
+    })));
+    const systems = this.findSystems().map((g) => ({ id: g.id, name: g.name, short: `Sistema ${g.name.split(":")[0].replace("Sistema ", "")}`, nodes: g.nodes, group: g }));
+    this._catalog = { systems, objects, connectors, instruments };
+    return this._catalog;
+  }
+
+  /** Nodos y nombre corto de un objetivo (para resaltarlo en el lienzo) */
+  targetInfo(id) {
+    const cat = this._catalog || this.catalog();
+    for (const list of [cat.systems, cat.objects, cat.connectors]) {
+      const it = list.find((x) => x.id === id);
+      if (it) return { nodes: it.nodes, label: it.short || it.name };
+    }
+    return null;
+  }
+
+  /** Sistema (grupo de nodos y conectores) a partir de su id «sys:...» */
+  systemById(id) {
+    return this.findSystems().find((g) => g.id === id) || null;
+  }
+
+  /**
+   * Magnitudes de un sistema a partir de un proveedor de estado (vivo o fotograma del historial):
+   * energía cinética, potencial (gravitatoria + elástica de sus resortes + eléctrica/orbital con las
+   * cargas y astros fijos y entre sus propias cargas), mecánica, momento, centro de masas y rapidez media.
+   */
+  systemValues(g, stateOf) {
+    const E = this.engine;
+    const ppm = E.pixelsPerMeter;
+    const rf = E.referenceFrame;
+    const gval = E.gravityVal || 0;
+    const K = 8.9875517923e9, MICRO = 1e-6;
+    let ek = 0, ep = 0, px = 0, py = 0, mt = 0, xs = 0, ys = 0, vsum = 0, nb = 0;
+    const inSys = new Set(g.nodes);
+    for (const n of g.nodes) {
+      if (n.isStatic || !isFinite(n.mass)) continue;
+      const st = stateOf(n);
+      if (!st) continue;
+      const v = Math.hypot(st.vx, st.vy) / ppm;
+      ek += 0.5 * n.mass * v * v;
+      ep += n.mass * gval * (rf ? rf.getGravitationalHeight(st.y) : -st.y / ppm);
+      px += (n.mass * st.vx) / ppm;
+      py += (-n.mass * st.vy) / ppm;
+      mt += n.mass;
+      xs += n.mass * (rf ? rf.toPhysicalX(st.x) : st.x / ppm);
+      ys += n.mass * (rf ? rf.toPhysicalY(st.y) : -st.y / ppm);
+      vsum += v;
+      nb++;
+    }
+    for (const c of g.conns) {
+      if (c.type !== "spring") continue;
+      const a = stateOf(c.nodeA), b = stateOf(c.nodeB);
+      if (!a || !b) continue;
+      const dx = (Math.hypot(b.x - a.x, b.y - a.y) - c.restLength) / ppm;
+      ep += 0.5 * c.stiffness * dx * dx;
+    }
+    // Interacción eléctrica (con cargas fijas y entre cargas del sistema) y orbital (astros fijos)
+    const charged = E.nodes.filter((n) => n.charge && (inSys.has(n) || n.isStatic));
+    for (let i = 0; i < charged.length; i++) {
+      for (let j = i + 1; j < charged.length; j++) {
+        const a = charged[i], b = charged[j];
+        if (a.isStatic && b.isStatic) continue;
+        const sa = stateOf(a), sb = stateOf(b);
+        if (!sa || !sb) continue;
+        const r = Math.max(Math.hypot(sb.x - sa.x, sb.y - sa.y), (a.radius || 10) + (b.radius || 10)) / ppm;
+        ep += (K * a.charge * MICRO * b.charge * MICRO) / r;
+      }
+    }
+    for (const at of E.nodes.filter((n) => n.type === "attractor")) {
+      const sa = stateOf(at);
+      for (const n of g.nodes) {
+        if (n.isStatic) continue;
+        const sn = stateOf(n);
+        if (!sa || !sn) continue;
+        const r = Math.max(Math.hypot(sn.x - sa.x, sn.y - sa.y), (at.radius || 10) + (n.radius || 10)) / ppm;
+        ep += (-at.mu * n.mass) / r;
+      }
+    }
+    return { ek, ep, em: ek + ep, px, py, xcm: mt ? xs / mt : null, ycm: mt ? ys / mt : null, vavg: nb ? vsum / nb : 0 };
+  }
+
+  /** Fila de un sistema con el formato de la tabla */
+  systemRow(g, stateOf, t) {
+    const v = this.systemValues(g, stateOf);
+    const f = (x, d = 3) => (x === null || !isFinite(x) ? "—" : (Math.abs(x) < Math.pow(10, -d) / 2 ? 0 : x).toFixed(d));
+    return { t: t.toFixed(2), ek: f(v.ek), ep: f(v.ep), em: f(v.em), px: f(v.px), py: f(v.py), xcm: f(v.xcm), ycm: f(v.ycm), vavg: f(v.vavg) };
+  }
+
+  /**
+   * Columnas visibles: el usuario elige qué magnitudes medir (t siempre se incluye). La elección se
+   * recuerda por tipo de objeto (masa, resorte, péndulo, sistema...) en este navegador.
+   */
   updateColumns() {
-    this.columns = this.getColumnsFor(this.selectedTargetId);
+    this.allColumns = this.getColumnsFor(this.selectedTargetId);
+    this.colKind = this.allColumns.map((c) => c.key).join(",");
+    if (!this.hiddenCols) {
+      try { this.hiddenCols = JSON.parse(localStorage.getItem("lab.tableHiddenCols") || "{}"); } catch (e) { this.hiddenCols = {}; }
+    }
+    const hidden = new Set(this.hiddenCols[this.colKind] || []);
+    this.columns = this.allColumns.filter((c) => c.key === "t" || !hidden.has(c.key));
+    this.renderColumnPicker();
     this.renderHeader();
+    this.syncAngleUI();
+    if (this.rows && this.rows.length && this.renderFullTable) this.renderFullTable();
+  }
+
+  /** Fichas para activar/desactivar cada magnitud de la tabla */
+  renderColumnPicker() {
+    const box = document.getElementById("table-cols");
+    if (!box) return;
+    const hidden = new Set(this.hiddenCols[this.colKind] || []);
+    box.innerHTML = "";
+    for (const c of this.allColumns) {
+      if (c.key === "t") continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "col-chip" + (hidden.has(c.key) ? "" : " active");
+      b.textContent = c.label.replace(/\s*\(.*\)\s*$/, "");
+      b.title = c.desc ? `${c.label}: ${c.desc}` : c.label;
+      b.addEventListener("click", () => {
+        const set = new Set(this.hiddenCols[this.colKind] || []);
+        if (set.has(c.key)) set.delete(c.key); else set.add(c.key);
+        this.hiddenCols[this.colKind] = [...set];
+        try { localStorage.setItem("lab.tableHiddenCols", JSON.stringify(this.hiddenCols)); } catch (e) { /* sin almacenamiento */ }
+        this.updateColumns();
+      });
+      box.appendChild(b);
+    }
   }
 
   /** Columnas (magnitudes) disponibles para un objetivo dado */
+  /** Columnas con nombres claros y una explicación en lenguaje sencillo (desc) */
   getColumnsFor(targetId) {
+    return this.getRawColumnsFor(targetId).map((c) => {
+      const n = COLUMN_NAMES[c.label];
+      const col = n ? { ...c, label: n[0], desc: n[1] } : c;
+      if (col.key === "angle" && this.angleUnit === "rad") col.label = "Ángulo θ (rad)";
+      if (col.key === "angle" && this.angleUnit === "pi") col.label = "Ángulo θ (× π rad)";
+      return col;
+    });
+  }
+
+  /** Ángulo (dado en grados) en la unidad elegida, como texto */
+  angleOut(deg) {
+    if (typeof deg !== "number" || !isFinite(deg)) return "—";
+    if (this.angleUnit === "rad") return ((deg * Math.PI) / 180).toFixed(4);
+    if (this.angleUnit === "pi") return (deg / 180).toFixed(4); // θ / π
+    return deg.toFixed(1);
+  }
+
+  /**
+   * Cambia la unidad de los ángulos (grados ↔ radianes) en la tabla y la gráfica, convirtiendo los
+   * datos ya registrados (no hace falta repetir el experimento)
+   */
+  setAngleUnit(unit) {
+    if (unit !== "deg" && unit !== "rad" && unit !== "pi") return;
+    if (unit === this.angleUnit) { this.syncAngleUI(); return; }
+    const perDeg = { deg: 1, rad: Math.PI / 180, pi: 1 / 180 }; // valor en la unidad por cada grado
+    const k = perDeg[unit] / perDeg[this.angleUnit];
+    this.angleUnit = unit;
+    try { localStorage.setItem("lab.angleUnit", unit); } catch (e) { /* sin almacenamiento */ }
+    for (const r of this.rows || []) {
+      if (typeof r._deg === "number") { r.angle = this.angleOut(r._deg); continue; }
+      const v = parseFloat(r.angle);
+      if (isFinite(v)) r.angle = (v * k).toFixed(unit === "deg" ? 1 : 4);
+    }
+    this.updateColumns();
+    const g = this.app && this.app.graph;
+    if (g) {
+      for (const p of g.points) if (p.v && typeof p.v.angle === "number") p.v.angle *= k;
+      g.updateVarOptions(false);
+      g.draw();
+    }
+    this.syncAngleUI();
+  }
+
+  /** Estado de los selectores «Ángulos: Grados / Radianes» y si se muestran (sólo si hay ángulos) */
+  syncAngleUI() {
+    document.querySelectorAll(".angle-unit .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.unit === this.angleUnit));
+    // Sólo cuando el ángulo se está usando: columna visible en la tabla / curva o eje X en la gráfica
+    const tHas = (this.columns || []).some((c) => c.key === "angle");
+    const tbl = document.getElementById("table-angle-unit");
+    if (tbl) tbl.classList.toggle("is-hidden", !tHas);
+    const g = this.app && this.app.graph;
+    const gr = document.getElementById("graph-angle-unit");
+    if (gr) gr.classList.toggle("is-hidden", !(g && (g.series.includes("angle") || g.xKey === "angle")));
+  }
+
+  getRawColumnsFor(targetId) {
     let columns;
     const instT = (this.engine.instruments || []).find((i) => i.id === targetId && i.getColumns);
     if (instT) return instT.getColumns();
+    if (typeof targetId === "string" && targetId.startsWith("sys:")) {
+      return [
+        { key: "t", label: "t (s)", align: "center" },
+        { key: "ek", label: "E_cinética (J)", align: "right" },
+        { key: "ep", label: "E_potencial (J)", align: "right" },
+        { key: "em", label: "E_mecánica (J)", align: "right" },
+        { key: "px", label: "p_x (kg·m/s)", align: "right" },
+        { key: "py", label: "p_y (kg·m/s)", align: "right" },
+        { key: "xcm", label: "x_cm (m)", align: "right" },
+        { key: "ycm", label: "y_cm (m)", align: "right" },
+        { key: "vavg", label: "|v|_media (m/s)", align: "right" }
+      ];
+    }
     if (targetId === "system") {
       columns = [
         { key: "t", label: "t (s)", align: "center" },
@@ -12192,6 +12795,7 @@ class DataTableManager {
             { key: "t", label: "t (s)", align: "center" },
             { key: "s", label: "s (m)", align: "right" },
             { key: "vs", label: "v_s (m/s)", align: "right" },
+            { key: "as", label: "a_s (m/s²)", align: "right" },
             { key: "x", label: "X (m)", align: "right" },
             { key: "y", label: "Y (m)", align: "right" },
             { key: "h", label: "h (m)", align: "right" },
@@ -12210,6 +12814,8 @@ class DataTableManager {
             { key: "vx", label: "v_x (m/s)", align: "right" },
             { key: "vy", label: "v_y (m/s)", align: "right" },
             { key: "v", label: "|v| (m/s)", align: "right" },
+            { key: "ax", label: "a_x (m/s²)", align: "right" },
+            { key: "ay", label: "a_y (m/s²)", align: "right" },
             { key: "ek", label: "E_cinética (J)", align: "right" },
             { key: "ep", label: "E_potencial (J)", align: "right" },
             { key: "em", label: "E_mecánica (J)", align: "right" }
@@ -12231,6 +12837,7 @@ class DataTableManager {
             { key: "dx", label: "Deform. Δx (m)", align: "right" },
             { key: "f", label: "Fuerza |F| (N)", align: "right" },
             { key: "ep", label: "E_elástica (J)", align: "right" },
+            { key: "epg", label: "E_gravitatoria (J)", align: "right" },
             { key: "ek", label: "E_cinética (J)", align: "right" },
             { key: "em", label: "E_mecánica (J)", align: "right" }
           ];
@@ -12248,6 +12855,10 @@ class DataTableManager {
             { key: "angle", label: "Ángulo θ (°)", align: "right" },
             { key: "h", label: "h (m)", align: "right" },
             { key: "v", label: "Rapidez v (m/s)", align: "right" },
+            { key: "vt", label: "v_t (m/s)", align: "right" },
+            { key: "w", label: "ω (rad/s)", align: "right" },
+            { key: "at", label: "a_t (m/s²)", align: "right" },
+            { key: "ac", label: "a_c (m/s²)", align: "right" },
             { key: "ek", label: "E_cinética (J)", align: "right" },
             { key: "ep", label: "E_potencial (J)", align: "right" },
             { key: "em", label: "E_mecánica (J)", align: "right" },
@@ -12269,7 +12880,7 @@ class DataTableManager {
     let html = "<tr>";
     for (const col of this.columns) {
       const style = col.align === "center" ? ' style="text-align:center;"' : "";
-      html += `<th${style}>${col.label}</th>`;
+      html += `<th${style}${col.desc ? ` title="${col.desc.replace(/"/g, "&quot;")}"` : ""}>${col.label}</th>`;
     }
     html += "</tr>";
     this.tableHead.innerHTML = html;
@@ -12342,6 +12953,11 @@ class DataTableManager {
       return Math.abs(val) < limit ? (0).toFixed(dec) : val.toFixed(dec);
     };
 
+    if (typeof targetId === "string" && targetId.startsWith("sys:")) {
+      const g = this.systemById(targetId);
+      if (!g) return null;
+      return this.systemRow(g, (n) => ({ x: n.position.x, y: n.position.y, vx: n.velocity.x, vy: n.velocity.y }), simTime);
+    }
     if (targetId === "system") {
       const tel = this.engine.calculateTelemetry();
       return {
@@ -12384,10 +13000,14 @@ class DataTableManager {
       if (node.type === "slider") {
         const sM = (node.s || 0) / ppm;
         const vsM = (node.sVel || 0) / ppm;
+        // Aceleración a lo largo del riel (con signo: positiva en el sentido en que crece s)
+        const dirS = node.getDir ? node.getDir() : { x: 1, y: 0 };
+        const asM = node.aMeasValid ? ((node.aMeasX || 0) * dirS.x + (node.aMeasY || 0) * dirS.y) / ppm : null;
         return {
           t: safeDec(simTime, 2),
           s: safeDec(sM, 3),
           vs: safeDec(vsM, 3),
+          as: asM === null ? "—" : safeDec(asM, 3),
           x: safeDec(xM, 3),
           y: safeDec(yM, 3),
           h: safeDec(hM, 3),
@@ -12405,6 +13025,9 @@ class DataTableManager {
           vx: safeDec(vPhys.x, 3),
           vy: safeDec(vPhys.y, 3),
           v: safeDec(vM, 3),
+          // Aceleración medida a = Δv/Δt (eje Y hacia arriba, como v_y)
+          ax: node.aMeasValid ? safeDec((node.aMeasX || 0) / ppm, 3) : "—",
+          ay: node.aMeasValid ? safeDec(-(node.aMeasY || 0) / ppm, 3) : "—",
           ek: safeDec(ek, 3),
           ep: safeDec(ep, 3),
           em: safeDec(em, 3)
@@ -12430,16 +13053,18 @@ class DataTableManager {
         const forceN = Math.abs(conn.currentForce !== undefined ? conn.currentForce : conn.stiffness * deltaX);
         const ep = 0.5 * conn.stiffness * deltaX * deltaX;
 
+        // E_mecánica = cinética + elástica + gravitatoria de las masas que se mueven (resorte vertical incluido)
         let ek = 0;
-        if (!conn.nodeA.isStatic) {
-          const vA = conn.nodeA.velocity.mag() / ppm;
-          ek += 0.5 * conn.nodeA.mass * vA * vA;
+        let epg = 0;
+        const gval = this.engine.gravityVal || 0;
+        for (const n of [conn.nodeA, conn.nodeB]) {
+          if (n.isStatic || !isFinite(n.mass)) continue;
+          const vN = n.velocity.mag() / ppm;
+          ek += 0.5 * n.mass * vN * vN;
+          const hN = rf ? rf.getGravitationalHeight(n.position.y) : -n.position.y / ppm;
+          epg += n.mass * gval * hN;
         }
-        if (!conn.nodeB.isStatic) {
-          const vB = conn.nodeB.velocity.mag() / ppm;
-          ek += 0.5 * conn.nodeB.mass * vB * vB;
-        }
-        const em = ek + ep;
+        const em = ek + ep + epg;
 
         return {
           t: safeDec(simTime, 2),
@@ -12447,6 +13072,7 @@ class DataTableManager {
           dx: (deltaX >= 0 ? `+${safeDec(deltaX, 3)}` : safeDec(deltaX, 3)),
           f: safeDec(forceN, 2),
           ep: safeDec(ep, 3),
+          epg: safeDec(epg, 3),
           ek: safeDec(ek, 3),
           em: safeDec(em, 3)
         };
@@ -12486,12 +13112,24 @@ class DataTableManager {
           tension = mass * (g * Math.cos(angleRad) + (vM * vM) / lengthM);
           if (conn.type === "rope" && tension < 0) tension = 0;
         }
+        // Componentes con signo en la dirección en que crece θ (e_θ = (cos θ, −sen θ) en pantalla):
+        // v_t = v·e_θ, ω = v_t / r, a_t = a·e_θ, a_c = v_t² / r (hacia el pivote)
+        const rM = Math.max(1e-6, Math.hypot(dxPx, dyPx) / ppm);
+        const eX = Math.cos(angleRad);
+        const eY = -Math.sin(angleRad);
+        const vt = (bob.velocity.x * eX + bob.velocity.y * eY) / ppm;
+        const at = bob.aMeasValid ? ((bob.aMeasX || 0) * eX + (bob.aMeasY || 0) * eY) / ppm : null;
 
         return {
           t: safeDec(simTime, 2),
-          angle: safeDec(angleDeg, 1),
+          angle: this.angleOut(angleDeg),
+          _deg: angleDeg, // valor exacto en grados (para cambiar de unidad sin perder precisión)
           h: safeDec(hM, 3),
           v: safeDec(vM, 3),
+          vt: safeDec(vt, 3),
+          w: safeDec(vt / rM, 3),
+          at: at === null ? "—" : safeDec(at, 3),
+          ac: safeDec((vt * vt) / rM, 3),
           ek: safeDec(ek, 3),
           ep: safeDec(ep, 3),
           em: safeDec(em, 3),
@@ -12540,9 +13178,9 @@ class DataTableManager {
     this.updateStatusInfo();
   }
 
-  extractValuesFromFrame(frame, displayTime) {
-    if (frame.instValues && frame.instValues.has(this.selectedTargetId)) {
-      return { ...frame.instValues.get(this.selectedTargetId), t: displayTime.toFixed(2) };
+  extractValuesFromFrame(frame, displayTime, targetId = this.selectedTargetId) {
+    if (frame.instValues && frame.instValues.has(targetId)) {
+      return { ...frame.instValues.get(targetId), t: displayTime.toFixed(2) };
     }
     const ppm = this.engine.pixelsPerMeter;
     const rf = this.engine.referenceFrame;
@@ -12555,7 +13193,16 @@ class DataTableManager {
       return Math.abs(val) < limit ? (0).toFixed(dec) : val.toFixed(dec);
     };
 
-    if (this.selectedTargetId === "system" && frame.tel) {
+    if (typeof targetId === "string" && targetId.startsWith("sys:")) {
+      const g = this.systemById(targetId);
+      if (!g) return null;
+      const byNode = new Map(frame.nodes.map((it) => [it.node, it]));
+      return this.systemRow(g, (n) => {
+        const it = byNode.get(n);
+        return it ? { x: it.x, y: it.y, vx: it.vx, vy: it.vy } : (n.isStatic ? { x: n.position.x, y: n.position.y, vx: 0, vy: 0 } : null);
+      }, displayTime);
+    }
+    if (targetId === "system" && frame.tel) {
       const ed = frame.diss || 0;
       return {
         t: safeDec(displayTime, 2),
@@ -12570,7 +13217,7 @@ class DataTableManager {
       };
     }
 
-    if (this.selectedTargetId === "system") {
+    if (targetId === "system") {
       let kineticEnergy = 0;
       let gravitationalEnergy = 0;
       let movingBodies = 0;
@@ -12614,7 +13261,7 @@ class DataTableManager {
       };
     }
 
-    const nodeItem = frame.nodes.find(n => n.node && n.node.id === this.selectedTargetId);
+    const nodeItem = frame.nodes.find(n => n.node && n.node.id === targetId);
     if (nodeItem) {
       const xM = rf ? rf.toPhysicalX(nodeItem.x) : (nodeItem.x / ppm);
       const yM = rf ? rf.toPhysicalY(nodeItem.y) : (nodeItem.y / ppm);
@@ -12643,10 +13290,13 @@ class DataTableManager {
       if (nodeItem.node && nodeItem.node.type === "slider") {
         const sM = (nodeItem.s !== null ? nodeItem.s : 0) / ppm;
         const vsM = (nodeItem.sVel !== null ? nodeItem.sVel : 0) / ppm;
+        const ang = nodeItem.railAngle !== undefined ? nodeItem.railAngle : (nodeItem.node.railAngle || 0);
+        const asM = nodeItem.av ? ((nodeItem.ax || 0) * Math.cos(ang) + (nodeItem.ay || 0) * Math.sin(ang)) / ppm : null;
         return {
           t: safeDec(displayTime, 2),
           s: safeDec(sM, 3),
           vs: safeDec(vsM, 3),
+          as: asM === null ? "—" : safeDec(asM, 3),
           x: safeDec(xM, 3),
           y: safeDec(yM, 3),
           h: safeDec(hM, 3),
@@ -12664,6 +13314,8 @@ class DataTableManager {
           vx: safeDec(vPhys.x, 3),
           vy: safeDec(vPhys.y, 3),
           v: safeDec(vM, 3),
+          ax: nodeItem.av ? safeDec((nodeItem.ax || 0) / ppm, 3) : "—",
+          ay: nodeItem.av ? safeDec(-(nodeItem.ay || 0) / ppm, 3) : "—",
           ek: safeDec(ek, 3),
           ep: safeDec(ep, 3),
           em: safeDec(em, 3)
@@ -12671,7 +13323,7 @@ class DataTableManager {
       }
     }
 
-    const conn = this.engine.connectors.find(c => c.id === this.selectedTargetId);
+    const conn = this.engine.connectors.find(c => c.id === targetId);
     if (conn) {
       if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
         const lM = (conn.length || 0) / ppm;
@@ -12710,17 +13362,16 @@ class DataTableManager {
           const ep = 0.5 * conn.stiffness * deltaX * deltaX;
 
           let ek = 0;
-          if (!nA.isStatic) {
-            const vA = Math.hypot(nA.vx, nA.vy) / ppm;
-            const massA = conn.nodeA ? conn.nodeA.mass : 2.0;
-            ek += 0.5 * massA * vA * vA;
+          let epg = 0;
+          const gval = this.engine.gravityVal || 0;
+          for (const [item, node] of [[nA, conn.nodeA], [nB, conn.nodeB]]) {
+            if (item.isStatic || !node || !isFinite(node.mass)) continue;
+            const vN = Math.hypot(item.vx, item.vy) / ppm;
+            ek += 0.5 * node.mass * vN * vN;
+            const hN = rf ? rf.getGravitationalHeight(item.y) : -item.y / ppm;
+            epg += node.mass * gval * hN;
           }
-          if (!nB.isStatic) {
-            const vB = Math.hypot(nB.vx, nB.vy) / ppm;
-            const massB = conn.nodeB ? conn.nodeB.mass : 2.0;
-            ek += 0.5 * massB * vB * vB;
-          }
-          const em = ek + ep;
+          const em = ek + ep + epg;
 
           return {
             t: safeDec(displayTime, 2),
@@ -12728,6 +13379,7 @@ class DataTableManager {
             dx: (deltaX >= 0 ? `+${safeDec(deltaX, 3)}` : safeDec(deltaX, 3)),
             f: safeDec(forceN, 2),
             ep: safeDec(ep, 3),
+            epg: safeDec(epg, 3),
             ek: safeDec(ek, 3),
             em: safeDec(em, 3)
           };
@@ -12756,12 +13408,22 @@ class DataTableManager {
             tension = mass * (g * Math.cos(angleRad) + (vM * vM) / lengthM);
             if (conn.type === "rope" && tension < 0) tension = 0;
           }
+          const rM = Math.max(1e-6, Math.hypot(dxPx, dyPx) / ppm);
+          const eX = Math.cos(angleRad);
+          const eY = -Math.sin(angleRad);
+          const vt = (bob.vx * eX + bob.vy * eY) / ppm;
+          const at = bob.av ? ((bob.ax || 0) * eX + (bob.ay || 0) * eY) / ppm : null;
 
           return {
             t: safeDec(displayTime, 2),
-            angle: safeDec(angleDeg, 1),
+            angle: this.angleOut(angleDeg),
+          _deg: angleDeg, // valor exacto en grados (para cambiar de unidad sin perder precisión)
             h: safeDec(hM, 3),
             v: safeDec(vM, 3),
+            vt: safeDec(vt, 3),
+            w: safeDec(vt / rM, 3),
+            at: at === null ? "—" : safeDec(at, 3),
+            ac: safeDec((vt * vt) / rM, 3),
             ek: safeDec(ek, 3),
             ep: safeDec(ep, 3),
             em: safeDec(em, 3),
@@ -12821,7 +13483,8 @@ class DataTableManager {
   buildRowCells(row) {
     let cells = "";
     for (const col of this.columns) {
-      const val = row[col.key] !== undefined ? row[col.key] : "—";
+      let val = row[col.key] !== undefined ? row[col.key] : "—";
+      if (col.key === "angle" && this.angleUnit === "pi") val = piText(val);
       const style = col.align === "center" ? ' style="text-align:center;"' : "";
       cells += `<td${style}>${val}</td>`;
     }
@@ -12854,11 +13517,45 @@ class DataTableManager {
     }
   }
 
-  exportCSV() {
-    if (this.rows.length === 0) {
-      alert("No hay datos en la tabla para exportar.");
-      return;
+  /** Texto de la tabla separado por tabuladores (se pega directo en una hoja de cálculo) */
+  toTSV() {
+    const lines = [this.columns.map((c) => c.label).join("\t")];
+    for (const row of this.rows) lines.push(this.columns.map((c) => (row[c.key] !== undefined ? row[c.key] : "")).join("\t"));
+    return lines.join("\n");
+  }
+
+  /** Mensaje breve en la barra de estado de la tabla (sin ventanas emergentes) */
+  flash(msg) {
+    const el = document.getElementById("table-time-range");
+    if (!el) return;
+    const prev = `Δt = ${this.dtSample.toFixed(2)} s`;
+    el.textContent = msg;
+    clearTimeout(this._flashT);
+    this._flashT = setTimeout(() => (el.textContent = prev), 1800);
+  }
+
+  async copyToClipboard() {
+    if (this.rows.length === 0) return this.flash("Tabla vacía");
+    const text = this.toTSV();
+    try {
+      await navigator.clipboard.writeText(text);
+      this.flash(`${this.rows.length} filas copiadas`);
+    } catch (e) {
+      // Respaldo para navegadores sin API de portapapeles
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand && document.execCommand("copy");
+      document.body.removeChild(ta);
+      this.flash(ok ? `${this.rows.length} filas copiadas` : "No se pudo copiar");
     }
+  }
+
+  exportCSV() {
+    if (this.rows.length === 0) return this.flash("Tabla vacía");
 
     const headers = this.columns.map(c => `"${c.label.replace(/"/g, '""')}"`);
     const csvLines = [headers.join(",")];
@@ -12872,16 +13569,10 @@ class DataTableManager {
     }
 
     const csvContent = csvLines.join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+    const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
     const targetName = this.selectedTargetId === "system" ? "sistema" : `objeto_${this.selectedTargetId}`;
-    link.setAttribute("href", url);
-    link.setAttribute("download", `datos_fisica_${targetName}_dt${this.dtSample.toFixed(2)}s.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const fileName = `datos_fisica_${targetName}_dt${this.dtSample.toFixed(2)}s.csv`;
+    saveFile(blob, fileName, "text/csv");
   }
 }
 
@@ -12891,10 +13582,20 @@ class DataTableManager {
    ========================================================================== */
 /**
  * ============================================================================
- * graph.js — Gráfica en tiempo real de magnitudes físicas frente al tiempo
- * Reutiliza las magnitudes de la tabla de datos (mismo objeto medido y unidades SI).
+ * graph.js — Gráfica en tiempo real de las magnitudes que elige el usuario
+ *
+ * - Objeto medido: el mismo catálogo que la tabla de datos (sistema, masas, resortes, péndulos...).
+ * - Eje Y: hasta 4 magnitudes a la vez, cada una con su color (fichas).
+ * - Eje X: el tiempo o cualquier otra magnitud (p. ej. v frente a x: diagrama de fase).
+ * - Al abrirla o cambiar de objeto se reconstruye con el historial ya simulado; luego se
+ *   amplía en vivo mientras corre la simulación. Cambiar las magnitudes no exige repetir nada:
+ *   cada muestra guarda todas las magnitudes del objeto.
  * ============================================================================
  */
+
+
+const SERIES_COLORS = ["#111111", "#1565c0", "#c62828", "#2e7d32"];
+const MAX_SERIES = 4;
 
 class GraphPanel {
   constructor(engine, tableManager) {
@@ -12902,20 +13603,22 @@ class GraphPanel {
     this.table = tableManager;
     this.isOpen = false;
     this.targetId = "system";
-    this.key1 = "em";
-    this.key2 = "";
-    this.points = [];
-    this.maxPoints = 3600;
+    this.series = ["em"]; // magnitudes del eje Y
+    this.xKey = "t"; // magnitud del eje X
+    this.points = []; // { t, v: { clave: número } }
+    this.maxPoints = 4000;
     this.sampleEvery = 2;
     this._stepCounter = 0;
+    this.cols = [];
+    this.labels = {};
   }
 
   initDOM() {
     this.panel = document.getElementById("graph-panel");
     this.canvas = document.getElementById("graph-canvas");
     this.targetSelect = document.getElementById("graph-target-select");
-    this.var1Select = document.getElementById("graph-var1-select");
-    this.var2Select = document.getElementById("graph-var2-select");
+    this.seriesBox = document.getElementById("graph-series");
+    this.xSelect = document.getElementById("graph-x-select");
     this.readout = document.getElementById("graph-readout");
     if (!this.panel || !this.canvas) return;
     this.ctx = this.canvas.getContext("2d");
@@ -12926,24 +13629,24 @@ class GraphPanel {
     if (btnTool) btnTool.addEventListener("click", () => (this.isOpen ? this.close() : this.open()));
     if (btnClose) btnClose.addEventListener("click", () => this.close());
     if (btnClear) btnClear.addEventListener("click", () => this.clear());
+    const btnCsv = document.getElementById("btn-graph-csv");
+    const btnPng = document.getElementById("btn-graph-png");
+    if (btnCsv) btnCsv.addEventListener("click", () => this.exportCSV());
+    if (btnPng) btnPng.addEventListener("click", () => this.exportPNG());
 
     if (this.targetSelect) {
       this.targetSelect.addEventListener("change", (e) => {
         this.targetId = e.target.value;
         this.updateVarOptions(true);
-        this.clear();
+        this.rebuildFromHistory();
+        this.highlight();
       });
     }
-    if (this.var1Select) {
-      this.var1Select.addEventListener("change", (e) => {
-        this.key1 = e.target.value;
-        this.clear();
-      });
-    }
-    if (this.var2Select) {
-      this.var2Select.addEventListener("change", (e) => {
-        this.key2 = e.target.value;
-        this.clear();
+    if (this.xSelect) {
+      this.xSelect.addEventListener("change", (e) => {
+        this.xKey = e.target.value;
+        if (this.table && this.table.syncAngleUI) this.table.syncAngleUI();
+        this.draw();
       });
     }
     this.updateTargetList();
@@ -12955,7 +13658,13 @@ class GraphPanel {
     const btn = document.getElementById("btn-tool-graph");
     if (btn) btn.classList.add("active");
     this.updateTargetList();
-    this.draw();
+    this.rebuildFromHistory();
+    this.highlight();
+  }
+
+  highlight() {
+    const app = this.table && this.table.app;
+    if (app && app.updateMeasureHighlight) app.updateMeasureHighlight();
   }
 
   close() {
@@ -12963,6 +13672,7 @@ class GraphPanel {
     if (this.panel) this.panel.classList.add("is-hidden");
     const btn = document.getElementById("btn-tool-graph");
     if (btn) btn.classList.remove("active");
+    this.highlight();
   }
 
   /** Copia la lista de objetos medibles desde la tabla de datos */
@@ -12975,31 +13685,100 @@ class GraphPanel {
     this.updateVarOptions(false);
   }
 
-  /** Selecciona el objetivo y la(s) magnitud(es) de forma programática (experimentos) */
+  /** Selección programática (experimentos): objeto y una o dos magnitudes frente al tiempo */
   setSelection(targetId, key1, key2 = "") {
     this.targetId = targetId;
     this.updateTargetList();
-    this.key1 = key1;
-    this.key2 = key2;
+    const keys = [key1, key2].filter((k) => k && this.labels[k]);
+    if (keys.length) this.series = keys;
+    this.xKey = "t";
     this.updateVarOptions(false);
     this.clear();
   }
 
+  /** Magnitudes numéricas disponibles para el objeto actual */
   updateVarOptions(resetKeys) {
-    if (!this.var1Select || !this.table) return;
-    const cols = this.table.getColumnsFor(this.targetId).filter((c) => c.key !== "t" && c.key !== "status");
-    const keys = cols.map((c) => c.key);
-    if (resetKeys || !keys.includes(this.key1)) this.key1 = keys.includes("em") ? "em" : (keys[0] || "");
-    if (resetKeys || (this.key2 && !keys.includes(this.key2))) this.key2 = "";
-    const opts = cols.map((c) => `<option value="${c.key}">${c.label}</option>`).join("");
-    this.var1Select.innerHTML = opts;
-    this.var1Select.value = this.key1;
-    if (this.var2Select) {
-      this.var2Select.innerHTML = `<option value="">— ninguna —</option>` + opts;
-      this.var2Select.value = this.key2;
-    }
+    if (!this.table) return;
+    this.cols = this.table.getColumnsFor(this.targetId).filter((c) => c.key !== "status");
     this.labels = {};
-    cols.forEach((c) => (this.labels[c.key] = c.label));
+    this.cols.forEach((c) => (this.labels[c.key] = c.label));
+    const keys = this.cols.map((c) => c.key).filter((k) => k !== "t");
+    this.series = (resetKeys ? [] : this.series).filter((k) => keys.includes(k));
+    if (this.series.length === 0) this.series = [keys.includes("em") ? "em" : keys[0]].filter(Boolean);
+    if (!(this.xKey === "t" || keys.includes(this.xKey))) this.xKey = "t";
+    this.renderSeriesChips();
+    if (this.table && this.table.syncAngleUI) setTimeout(() => this.table.syncAngleUI(), 0);
+    if (this.xSelect) {
+      this.xSelect.innerHTML = this.cols.map((c) => `<option value="${c.key}"${c.desc ? ` title="${c.desc.replace(/"/g, "&quot;")}"` : ""}>${c.label}</option>`).join("");
+      this.xSelect.value = this.xKey;
+    }
+  }
+
+  /**
+   * Eje Y: un desplegable por curva, con el mismo diseño que el eje X. La marca de color identifica
+   * la curva; «+ Añadir curva» agrega otra (hasta 4) y ✕ la quita (siempre queda una).
+   */
+  renderSeriesChips() {
+    if (!this.seriesBox) return;
+    if (this.table && this.table.syncAngleUI) setTimeout(() => this.table.syncAngleUI(), 0);
+    this.seriesBox.innerHTML = "";
+    const opts = this.cols.filter((c) => c.key !== "t");
+    this.series.forEach((key, i) => {
+      const row = document.createElement("label");
+      row.className = "dt-field gr-x gr-y";
+      const lab = document.createElement("span");
+      lab.className = "dt-label";
+      lab.innerHTML = `<i class="gr-swatch" style="background:${SERIES_COLORS[i]}"></i>${i === 0 ? "Eje Y" : ""}`;
+      const sel = document.createElement("select");
+      sel.className = "schematic-select dt-select";
+      sel.setAttribute("aria-label", `Magnitud ${i + 1} del eje Y`);
+      sel.innerHTML = opts.map((c) => `<option value="${c.key}"${c.desc ? ` title="${c.desc.replace(/"/g, "&quot;")}"` : ""}>${c.label}</option>`).join("");
+      sel.value = key;
+      sel.addEventListener("change", (e) => {
+        this.series[i] = e.target.value;
+        this.renderSeriesChips();
+        this.draw();
+      });
+      row.appendChild(lab);
+      row.appendChild(sel);
+      if (this.series.length > 1) {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "gr-del";
+        del.textContent = "✕";
+        del.title = "Quitar esta curva";
+        del.addEventListener("click", (e) => {
+          e.preventDefault();
+          this.series.splice(i, 1);
+          this.renderSeriesChips();
+          this.draw();
+        });
+        row.appendChild(del);
+      }
+      this.seriesBox.appendChild(row);
+      // Qué significa la magnitud elegida, en lenguaje sencillo
+      const col = this.cols.find((c) => c.key === key);
+      if (col && col.desc) {
+        const d = document.createElement("div");
+        d.className = "gr-desc";
+        d.textContent = col.desc;
+        this.seriesBox.appendChild(d);
+      }
+    });
+    if (this.series.length < MAX_SERIES) {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "dt-link gr-add";
+      add.textContent = "+ Añadir curva";
+      add.addEventListener("click", () => {
+        const next = opts.map((c) => c.key).find((k) => !this.series.includes(k));
+        if (!next) return;
+        this.series.push(next);
+        this.renderSeriesChips();
+        this.draw();
+      });
+      this.seriesBox.appendChild(add);
+    }
   }
 
   clear() {
@@ -13007,7 +13786,34 @@ class GraphPanel {
     this.draw();
   }
 
-  /** Muestra una magnitud tras cada paso de simulación */
+  /** Convierte una fila de la tabla (textos) en números */
+  toNumbers(vals) {
+    const v = {};
+    for (const c of this.cols) {
+      const x = parseFloat(vals[c.key]);
+      v[c.key] = isFinite(x) ? x : null;
+    }
+    return v;
+  }
+
+  /** Reconstruye la gráfica con el historial ya simulado (mismo muestreo que en vivo) */
+  rebuildFromHistory() {
+    this.points = [];
+    const hist = this.engine.history || [];
+    const end = this.engine.historyIndex >= 0 ? this.engine.historyIndex : hist.length - 1;
+    if (this.table && this.table.extractValuesFromFrame) {
+      for (let i = 0; i <= end && i < hist.length; i += this.sampleEvery) {
+        const f = hist[i];
+        if (!f || !f.nodes) continue;
+        const vals = this.table.extractValuesFromFrame(f, f.time, this.targetId);
+        if (vals) this.points.push({ t: f.time, v: this.toNumbers(vals) });
+      }
+    }
+    if (this.points.length > this.maxPoints) this.points = this.points.slice(-this.maxPoints);
+    this.draw();
+  }
+
+  /** Una muestra tras cada paso de simulación */
   onSimulationStep() {
     if (!this.isOpen) return;
     this._stepCounter++;
@@ -13015,11 +13821,9 @@ class GraphPanel {
     const t = this.engine.simulationTime;
     const vals = this.table.extractValuesFromEngine(t, this.targetId);
     if (!vals) return;
-    const a = parseFloat(vals[this.key1]);
-    const b = this.key2 ? parseFloat(vals[this.key2]) : null;
     const last = this.points[this.points.length - 1];
     if (last && t < last.t - 1e-9) this.truncateTo(t);
-    this.points.push({ t, a: isNaN(a) ? null : a, b: b === null || isNaN(b) ? null : b });
+    this.points.push({ t, v: this.toNumbers(vals) });
     if (this.points.length > this.maxPoints) this.points.shift();
   }
 
@@ -13046,112 +13850,314 @@ class GraphPanel {
     }
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.paint(ctx, W, H, false);
+    // Leyenda con el valor actual de cada curva
+    if (this.readout) {
+      const pts = this.points;
+      const last = pts[pts.length - 1];
+      this.readout.innerHTML = this.series
+        .map((k, i) => {
+          let val = last && last.v[k] !== null && last.v[k] !== undefined ? last.v[k].toFixed(3) : "—";
+          if (k === "angle" && val !== "—" && this.table && this.table.angleUnit === "pi") val = piText(last.v[k]);
+          return `<span class="gr-key"><i style="background:${SERIES_COLORS[i]}"></i>${this.labels[k] || k}: <b>${val}</b></span>`;
+        })
+        .join("");
+    }
+  }
+
+  /**
+   * Dibuja la gráfica en un contexto dado. Al exportar se añaden título y leyenda dentro de la imagen.
+   */
+  paint(ctx, W, H, exporting) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, W, H);
 
-    const m = { l: 50, r: 10, t: 12, b: 26 };
+    const m = exporting ? { l: 64, r: 24, t: 58, b: 44 } : { l: 48, r: 10, t: 10, b: 28 };
     const pw = W - m.l - m.r;
     const ph = H - m.t - m.b;
     const pts = this.points;
+    const xOf = (p) => (this.xKey === "t" ? p.t : p.v[this.xKey]);
 
-    let tMin = 0, tMax = 1, yMin = -1, yMax = 1;
-    if (pts.length > 1) {
-      tMin = pts[0].t;
-      tMax = Math.max(pts[pts.length - 1].t, tMin + 0.5);
-      yMin = Infinity;
-      yMax = -Infinity;
-      for (const p of pts) {
-        for (const v of [p.a, p.b]) {
-          if (v === null) continue;
-          if (v < yMin) yMin = v;
-          if (v > yMax) yMax = v;
-        }
+    // Rangos
+    let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    for (const p of pts) {
+      const x = xOf(p);
+      if (x === null || x === undefined) continue;
+      let any = false;
+      for (const k of this.series) {
+        const y = p.v[k];
+        if (y === null || y === undefined) continue;
+        any = true;
+        if (y < yMin) yMin = y;
+        if (y > yMax) yMax = y;
       }
-      if (!isFinite(yMin)) { yMin = -1; yMax = 1; }
-      if (yMax - yMin < 1e-6) { yMin -= 0.5; yMax += 0.5; }
-      const pad = (yMax - yMin) * 0.08;
-      yMin -= pad;
-      yMax += pad;
+      if (!any) continue;
+      if (x < xMin) xMin = x;
+      if (x > xMax) xMax = x;
     }
-    const X = (t) => m.l + ((t - tMin) / (tMax - tMin)) * pw;
+    const hasData = isFinite(xMin) && isFinite(yMin) && pts.length > 1;
+    if (!hasData) { xMin = 0; xMax = 1; yMin = -1; yMax = 1; }
+    if (this.xKey === "t") xMax = Math.max(xMax, xMin + 0.5);
+    if (xMax - xMin < 1e-9) { xMin -= 0.5; xMax += 0.5; }
+    if (yMax - yMin < 1e-9) { yMin -= 0.5; yMax += 0.5; }
+    const padY = (yMax - yMin) * 0.08;
+    yMin -= padY;
+    yMax += padY;
+    if (this.xKey !== "t") {
+      const padX = (xMax - xMin) * 0.05;
+      xMin -= padX;
+      xMax += padX;
+    }
+    const X = (x) => m.l + ((x - xMin) / (xMax - xMin)) * pw;
     const Y = (v) => m.t + ph - ((v - yMin) / (yMax - yMin)) * ph;
 
-    // Cuadrícula y ejes
-    ctx.font = '9px "SF Mono", monospace';
-    ctx.strokeStyle = "rgba(17,17,17,0.08)";
+    // Cuadrícula, ejes y marcas
+    ctx.font = exporting ? '12px "SF Mono", monospace' : '9px "SF Mono", monospace';
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#555555";
-    const yTicks = niceTicks(yMin, yMax, 5);
+    ctx.strokeStyle = "#efefea";
+    ctx.fillStyle = "#777777";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    for (const v of yTicks) {
+    // Con ángulos en múltiplos de π, las marcas de un eje que sólo muestra ángulos llevan «π»
+    const piMode = this.table && this.table.angleUnit === "pi";
+    const yPi = piMode && this.series.every((k) => k === "angle");
+    const xPi = piMode && this.xKey === "angle";
+    const tick = (v, pi) => (pi ? (Math.abs(v) < 1e-12 ? "0" : `${formatTick(v)}π`) : formatTick(v));
+    for (const v of niceTicks(yMin, yMax, 5)) {
       const y = Y(v);
-      ctx.beginPath();
-      ctx.moveTo(m.l, y);
-      ctx.lineTo(m.l + pw, y);
-      ctx.stroke();
-      ctx.fillText(formatTick(v), m.l - 4, y);
+      ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + pw, y); ctx.stroke();
+      ctx.fillText(tick(v, yPi), m.l - 5, y);
     }
-    const tTicks = niceTicks(tMin, tMax, 6);
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    for (const t of tTicks) {
-      const x = X(t);
-      ctx.beginPath();
-      ctx.moveTo(x, m.t);
-      ctx.lineTo(x, m.t + ph);
-      ctx.stroke();
-      ctx.fillText(formatTick(t), x, m.t + ph + 4);
+    for (const x of niceTicks(xMin, xMax, 6)) {
+      const px = X(x);
+      ctx.beginPath(); ctx.moveTo(px, m.t); ctx.lineTo(px, m.t + ph); ctx.stroke();
+      ctx.fillText(tick(x, xPi), px, m.t + ph + 4);
     }
     ctx.strokeStyle = "#111111";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(m.l, m.t, pw, ph);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(m.l, m.t); ctx.lineTo(m.l, m.t + ph); ctx.lineTo(m.l + pw, m.t + ph);
+    ctx.stroke();
     if (yMin < 0 && yMax > 0) {
-      ctx.strokeStyle = "rgba(17,17,17,0.35)";
-      ctx.beginPath();
-      ctx.moveTo(m.l, Y(0));
-      ctx.lineTo(m.l + pw, Y(0));
-      ctx.stroke();
+      ctx.strokeStyle = "rgba(17,17,17,0.3)";
+      ctx.beginPath(); ctx.moveTo(m.l, Y(0)); ctx.lineTo(m.l + pw, Y(0)); ctx.stroke();
     }
     ctx.fillStyle = "#333333";
     ctx.textAlign = "right";
-    ctx.fillText("t (s)", m.l + pw, m.t + ph + 14);
+    ctx.textBaseline = "top";
+    ctx.fillText(this.labels[this.xKey] || "t (s)", m.l + pw, m.t + ph + (exporting ? 20 : 15));
 
-    // Series
-    const drawSeries = (key, color, dashed) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash(dashed ? [5, 3] : []);
-      ctx.beginPath();
-      let started = false;
-      for (const p of pts) {
-        const v = p[key];
-        if (v === null) { started = false; continue; }
-        const x = X(p.t);
-        const y = Y(v);
-        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.setLineDash([]);
-    };
-    if (pts.length > 1) {
-      drawSeries("a", "#111111", false);
-      if (this.key2) drawSeries("b", "#1565c0", true);
+    // Curvas
+    if (hasData) {
+      this.series.forEach((k, i) => {
+        ctx.strokeStyle = SERIES_COLORS[i];
+        ctx.lineWidth = exporting ? 2.4 : 1.6;
+        ctx.beginPath();
+        let started = false;
+        for (const p of pts) {
+          const x = xOf(p);
+          const y = p.v[k];
+          if (x === null || x === undefined || y === null || y === undefined) { started = false; continue; }
+          if (!started) { ctx.moveTo(X(x), Y(y)); started = true; } else ctx.lineTo(X(x), Y(y));
+        }
+        ctx.stroke();
+        // Punto actual
+        const last = pts[pts.length - 1];
+        if (last && xOf(last) !== null && last.v[k] !== null && last.v[k] !== undefined) {
+          ctx.fillStyle = SERIES_COLORS[i];
+          ctx.beginPath(); ctx.arc(X(xOf(last)), Y(last.v[k]), 2.6, 0, Math.PI * 2); ctx.fill();
+        }
+      });
     } else {
-      ctx.fillStyle = "#888888";
+      ctx.fillStyle = "#999999";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("Presiona ▶ para registrar datos", m.l + pw / 2, m.t + ph / 2);
+      ctx.fillText("Pulsa reproducir para registrar datos", m.l + pw / 2, m.t + ph / 2);
     }
 
-    if (this.readout) {
-      const last = pts[pts.length - 1];
-      const l1 = this.labels ? this.labels[this.key1] : this.key1;
-      const l2 = this.key2 && this.labels ? this.labels[this.key2] : "";
-      let txt = `━ ${l1}: ${last && last.a !== null ? last.a.toFixed(3) : "—"}`;
-      if (this.key2) txt += `   ┅ ${l2}: ${last && last.b !== null ? last.b.toFixed(3) : "—"}`;
-      this.readout.textContent = txt;
+    if (exporting) {
+      // Título (objeto) y leyenda con colores
+      const tgt = this.targetSelect && this.targetSelect.selectedOptions[0] ? this.targetSelect.selectedOptions[0].textContent : "";
+      ctx.fillStyle = "#111111";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = 'bold 15px "SF Mono", monospace';
+      ctx.fillText(tgt, m.l, 24);
+      ctx.font = '12px "SF Mono", monospace';
+      let lx = m.l;
+      this.series.forEach((k, i) => {
+        ctx.fillStyle = SERIES_COLORS[i];
+        ctx.fillRect(lx, 39, 16, 3);
+        ctx.fillStyle = "#333333";
+        const txt = this.labels[k] || k;
+        ctx.fillText(txt, lx + 22, 44);
+        lx += 22 + ctx.measureText(txt).width + 22;
+      });
+      ctx.fillStyle = "#999999";
+      ctx.textAlign = "right";
+      ctx.font = '10px "SF Mono", monospace';
+      ctx.fillText("Laboratorio de Física 2D", W - m.r, 24);
     }
+  }
+
+  /** Datos de la gráfica (t, eje X y curvas) en CSV */
+  exportCSV() {
+    if (this.points.length === 0) return this.flash("Sin datos");
+    const keys = ["t"];
+    if (this.xKey !== "t") keys.push(this.xKey);
+    for (const k of this.series) if (!keys.includes(k)) keys.push(k);
+    const head = keys.map((k) => `"${(k === "t" ? "t (s)" : this.labels[k] || k).replace(/"/g, '""')}"`).join(",");
+    const rows = this.keyRows(keys);
+    const lines = [head];
+    for (const r of rows) {
+      lines.push(keys.map((k) => {
+        const v = r[k];
+        return v === null || v === undefined || !isFinite(v) ? "" : (+v.toFixed(6)).toString();
+      }).join(","));
+    }
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    saveFile(blob, `${this.fileBase()}.csv`, "text/csv");
+    this.flash(`${rows.length} puntos: ceros, máximos y medios`);
+  }
+
+  /**
+   * Puntos clave para graficar en Excel: bien espaciados y en los instantes que importan.
+   *  · inicio y final;
+   *  · ceros de cada curva (instante exacto, interpolado);
+   *  · máximos y mínimos de cada curva;
+   *  · los dos lados de cada salto brusco (choques);
+   *  · entre cada par de esos instantes, puntos medios a intervalos iguales (al menos uno; más si el
+   *    tramo es largo), de modo que ningún hueco supere 1/24 de la duración total.
+   * Los valores en esos instantes se interpolan de los datos registrados (≈ 30 muestras por segundo).
+   */
+  keyRows(keys) {
+    const P = this.points;
+    const n = P.length;
+    if (n <= 3) return P.map((p) => this.rowAt(p, keys));
+    const cols = keys.filter((k) => k !== "t");
+    const T = P.map((p) => p.t);
+    const val = (k, i) => {
+      const v = P[i].v[k];
+      return v === null || v === undefined || !isFinite(v) ? null : v;
+    };
+    const rng = {};
+    for (const k of cols) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < n; i++) { const v = val(k, i); if (v !== null) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+      rng[k] = hi > lo ? hi - lo : 1;
+    }
+    // Instantes clave con prioridad: cero exacto (3) > máximo/mínimo, salto, inicio/final (2) > punto medio (1).
+    // Dos instantes más cercanos que media muestra son el mismo suceso (p. ej. a_t = 0 cuando v_t es máxima):
+    // se conserva el de mayor prioridad.
+    const eps = 0.6 * ((T[n - 1] - T[0]) / (n - 1));
+    const marks = []; // { t, pr, row }
+    const addT = (t, row = null, pr = row ? 3 : 2) => {
+      const near = marks.find((m) => Math.abs(m.t - t) < eps);
+      if (!near) { marks.push({ t, pr, row }); return; }
+      if (pr > near.pr) { near.t = t; near.pr = pr; near.row = row; }
+    };
+    addT(T[0]);
+    addT(T[n - 1]);
+    const jumps = [];
+    for (const k of this.series) {
+      // Máximos y mínimos significativos (el mayor/menor en ±3 muestras y que sobresale > 0.3 % del rango)
+      for (let i = 1; i < n - 1; i++) {
+        const a = val(k, i - 1), b = val(k, i), c = val(k, i + 1);
+        if (a === null || b === null || c === null) continue;
+        const isMax = b > a && b >= c, isMin = b < a && b <= c;
+        if (!isMax && !isMin) continue;
+        let lo = Infinity, hi = -Infinity;
+        for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) { const v = val(k, j); if (v === null) continue; if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (isMax ? b >= hi && b - lo > 0.003 * rng[k] : b <= lo && hi - b > 0.003 * rng[k]) addT(T[i]);
+      }
+      for (let i = 1; i < n; i++) {
+        const a = val(k, i - 1), b = val(k, i);
+        if (a === null || b === null) { if (a === null && b !== null) addT(T[i]); else if (a !== null && b === null) addT(T[i - 1]); continue; }
+        // Ceros: instante exacto del cruce
+        if (a * b < 0) addT(T[i - 1] + (T[i] - T[i - 1]) * (a / (a - b)), this.interpRow(P[i - 1], P[i], a / (a - b), keys, k));
+        else if (b === 0) addT(T[i]);
+        // Saltos bruscos: ambos lados
+        if (Math.abs(b - a) > 0.08 * rng[k]) { addT(T[i - 1]); addT(T[i]); jumps.push(T[i - 1]); }
+      }
+    }
+    // Puntos medios a intervalos iguales entre instantes clave
+    const base = marks.map((m) => m.t).sort((x, y) => x - y);
+    const maxGap = (T[n - 1] - T[0]) / 24;
+    for (let j = 0; j < base.length - 1; j++) {
+      const t0 = base[j], t1 = base[j + 1];
+      if (jumps.some((tj) => Math.abs(tj - t0) < 1e-9)) continue; // no rellenar dentro de un salto
+      const parts = Math.max(2, Math.ceil((t1 - t0) / maxGap));
+      if (t1 - t0 < 1e-6) continue;
+      for (let q = 1; q < parts; q++) addT(t0 + ((t1 - t0) * q) / parts, null, 1);
+    }
+    // Valores en cada instante (interpolados de las muestras registradas)
+    const rows = [];
+    let i = 0;
+    marks.sort((x, y) => x.t - y.t);
+    for (const m of marks) {
+      const t = m.t;
+      const forced = m.row;
+      if (forced) { rows.push(forced); continue; }
+      while (i < n - 2 && T[i + 1] < t) i++;
+      const f = Math.max(0, Math.min(1, (t - T[i]) / ((T[i + 1] - T[i]) || 1)));
+      const r = this.interpRow(P[i], P[i + 1], f, keys, null);
+      r.t = t;
+      rows.push(r);
+    }
+    return rows;
+  }
+
+  rowAt(p, keys) {
+    const r = {};
+    for (const k of keys) r[k] = k === "t" ? p.t : p.v[k];
+    return r;
+  }
+
+  /** Fila interpolada entre dos muestras (el cruce por cero de "zeroKey" queda exactamente en 0) */
+  interpRow(p0, p1, f, keys, zeroKey) {
+    const r = {};
+    for (const k of keys) {
+      const a = k === "t" ? p0.t : p0.v[k];
+      const b = k === "t" ? p1.t : p1.v[k];
+      r[k] = a === null || b === null || a === undefined || b === undefined ? null : a + (b - a) * f;
+    }
+    if (zeroKey) r[zeroKey] = 0;
+    return r;
+  }
+
+  /** La gráfica como imagen PNG (con título y leyenda) */
+  exportPNG() {
+    if (this.points.length === 0) return this.flash("Sin datos");
+    const W = 1200;
+    const H = 700;
+    const k = 2;
+    const c = document.createElement("canvas");
+    c.width = W * k;
+    c.height = H * k;
+    const ctx = c.getContext("2d");
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    this.paint(ctx, W, H, true);
+    c.toBlob((blob) => {
+      if (!blob) return this.flash("No se pudo exportar");
+      saveFile(blob, `${this.fileBase()}.png`, "image/png");
+      this.flash("Imagen exportada");
+    }, "image/png");
+  }
+
+  fileBase() {
+    const name = this.targetId === "system" ? "sistema" : this.targetId;
+    return `grafica_${name}_${this.series.join("-")}_vs_${this.xKey}`.replace(/[^\w.-]+/g, "_");
+  }
+
+  /** Mensaje breve en la leyenda (sin ventanas emergentes) */
+  flash(msg) {
+    const el = document.getElementById("graph-flash");
+    if (!el) return;
+    el.textContent = msg;
+    clearTimeout(this._flashT);
+    this._flashT = setTimeout(() => (el.textContent = ""), 1800);
   }
 }
 
@@ -13278,7 +14284,7 @@ const EXPERIMENTS = [
       teoria: "Un cuerpo soltado desde el reposo sólo siente su peso P = m·g. Por la 2ª ley de Newton a = P/m = g: la masa se cancela. La posición y la velocidad crecen con el tiempo de forma cuadrática y lineal respectivamente.",
       ecuaciones: ["y(t) = y₀ − ½·g·t²", "v(t) = g·t", "t_caída = √(2h/g)", "v = √(2·g·h)"],
       pasos: [
-        "Presiona ▶ (Espacio): ambas masas (1 kg y 8 kg) llegan a la fotopuerta a la vez.",
+        "Pulsa reproducir (Espacio): ambas masas (1 kg y 8 kg) llegan a la fotopuerta a la vez.",
         "La fotopuerta mide el instante de paso y la rapidez v = d/Δt_bloqueo (diámetro / tiempo de bloqueo).",
         "Cambia g en Parámetros Físicos (p. ej. Luna 1.62 m/s²) y repite.",
         "Activa Visualizar → Trayectorias: las marcas (cada 0.1 s) se separan cada vez más, señal de un movimiento acelerado."
@@ -13384,7 +14390,7 @@ const EXPERIMENTS = [
       teoria: "El peso se descompone en una componente paralela al plano m·g·senθ (impulsa el bloque) y una perpendicular m·g·cosθ que equilibra la normal N. El rozamiento cinético vale f = μ·N y se opone al movimiento. Si tanθ ≤ μ, el rozamiento estático mantiene el bloque en reposo.",
       ecuaciones: ["N = m·g·cosθ", "f = μ·N", "a = g·(senθ − μ·cosθ)", "Reposo si tanθ ≤ μ"],
       pasos: [
-        "Presiona ▶ y compara la aceleración medida con la teórica.",
+        "Pulsa reproducir y compara la aceleración medida con la teórica.",
         "Doble clic en el riel: cambia la inclinación θ y la fricción μ.",
         "Busca el ángulo crítico en el que el bloque empieza a deslizar: θ_c = arctan μ.",
         "Observa en Telemetría cómo la energía disipada compensa la pérdida de energía mecánica."
@@ -13440,7 +14446,7 @@ const EXPERIMENTS = [
       teoria: "La cuerda es inextensible y la polea ideal (sin masa ni rozamiento): ambas masas tienen la misma aceleración en módulo y la tensión es igual a ambos lados. Aplicando Newton a cada masa y sumando se elimina T.",
       ecuaciones: ["m₂g − T = m₂a", "T − m₁g = m₁a", "a = (m₂ − m₁)·g / (m₁ + m₂)", "T = 2·m₁·m₂·g / (m₁ + m₂)"],
       pasos: [
-        "Presiona ▶. La masa mayor desciende con aceleración constante.",
+        "Pulsa reproducir. La masa mayor desciende con aceleración constante.",
         "Doble clic en cada masa y cambia sus valores; con m₁ = m₂ el sistema queda en equilibrio.",
         "Activa Visualizar → Fuerzas (DCL) y selecciona una masa: verás P y T.",
         "Con el DCL activo, selecciona la otra masa: la tensión T es la misma a ambos lados de la polea."
@@ -13500,7 +14506,7 @@ const EXPERIMENTS = [
       teoria: "La carga M (polea + objeto) cuelga de dos tramos de la misma cuerda, cada uno con tensión T: 2T = M·g en equilibrio. Por la ligadura de la cuerda, si la carga baja una distancia d, el extremo libre sube 2d, por lo que a_esfuerzo = −2·a_carga. La energía se conserva: lo que se gana en fuerza se pierde en recorrido.",
       ecuaciones: ["Equilibrio: m_esfuerzo = M/2", "a_carga = (M − 2m)·g / (M + 4m)", "T = m·(g + 2·a_carga)", "a_esfuerzo = −2·a_carga"],
       pasos: [
-        "Presiona ▶: con m = 1.5 kg y M = 4.0 kg la carga baja y el esfuerzo sube.",
+        "Pulsa reproducir: con m = 1.5 kg y M = 4.0 kg la carga baja y el esfuerzo sube.",
         "Ajusta la masa del esfuerzo a 2.0 kg (M/2): el sistema queda en equilibrio.",
         "Compara las aceleraciones: el esfuerzo se mueve el doble que la carga."
       ],
@@ -13553,7 +14559,7 @@ const EXPERIMENTS = [
       teoria: "Para oscilaciones pequeñas la fuerza restauradora −m·g·senθ ≈ −m·g·θ es proporcional al desplazamiento: el movimiento es armónico simple. Para amplitudes mayores el periodo crece ligeramente. La energía mecánica se conserva: E_p máxima en los extremos y E_k máxima en el punto más bajo.",
       ecuaciones: ["T₀ = 2π·√(L/g)", "T ≈ T₀·(1 + θ₀²/16 + 11θ₀⁴/3072)", "v_máx = √(2gL(1 − cosθ₀))", "T_cuerda(abajo) = m·g·(3 − 2cosθ₀)"],
       pasos: [
-        "Presiona ▶. La fotopuerta mide el tiempo entre pasos; el periodo es cada 2 pasos.",
+        "Pulsa reproducir. La fotopuerta mide el tiempo entre pasos; el periodo es cada 2 pasos.",
         "Cambia la masa (doble clic en la masa): el periodo no cambia.",
         "Cambia la longitud de la cuerda: T crece como √L.",
         "Arrastra la masa a 60° y compara T con la fórmula de amplitud grande."
@@ -13602,7 +14608,7 @@ const EXPERIMENTS = [
       teoria: "Ley de Hooke: F = −k·Δx. En vertical, el peso sólo desplaza la posición de equilibrio (Δ = m·g/k); alrededor de ella la fuerza neta es −k·y y el movimiento es armónico con ω = √(k/m). La energía se intercambia entre cinética, elástica y gravitatoria.",
       ecuaciones: ["F = −k·Δx", "Δ_eq = m·g / k", "ω = √(k/m),  T = 2π·√(m/k)", "y(t) = A·cos(ωt)"],
       pasos: [
-        "Presiona ▶. La fotopuerta está en la posición de equilibrio (origen Y = 0).",
+        "Pulsa reproducir. La fotopuerta está en la posición de equilibrio (origen Y = 0).",
         "Doble clic en el resorte: cambia k. Doble clic en la masa: cambia m.",
         "Activa Visualizar → Vectores: v es máxima al pasar por el equilibrio y a es máxima en los extremos (a = −ω²·y).",
         "Cambia g: el periodo no cambia, sólo la posición de equilibrio."
@@ -13646,7 +14652,7 @@ const EXPERIMENTS = [
       teoria: "La ecuación m·ÿ + c·ẏ + k·y = 0 tiene solución y = A·e^(−γt)·cos(ω_d t) con γ = c/2m. Si γ < ω₀ (subamortiguado) oscila con un periodo algo mayor; si γ = ω₀ (crítico) vuelve al equilibrio lo más rápido posible sin oscilar; si γ > ω₀ (sobreamortiguado) regresa lentamente.",
       ecuaciones: ["γ = c / (2m),  ω₀ = √(k/m)", "ω_d = √(ω₀² − γ²)", "c_crítico = 2·√(k·m)", "Amplitud ∝ e^(−γt)"],
       pasos: [
-        "Presiona ▶ y observa cómo decae la amplitud de oscilación en cada vaivén.",
+        "Pulsa reproducir y observa cómo decae la amplitud de oscilación en cada vaivén.",
         "Doble clic en el amortiguador: prueba c = c_crítico y c = 3·c_crítico.",
         "En Telemetría, la energía disipada crece mientras la mecánica disminuye: su suma se conserva."
       ],
@@ -13692,7 +14698,7 @@ const EXPERIMENTS = [
       teoria: "El péndulo doble tiene dos grados de libertad acoplados no linealmente. Aunque sus ecuaciones son exactas y la energía se conserva, a ángulos grandes su evolución es extremadamente sensible a las condiciones iniciales (caos determinista). A ángulos pequeños, en cambio, oscila en combinaciones de dos modos normales.",
       ecuaciones: ["E = E_k + E_p = constante", "Sin fricción: E_mecánica se conserva", "Sensibilidad: δ(t) ~ δ₀·e^(λt)"],
       pasos: [
-        "Presiona ▶ y observa la trayectoria de la segunda masa (rastro).",
+        "Pulsa reproducir y observa la trayectoria de la segunda masa (rastro).",
         "Reinicia (↺), mueve la masa inferior apenas 1–2 px y vuelve a ejecutar: compara.",
         "Verifica en Telemetría que la energía mecánica total permanece constante."
       ],
@@ -13737,7 +14743,7 @@ const EXPERIMENTS = [
       teoria: "Mesa de aire vista desde arriba (g = 0, sin rozamiento). Durante el choque sólo actúan fuerzas internas: el momento total p = m_A·v_A + m_B·v_B se conserva. e = 1 es elástico (conserva E_k); e = 0 es perfectamente inelástico (los cuerpos quedan unidos en velocidad).",
       ecuaciones: ["p = m_A·v_A + m_B·v_B = cte", "e = −(v'_B − v'_A)/(v_B − v_A)", "v'_A = [(m_A − e·m_B)·v_A] / (m_A + m_B)", "v'_B = [(1 + e)·m_A·v_A] / (m_A + m_B)"],
       pasos: [
-        "Presiona ▶ y observa el choque. El momento |p| en Telemetría no cambia.",
+        "Pulsa reproducir y observa el choque. El momento |p| en Telemetría no cambia.",
         "Cambia e (Parámetros Físicos) a 0.5 y a 0: compara la energía disipada.",
         "Iguala las masas con e = 1: A se detiene y B sale con su velocidad.",
         "Doble clic en A: cambia el ángulo de v₀ para un choque oblicuo."
@@ -13791,7 +14797,7 @@ const EXPERIMENTS = [
       teoria: "Con choques elásticos (e = 1) entre masas iguales, la única solución que conserva a la vez p y E_k es que la bola que golpea se detenga y la siguiente salga con su misma velocidad. El impulso se transmite a lo largo de la fila y sale la última bola.",
       ecuaciones: ["Σ m·v antes = Σ m·v después", "Σ ½m·v² antes = Σ ½m·v² después", "Masas iguales, e = 1 ⇒ intercambio de velocidades"],
       pasos: [
-        "Presiona ▶. Sale una sola bola por el otro extremo.",
+        "Pulsa reproducir. Sale una sola bola por el otro extremo.",
         "Reinicia y arrastra dos bolas a la vez (pausa, mueve la 2ª): salen dos.",
         "Baja e a 0.8: observa cómo el movimiento se reparte y se disipa energía."
       ],
@@ -13828,7 +14834,7 @@ const EXPERIMENTS = [
       teoria: "La fuerza gravitatoria F = G·M·m/r² es central: conserva el momento angular (2ª ley de Kepler, áreas iguales en tiempos iguales). Con v = √(GM/r) la órbita es circular; con más velocidad se vuelve elíptica y, si v ≥ √(2GM/r), el cuerpo escapa. El periodo depende sólo del semieje mayor a.",
       ecuaciones: ["F = G·M·m / r²", "v_circular = √(G·M / r)", "v_escape = √(2·G·M / r)", "T = 2π·√(a³ / (G·M))", "E = ½mv² − G·M·m/r = −G·M·m/(2a)"],
       pasos: [
-        "Presiona ▶: órbita circular. Compara el periodo medido con el de Kepler.",
+        "Pulsa reproducir: órbita circular. Compara el periodo medido con el de Kepler.",
         "Doble clic en el planeta: sube v₀ a 7 m/s para una elipse (a crece, T crece).",
         "Con v₀ ≥ v_escape el planeta no regresa (E ≥ 0).",
         "Activa Visualizar → Vectores: la aceleración siempre apunta al astro."
@@ -13886,7 +14892,7 @@ const EXPERIMENTS = [
       teoria: "Todo cuerpo sumergido recibe un empuje vertical hacia arriba igual al peso del fluido desalojado. Un cuerpo que flota en equilibrio desaloja un volumen tal que E = P, de modo que la fracción sumergida (en volumen) es ρ_cuerpo/ρ_fluido. Las tres esferas tienen el mismo volumen pero distinta masa.",
       ecuaciones: ["E = ρ_f · V_sumergido · g", "Flota si ρ_c < ρ_f", "V_sum / V = ρ_c / ρ_f", "Peso aparente = (m − ρ_f·V)·g"],
       pasos: [
-        "Presiona ▶: las esferas caen al agua; el arrastre amortigua el movimiento.",
+        "Pulsa reproducir: las esferas caen al agua; el arrastre amortigua el movimiento.",
         "Compara la fracción sumergida medida con ρ_c/ρ_f.",
         "Doble clic en el tanque: cambia el fluido (aceite, glicerina…).",
         "Activa Visualizar → Fuerzas (DCL) y selecciona una esfera para ver P, E y el arrastre."
@@ -13940,7 +14946,7 @@ const EXPERIMENTS = [
       teoria: "En equilibrio, cada esfera está sometida a su peso m·g, a la tensión T y a la fuerza de Coulomb horizontal F = k·q₁·q₂/d², con d = 2L·senθ. Del equilibrio: T·cosθ = m·g y T·senθ = F, luego tanθ = F/(m·g). Un pequeño amortiguamiento (aire) permite alcanzar el equilibrio.",
       ecuaciones: ["F = k·q₁·q₂ / d²,  k = 8.99·10⁹ N·m²/C²", "d = 2·L·senθ", "tanθ = F / (m·g)"],
       pasos: [
-        "Presiona ▶ y espera a que las esferas se estabilicen.",
+        "Pulsa reproducir y espera a que las esferas se estabilicen.",
         "Doble clic en una esfera: cambia su carga (signo opuesto ⇒ se atraen).",
         "Activa Visualizar → Líneas de campo para ver las líneas de fuerza.",
         "Duplica la carga de una esfera: ¿cómo cambia el ángulo?"
@@ -13986,7 +14992,7 @@ const EXPERIMENTS = [
         "Observa las líneas (de + a −) y las equipotenciales punteadas, perpendiculares entre sí.",
         "Arrastra las cargas fijas: el campo se recalcula al instante.",
         "Doble clic en la carga negativa y hazla positiva: compara el patrón de dos cargas iguales (punto de campo nulo).",
-        "Presiona ▶: la carga de prueba acelera según F = q·E; compara su trayectoria con las líneas."
+        "Pulsa reproducir: la carga de prueba acelera según F = q·E; compara su trayectoria con las líneas."
       ],
       live(engine, ctx) {
         const ppm = engine.pixelsPerMeter;
@@ -14079,7 +15085,7 @@ const EXPERIMENTS = [
       teoria: "Entre dos placas paralelas cargadas el campo es uniforme: E = ΔV/d. La fuerza F = q·E es constante, de modo que, como en el tiro parabólico, la componente paralela a las placas es un MRU y la perpendicular un MRUA con a = q·E/m. El campo realiza trabajo W = q·E·Δy, que se convierte en energía cinética (se desprecian el peso y los efectos de borde).",
       ecuaciones: ["a = q·E / m", "t = L / v₀", "Δy = q·E·L² / (2·m·v₀²)", "tanθ = q·E·L / (m·v₀²)", "ΔE_k = W = q·E·Δy"],
       pasos: [
-        "Presiona ▶: la partícula (1 g, +100 µC) entra a 5 m/s y se curva hacia la placa negativa.",
+        "Pulsa reproducir: la partícula (1 g, +100 µC) entra a 5 m/s y se curva hacia la placa negativa.",
         "Doble clic en las placas: cambia E o su sentido; doble clic en la partícula: cambia el signo de q.",
         "Duplica v₀: la desviación se reduce a la cuarta parte (Δy ∝ 1/v₀²).",
         "En Telemetría, ΔE_k coincide con el trabajo de los campos externos."
@@ -14138,7 +15144,7 @@ const EXPERIMENTS = [
       teoria: "La fuerza de Lorentz F = q·v × B es siempre perpendicular a la velocidad: no realiza trabajo y la rapidez se mantiene, pero curva la trayectoria. Actúa como fuerza centrípeta: q·v·B = m·v²/r. El periodo (y la frecuencia de ciclotrón) no depende de la velocidad: es el principio del acelerador ciclotrón y del espectrómetro de masas.",
       ecuaciones: ["F = q·v × B", "r = m·v / (|q|·B)", "T = 2π·m / (|q|·B)", "ω = |q|·B / m", "E_k = constante"],
       pasos: [
-        "Presiona ▶: con B saliente (⊙) una carga positiva gira en sentido horario.",
+        "Pulsa reproducir: con B saliente (⊙) una carga positiva gira en sentido horario.",
         "Duplica v₀ (doble clic en la partícula): el radio se duplica, el periodo no cambia.",
         "Cambia el signo de q o el sentido de B: el giro se invierte.",
         "Activa Visualizar → Fuerzas (DCL): F_B apunta siempre al centro."
@@ -14180,7 +15186,7 @@ const EXPERIMENTS = [
       teoria: "En la región actúan a la vez la fuerza eléctrica q·E (hacia arriba) y la magnética q·v·B (hacia abajo para v hacia la derecha y B saliente). Sólo cuando ambas se equilibran, q·E = q·v·B, la partícula sigue en línea recta: v = E/B, independientemente de su carga y su masa. Las más rápidas se desvían hacia la fuerza magnética y las más lentas hacia la eléctrica.",
       ecuaciones: ["F_E = q·E", "F_B = q·v·B", "q·E = q·v·B ⇒ v = E / B"],
       pasos: [
-        "Presiona ▶: con v₀ = 3 m/s = E/B la partícula atraviesa recta.",
+        "Pulsa reproducir: con v₀ = 3 m/s = E/B la partícula atraviesa recta.",
         "Doble clic en la partícula: prueba v₀ = 2 m/s y v₀ = 4 m/s y observa hacia dónde se desvía.",
         "Cambia la masa o la carga: la velocidad seleccionada no cambia."
       ],
@@ -14215,7 +15221,7 @@ const EXPERIMENTS = [
       teoria: "La onda que envía el generador se refleja en el extremo fijo y se superpone con la incidente. Sólo para ciertas frecuencias (resonancia) la superposición forma un patrón estable con nodos (amplitud nula) separados λ/2 y vientres entre ellos. La rapidez de la onda depende sólo del medio: v = √(T/μ).",
       ecuaciones: ["v = √(T / μ)", "λ = v / f", "f_n = n·v / (2L)", "Distancia entre nodos = λ/2"],
       pasos: [
-        "Presiona ▶: la cuerda vibra en el 4º armónico (4 vientres) con los nodos quietos.",
+        "Pulsa reproducir: la cuerda vibra en el 4º armónico (4 vientres) con los nodos quietos.",
         "Doble clic en la cuerda: usa los botones f₁…f₅ o mueve la frecuencia fuera de resonancia.",
         "Aumenta la tensión: crece v y con ella todas las frecuencias de resonancia.",
         "Compara λ medido (2 × distancia entre nodos) con λ = v/f."
@@ -14253,14 +15259,18 @@ const EXPERIMENTS = [
       const s = new WaveString({ x0: 350, y0: 450, length: 700, tension: 5, mu: 0.05, damping: 0.02, amplitude: 0.25, leftMode: "pulse", rightMode: "fixed", probe: 0.5 });
       engine.addInstrument(s);
       const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
-        // Polaridad del pulso reflejado: extremo de y en el centro de la cuerda tras la llegada al extremo derecho
-        // Primer paso del pulso reflejado por el centro: se registra su signo
-        if (s.arrival.tEnd === null || d.pol !== undefined) return;
+        // Polaridad del pulso reflejado: elongación extrema en el centro de la cuerda mientras pasa el pulso
+        // reflejado. Su centro pasa por L/2 en t = t₀ + 3·Δt_p + 1.5·L/v; se observa ±3·Δt_p alrededor.
+        if (s.leftMode !== "pulse" || s.pulseStart === null) return;
+        if (d.ps !== s.pulseStart) { d.ps = s.pulseStart; d.peak = 0; delete d.pol; }
+        if (d.pol !== undefined) return;
+        const L = s.length / eng.pixelsPerMeter;
+        const tc = s.pulseStart + 3 * s.pulseWidth + (1.5 * L) / s.speed;
+        const w = 3 * s.pulseWidth + 0.1;
+        if (t < tc - w) return;
         const yMid = s.y[Math.round(s.segments / 2)];
-        if (t > s.arrival.tEnd + 0.05) {
-          d.peak = Math.abs(yMid) > Math.abs(d.peak || 0) ? yMid : (d.peak || 0);
-          if (t > s.arrival.tEnd + 0.05 + (s.length / 100 / 2) / s.speed + 4 * s.pulseWidth) d.pol = d.peak;
-        }
+        if (Math.abs(yMid) > Math.abs(d.peak)) d.peak = yMid;
+        if (t > tc + w) d.pol = d.peak;
       }));
       return { s, monitor };
     },
@@ -14269,7 +15279,7 @@ const EXPERIMENTS = [
       teoria: "Un pulso transversal viaja sin deformarse con rapidez v = √(T/μ), determinada sólo por la tensión y la densidad lineal de la cuerda. En un extremo fijo la cuerda no puede moverse: el pulso se refleja invertido (cambio de fase de 180°). En un extremo libre se refleja sin invertirse, y en un extremo absorbente (impedancia adaptada) no se refleja.",
       ecuaciones: ["v = √(T / μ)", "t = L / v", "Extremo fijo: pulso invertido", "Extremo libre: pulso no invertido"],
       pasos: [
-        "Presiona ▶: el generador emite un pulso; compara la rapidez medida con √(T/μ).",
+        "Pulsa reproducir: el generador emite un pulso; compara la rapidez medida con √(T/μ).",
         "Observa que regresa invertido. Doble clic en la cuerda: cambia el extremo a «libre» y reinicia (↺).",
         "Prueba el extremo «absorbente»: el pulso desaparece al llegar.",
         "Cuadruplica la tensión: el pulso viaja el doble de rápido."
@@ -14307,7 +15317,7 @@ const EXPERIMENTS = [
       teoria: "Cada fuente emite ondas circulares de igual frecuencia. Donde la diferencia de caminos es un número entero de longitudes de onda, las crestas coinciden (interferencia constructiva); donde es un número semientero, cresta y valle se anulan (destructiva). Lejos de las fuentes, los máximos aparecen en las direcciones d·senθ = m·λ.",
       ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ"],
       pasos: [
-        "Presiona ▶ y espera unos segundos: las líneas discontinuas marcan los máximos teóricos.",
+        "Pulsa reproducir y espera unos segundos: las líneas discontinuas marcan los máximos teóricos.",
         "Doble clic en la cubeta: activa «Intensidad media» para ver las franjas con nitidez.",
         "Aumenta la frecuencia: λ disminuye y aparecen más franjas.",
         "Separa las fuentes (d mayor): las franjas se juntan."
@@ -14339,7 +15349,7 @@ const EXPERIMENTS = [
       teoria: "Por el principio de Huygens, cada rendija estrecha se convierte en una fuente puntual en fase con la otra. Al otro lado se forma el mismo patrón que con dos fuentes: máximos en d·senθ = m·λ. Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria.",
       ecuaciones: ["λ = c / f", "d·senθ_m = m·λ", "Separación de franjas en una pantalla a distancia D: Δy ≈ λ·D / d"],
       pasos: [
-        "Presiona ▶ y espera: la intensidad media muestra las franjas brillantes.",
+        "Pulsa reproducir y espera: la intensidad media muestra las franjas brillantes.",
         "Doble clic en la cubeta: cambia d o la frecuencia y observa cómo cambia la separación de franjas.",
         "Pasa a «rendija simple» para comparar con la difracción."
       ],
@@ -14369,7 +15379,7 @@ const EXPERIMENTS = [
       teoria: "Cada punto de la rendija emite ondas secundarias (Huygens). Sus contribuciones se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), que son los mínimos de difracción. Cuanto más estrecha es la rendija respecto a λ, más se abre el haz; si a < λ la onda se propaga en todas direcciones.",
       ecuaciones: ["a·senθ_m = m·λ  (mínimos)", "Máximo central entre −θ₁ y +θ₁", "a ≲ λ ⇒ difracción casi total"],
       pasos: [
-        "Presiona ▶ y espera: las líneas discontinuas marcan los primeros mínimos teóricos.",
+        "Pulsa reproducir y espera: las líneas discontinuas marcan los primeros mínimos teóricos.",
         "Doble clic en la cubeta: estrecha la rendija y observa cómo se abre el haz.",
         "Aumenta la frecuencia (λ menor): el haz se vuelve más direccional."
       ],
@@ -14475,6 +15485,20 @@ function installLabUI(app) {
   // ---------------- Gráfica en tiempo real (idea a futuro: desactivada por FEATURES) ----------------
   app.graph = new GraphPanel(engine, app.tableManager);
   app.graph.initDOM();
+  // Resalta en el lienzo lo que se está midiendo en la tabla y en la gráfica (con su nombre)
+  app.updateMeasureHighlight = () => {
+    const T = app.tableManager;
+    const out = [];
+    const add = (id) => {
+      if (!id || id === "system" || !T || !T.targetInfo) return;
+      const info = T.targetInfo(id);
+      if (info && info.nodes.length && !out.some((o) => o.label === info.label)) out.push(info);
+    };
+    if (T && T.isOpen) add(T.selectedTargetId);
+    if (app.graph && app.graph.isOpen) add(app.graph.targetId);
+    app.renderer.measureTargets = out;
+    if (app.wakeRender) app.wakeRender();
+  };
   const hide = (id) => { const el = $(id); if (el) el.classList.add("is-hidden"); };
   if (!FEATURES.liveGraph) {
     hide("btn-tool-graph");
@@ -14511,6 +15535,7 @@ function installLabUI(app) {
   initGlobalLabParams(app);
   initLabInspector(app);
   initGuide(app);
+  initTour(app);
   initKeyboardValues(app);
 
   app.currentExperiment = null;
@@ -14810,6 +15835,131 @@ function initGlobalLabParams(app) {
 /* ==========================================================================
    GUÍA DEL EXPERIMENTO
    ========================================================================== */
+/* ==========================================================================
+   RECORRIDO BREVE (botón «?»): resalta cada parte de la interfaz con una tarjeta corta
+   ========================================================================== */
+const TOUR_STEPS = [
+  { sel: ".toolbar", title: "Barra de herramientas", text: "Desde aquí se construye, se mide y se visualiza todo. Pasa el puntero sobre un botón para ver qué hace." },
+  { sel: "#btn-add-toggle", title: "Agregar", text: "Elige un objeto (cuerpos, soportes, conectores, cargas, campos, instrumentos) y haz clic en la hoja para colocarlo. Las guías punteadas ayudan a alinearlo; Alt las desactiva." },
+  { sel: "#btn-experiments-toggle", title: "Experimentos", text: "Carga un montaje listo de mecánica, ondas o electromagnetismo, con su teoría y la comparación teoría–medición." },
+  { sel: "#canvas", title: "La hoja", text: "Arrastra un objeto para moverlo. Doble clic (en pantallas táctiles, doble toque o mantener pulsado) abre su ventana para editar valores con la barra o escribiéndolos. Rueda o pellizco: zoom. Arrastrar el fondo: mover la vista.", area: "center" },
+  { sel: "#btn-tool-delete", title: "Borrar", text: "Actívalo y toca los objetos que quieras quitar. También puedes seleccionar uno y pulsar Supr." },
+  { sel: "#btn-tool-table", title: "Tabla de datos", text: "Elige un objeto y el salto Δt; graba en vivo o tabula lo ya simulado. «Copiar» la deja lista para pegar en una hoja de cálculo y «Exportar CSV» la guarda." },
+  { sel: "#btn-tool-graph", title: "Gráfica", text: "Grafica en tiempo real hasta cuatro magnitudes del objeto que elijas, frente al tiempo o frente a otra magnitud (por ejemplo v frente a x)." },
+  { sel: "#btn-viz-toggle", title: "Visualizar", text: "Vectores de velocidad y aceleración, trayectorias, fuerzas (DCL), líneas de campo y equipotenciales. Atajos: V, A, T, F, L, E." },
+  { sel: "#btn-tool-ref-frame", title: "Referencia", text: "Ejes, cuadrícula, origen, escala y nivel cero de energía potencial. También cambia entre hoja finita e infinita." },
+  { sel: "#timescale-panel", title: "Control del tiempo", text: "Reproducir o pausar (Espacio), avanzar o retroceder fotograma a fotograma, rebobinar, reiniciar y elegir la velocidad." },
+  { sel: "#telemetry-panel", title: "Telemetría", text: "Energía cinética, potencial y mecánica del conjunto y momento lineal, en vivo. Los paneles se mueven arrastrando su cabecera y se minimizan con — (quedan como una burbuja; tócala para abrirla)." },
+  { sel: "#hud-panel", title: "Parámetros globales", text: "Gravedad (con presets Tierra, Luna, Marte, Júpiter, 0 g), amortiguamiento del aire, restitución de los choques, rozamiento con el suelo y choques entre masas. También «Limpiar lienzo»." },
+  { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras. Con un experimento cargado, «Ver guía» abre su teoría y sus pasos." }
+];
+
+function initTour(app) {
+  const root = document.createElement("div");
+  root.className = "tour is-hidden";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-label", "Recorrido por el laboratorio");
+  root.innerHTML = `
+    <div class="tour-spot"></div>
+    <div class="tour-card">
+      <div class="tour-head"><span class="tour-count"></span><button type="button" class="tour-x" aria-label="Cerrar">✕</button></div>
+      <div class="tour-title"></div>
+      <p class="tour-text"></p>
+      <div class="tour-actions">
+        <button type="button" class="preset-btn tour-guide">Ver guía del experimento</button>
+        <span class="tour-nav">
+          <button type="button" class="preset-btn tour-prev">Atrás</button>
+          <button type="button" class="preset-btn active tour-next">Siguiente</button>
+        </span>
+      </div>
+    </div>`;
+  document.body.appendChild(root);
+  const spot = root.querySelector(".tour-spot");
+  const card = root.querySelector(".tour-card");
+  let i = 0;
+
+  const visibleSteps = () => TOUR_STEPS.filter((s) => {
+    const el = document.querySelector(s.sel);
+    return el && el.offsetParent !== null && !el.classList.contains("is-hidden");
+  });
+
+  const place = () => {
+    const steps = visibleSteps();
+    if (!steps.length) return close();
+    i = Math.max(0, Math.min(steps.length - 1, i));
+    const st = steps[i];
+    const el = document.querySelector(st.sel);
+    let r = el.getBoundingClientRect();
+    if (st.area === "center") {
+      // Para el lienzo se resalta una zona central (no toda la pantalla)
+      const w = Math.min(420, window.innerWidth * 0.6);
+      const h = Math.min(260, window.innerHeight * 0.4);
+      r = { left: (window.innerWidth - w) / 2, top: (window.innerHeight - h) / 2, width: w, height: h };
+    }
+    const pad = 6;
+    Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
+    root.querySelector(".tour-count").textContent = `${i + 1} / ${steps.length}`;
+    root.querySelector(".tour-title").textContent = st.title;
+    root.querySelector(".tour-text").textContent = st.text;
+    root.querySelector(".tour-prev").disabled = i === 0;
+    root.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Terminar" : "Siguiente";
+    root.querySelector(".tour-guide").classList.toggle("is-hidden", !app.currentExperiment);
+    // Tarjeta debajo del elemento si cabe; si no, encima; siempre dentro de la pantalla
+    const cw = Math.min(330, window.innerWidth - 24);
+    card.style.width = `${cw}px`;
+    const ch = card.offsetHeight || 170;
+    let top = r.top + r.height + pad + 12;
+    if (top + ch > window.innerHeight - 12) top = r.top - pad - 12 - ch;
+    if (top < 12) top = Math.max(12, Math.min(window.innerHeight - ch - 12, r.top + r.height / 2 - ch / 2));
+    let left = r.left + r.width / 2 - cw / 2;
+    left = Math.max(12, Math.min(window.innerWidth - cw - 12, left));
+    Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
+  };
+  const close = () => {
+    root.classList.add("is-hidden");
+    const b = $("btn-tool-guide");
+    if (b) b.classList.remove("active");
+  };
+  const next = () => {
+    if (i >= visibleSteps().length - 1) return close();
+    i++;
+    place();
+  };
+  const prev = () => {
+    i = Math.max(0, i - 1);
+    place();
+  };
+  root.querySelector(".tour-next").addEventListener("click", next);
+  root.querySelector(".tour-prev").addEventListener("click", prev);
+  root.querySelector(".tour-x").addEventListener("click", close);
+  root.querySelector(".tour-guide").addEventListener("click", () => {
+    close();
+    if (app.openGuide) app.openGuide();
+  });
+  // Clic fuera de la tarjeta: cerrar
+  root.addEventListener("pointerdown", (e) => { if (!card.contains(e.target)) close(); });
+  document.addEventListener("keydown", (e) => {
+    if (root.classList.contains("is-hidden")) return;
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); next(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); prev(); }
+    else return;
+    e.stopPropagation();
+  }, true);
+  window.addEventListener("resize", () => { if (!root.classList.contains("is-hidden")) place(); });
+
+  app.startTour = () => {
+    // Cerrar menús abiertos para que no tapen lo resaltado
+    document.querySelectorAll(".dropdown.is-open").forEach((d) => d.classList.remove("is-open"));
+    i = 0;
+    root.classList.remove("is-hidden");
+    const b = $("btn-tool-guide");
+    if (b) b.classList.add("active");
+    place();
+    requestAnimationFrame(place); // con la altura real de la tarjeta
+  };
+}
+
 function initGuide(app) {
   const panel = $("guide-panel");
   const btnTool = $("btn-tool-guide");
@@ -14821,16 +15971,15 @@ function initGuide(app) {
     if (btnTool) btnTool.classList.toggle("active", v);
     if (v) app.refreshGuide();
   };
-  if (btnTool) btnTool.addEventListener("click", () => {
-    const open = panel.classList.contains("is-hidden");
-    if (open) {
-      // Al abrirla con «?» se muestra expandida
-      panel.classList.remove("is-minimized");
-      const minBtn = $("btn-minimize-guide");
-      if (minBtn) minBtn.textContent = "—";
-    }
-    setVisible(open);
-  });
+  // La guía del experimento se abre desde el recorrido de «?» (botón «Ver guía del experimento»)
+  app.openGuide = () => {
+    if (!panel) return;
+    panel.classList.remove("is-minimized");
+    const minBtn = $("btn-minimize-guide");
+    if (minBtn) minBtn.textContent = "—";
+    setVisible(true);
+  };
+  if (btnTool) btnTool.addEventListener("click", () => app.startTour());
   if (btnClose) btnClose.addEventListener("click", () => setVisible(false));
   if (btnReload) btnReload.addEventListener("click", () => {
     if (app.currentExperiment) app.loadExperiment(app.currentExperiment.def.id);
@@ -15141,6 +16290,7 @@ function initLabInspector(app) {
   bindRange("slider-insp-str-t", "string", (st, v) => (st.tension = v));
   bindRange("slider-insp-str-mu", "string", (st, v) => (st.mu = v));
   bindRange("slider-insp-str-g", "string", (st, v) => (st.damping = v));
+  bindRange("slider-insp-str-probe", "string", (st, v) => (st.probe = v / 100));
   bindRange("slider-insp-str-l", "string", (st, v) => {
     st.length = Math.min(v, engine.limits().maxX - st.x0 - 50);
     st.setRest();
@@ -15400,6 +16550,8 @@ function updateLabInspectorValues(app, e) {
       setText("val-insp-str-g", `${e.damping.toFixed(2)} 1/s`);
       setVal("slider-insp-str-l", e.length);
       setText("val-insp-str-l", `${(e.length / ppm).toFixed(2)} m`);
+      setVal("slider-insp-str-probe", +(e.probe * 100).toFixed(1));
+      setText("val-insp-str-probe", `x = ${(e.probe * e.length / ppm).toFixed(2)} m (${(e.probe * 100).toFixed(0)} %)`);
       setText("val-insp-str-v", `${e.speed.toFixed(3)} m/s`);
       setText("val-insp-str-lam", e.frequency > 0 ? `${(e.speed / e.frequency).toFixed(3)} m` : "—");
       setText("val-insp-str-f1", `${e.harmonic(1, ppm).toFixed(3)} Hz`);
@@ -15481,6 +16633,17 @@ if (typeof window !== "undefined") {
   window.Photogate = Photogate;
   window.Ruler = Ruler;
 }
+
+// Iconos de las burbujas de las ventanas minimizadas
+const PANEL_ICONS = {
+  "telemetry-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M1.5 9h3l2-5 3 9 2-6h3\"/></svg>",
+  "hud-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 4h10M3 8h10M3 12h10\"/><circle cx=\"6\" cy=\"4\" r=\"1.3\" fill=\"#fff\"/><circle cx=\"10\" cy=\"8\" r=\"1.3\" fill=\"#fff\"/><circle cx=\"5\" cy=\"12\" r=\"1.3\" fill=\"#fff\"/></svg>",
+  "object-inspector-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.5 2.5l3 3-8 8H2.5v-3z\"/></svg>",
+  "reference-frame-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.5 13V2.5M3.5 13H14M2 4l1.5-1.5L5 4M12.5 11.5 14 13l-1.5 1.5\"/></svg>",
+  "guide-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 3.5h4.5a1.5 1.5 0 0 1 1 .5 1.5 1.5 0 0 1 1-.5h4.5v9H9a1.5 1.5 0 0 0-1 .5 1.5 1.5 0 0 0-1-.5H2.5zM8 4v9\"/></svg>",
+  "graph-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 2.5v11h11M4.5 11l3-4 2.5 2 3.5-5\"/></svg>",
+  "data-table-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 3.5h11v9h-11zM2.5 6.5h11M2.5 9.5h11M6.5 3.5v9\"/></svg>"
+};
 
 // Iconos de reproducir / pausar (SVG de trazo simple, sin emojis)
 const ICON_PLAY = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" stroke="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5v11l9-5.5z"/></svg>';
@@ -15898,29 +17061,29 @@ class PhysicsSandboxApp {
       if (isAdding) {
         btnAddToggle.classList.add("active");
         const labels = {
-          anchor: "Clic: Soporte Fijo",
-          slider: "Clic: Riel",
-          motorized_slider: "Clic: Riel Motorizado",
-          mass: "Clic: Masa Libre",
-          charged_mass: "Clic: Masa con Carga",
-          pulley: "Clic: Polea Fija",
-          mobile_pulley: "Clic: Polea Móvil",
-          fixed_charge: "Clic: Carga Fija",
-          attractor: "Clic: Astro Central",
-          fluid: "Clic: Tanque de Fluido",
-          particle: "Clic: Partícula Cargada",
-          efield: "Clic: Placas Paralelas",
-          bfield: "Clic: Campo Magnético",
-          string: "Clic: Cuerda Tensa",
-          ripple: "Clic: Cubeta de Ondas",
-          launcher: "Clic: Lanzador",
-          photogate: "Clic: Fotopuerta",
-          ruler: "Arrastra: Cinta Métrica",
-          capacitor: "Clic: Capacitor",
-          spring: "Une 2 nodos: Resorte",
-          damper: "Une 2 nodos: Amortiguador",
-          rod: "Une 2 nodos: Varilla",
-          rope: "Cuerda: inicio → poleas → fin"
+          anchor: "Soporte Fijo",
+          slider: "Riel",
+          motorized_slider: "Riel Motorizado",
+          mass: "Masa Libre",
+          charged_mass: "Masa con Carga",
+          pulley: "Polea Fija",
+          mobile_pulley: "Polea Móvil",
+          fixed_charge: "Carga Fija",
+          attractor: "Astro Central",
+          fluid: "Tanque de Fluido",
+          particle: "Partícula Cargada",
+          efield: "Placas Paralelas",
+          bfield: "Campo Magnético",
+          string: "Cuerda Tensa",
+          ripple: "Cubeta de Ondas",
+          launcher: "Lanzador",
+          photogate: "Fotopuerta",
+          ruler: "Cinta Métrica",
+          capacitor: "Capacitor",
+          spring: "Resorte",
+          damper: "Amortiguador",
+          rod: "Varilla",
+          rope: "Cuerda"
         };
         addToggleText.textContent = labels[activeTool] || "Agregar";
       } else {
@@ -16642,6 +17805,34 @@ class PhysicsSandboxApp {
 
   centerView() {
     this.renderer.resetView();
+    // Pantallas verticales (teléfonos): la hoja de 14 × 9 m quedaría diminuta; se encuadra el montaje
+    const R = this.renderer;
+    const W = R.width, H = R.height;
+    if (!(H > W * 1.15) || !this.input || !this.input.alignPointsOf) return;
+    const pts = [];
+    for (const n of this.engine.nodes) {
+      const r = (n.radius || 20) + 40;
+      pts.push({ x: n.position.x - r, y: n.position.y - r }, { x: n.position.x + r, y: n.position.y + r });
+      if (n.type === "slider" && n.railCenter) {
+        const L = (n.railLength || 300) / 2;
+        pts.push({ x: n.railCenter.x - L, y: n.railCenter.y }, { x: n.railCenter.x + L, y: n.railCenter.y });
+      }
+    }
+    for (const i of this.engine.instruments) {
+      if (i.hidden) continue;
+      if (i.layout) { const p = i.position; pts.push({ x: p.x - 340, y: p.y - 200 }, { x: p.x + 260, y: p.y + 200 }); continue; }
+      for (const p of this.input.alignPointsOf(i)) pts.push({ x: p.x - 40, y: p.y - 60 }, { x: p.x + 40, y: p.y + 60 });
+    }
+    if (pts.length < 2) return;
+    const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
+    const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+    const top = 70, bottom = 150; // barra de herramientas / barra de tiempo
+    const z = Math.max(R.camera.minZoom, Math.min(1.4, (W - 24) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
+    R.camera.zoom = z;
+    R.camera.x = W / 2 - (z * (x0 + x1)) / 2;
+    R.camera.y = top + (H - top - bottom) / 2 - (z * (y0 + y1)) / 2;
+    R._autoFit = false;
+    R.clampCamera();
   }
 
   /**
@@ -16702,23 +17893,53 @@ class PhysicsSandboxApp {
 
     if (!panel || !header) return;
 
+    // Minimizada, la ventana se reduce a una burbuja flotante con su icono (como las vistas emergentes
+    // de las apps móviles): se arrastra a cualquier lugar y un toque la vuelve a abrir
+    const left = header.querySelector(".panel-header-left") || header;
+    if (!left.querySelector(".panel-bubble")) {
+      const bubble = document.createElement("span");
+      bubble.className = "panel-bubble";
+      bubble.innerHTML = PANEL_ICONS[panelId] || PANEL_ICONS["hud-panel"];
+      const t = header.querySelector(".panel-header-title");
+      bubble.title = `${t ? t.textContent.trim() : "Ventana"} — toca para abrir`;
+      left.prepend(bubble);
+    }
+    let lastToggle = 0;
+
     // --- 1. Lógica de Minimizar / Restaurar ---
     const toggleMinimize = (e) => {
       if (e) e.stopPropagation();
+      // Un doble clic que sigue a un toque de restauración no debe volver a minimizar
+      if (e && e.type === "dblclick" && performance.now() - lastToggle < 500) return;
+      lastToggle = performance.now();
+      const r0 = panel.getBoundingClientRect();
+      const rightSide = r0.left + r0.width / 2 > window.innerWidth / 2;
       panel.classList.toggle("is-minimized");
+      // Las ventanas del lado derecho se recogen hacia su borde derecho (y se abren hacia la izquierda)
+      if (panel.classList.contains("is-minimized") && rightSide && panel.style.left) {
+        panel.style.left = `${Math.round(r0.right - 44)}px`;
+      }
       const isMin = panel.classList.contains("is-minimized");
       if (btnMinimize) {
         btnMinimize.textContent = isMin ? "□" : "—";
         btnMinimize.title = isMin ? "Restaurar ventana" : "Minimizar ventana";
         btnMinimize.setAttribute("aria-label", isMin ? "Restaurar ventana" : "Minimizar ventana");
       }
-      // En pantallas pequeñas, la ventana restaurada se sube lo necesario para caber entera
+      // La ventana restaurada se desplaza lo necesario para caber entera en la pantalla
       if (!isMin) requestAnimationFrame(() => {
+        if (rightSide && panel.style.left) {
+          panel.style.left = `${Math.round(r0.right - panel.getBoundingClientRect().width)}px`;
+        }
         const r = panel.getBoundingClientRect();
         const H = window.innerHeight;
+        const W = window.innerWidth;
         if (r.bottom > H - 8) {
           panel.style.top = `${Math.max(8, H - 8 - r.height)}px`;
           panel.style.bottom = "auto";
+        }
+        if (r.right > W - 8 || r.left < 8) {
+          panel.style.left = `${Math.max(8, Math.min(W - 8 - r.width, r.left))}px`;
+          panel.style.right = "auto";
         }
       });
     };
@@ -16746,11 +17967,13 @@ class PhysicsSandboxApp {
     let initialLeft = 0;
     let initialTop = 0;
 
+    let movedPanel = false;
     const onPointerDown = (e) => {
       // Ignorar si se hace clic en botones de la cabecera
       if (e.target.closest("button") || e.target.closest(".badge")) return;
 
       isDraggingPanel = true;
+      movedPanel = false;
       startPointerX = e.clientX;
       startPointerY = e.clientY;
 
@@ -16775,6 +17998,7 @@ class PhysicsSandboxApp {
 
       const deltaX = e.clientX - startPointerX;
       const deltaY = e.clientY - startPointerY;
+      if (Math.hypot(deltaX, deltaY) > 5) movedPanel = true;
 
       let newLeft = initialLeft + deltaX;
       let newTop = initialTop + deltaY;
@@ -16798,6 +18022,8 @@ class PhysicsSandboxApp {
         header.style.cursor = "grab";
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
+        // Burbuja: un toque sin arrastrar la abre
+        if (!movedPanel && panel.classList.contains("is-minimized")) toggleMinimize();
       }
     };
 

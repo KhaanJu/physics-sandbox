@@ -568,6 +568,46 @@ for (const [T, mu] of [[20, 0.05], [5, 0.2]]) {
 }
 
 
+
+/* ===================== CUERDA TENSA: LEYES DE LOS PULSOS ===================== */
+{
+  const mkS = (o) => { const e = engineWith(); e.isPaused = false; const st = new WaveString({ x0: 300, y0: 450, length: 700, segments: 280, damping: 0, amplitude: 0.2, leftMode: "pulse", ...o }); e.addInstrument(st); e.saveSnapshot(); return { e, st }; };
+  const peakOf = (st) => { let i0 = 0, m = 0; for (let i = 0; i <= st.segments; i++) if (Math.abs(st.y[i]) > Math.abs(m)) { m = st.y[i]; i0 = i; } return { x: (i0 / st.segments) * 7, y: m }; };
+  const runTo = (e, t) => { while (e.simulationTime < t - 1e-9) e.step(DT); };
+  // Rapidez con tensión alta (pulso largo): detector lejos del extremo
+  { const { e, st } = mkS({ tension: 80, mu: 0.05, rightMode: "fixed", segments: 150 }); runTo(e, 1.0);
+    check("Cuerda tensa", "Rapidez del pulso (T=80 N, μ=0.05)", "v = √(T/μ)", 40, st.measuredSpeed(PPM), 0.005); }
+  // Forma: la amplitud no cambia al viajar (γ = 0)
+  { const { e, st } = mkS({ rightMode: "absorb" }); runTo(e, 0.33); const a1 = peakOf(st).y; runTo(e, 0.68); const a2 = peakOf(st).y;
+    check("Cuerda tensa", "Pulso sin deformarse (γ = 0)", "A constante", 1, a2 / a1, 0.002); }
+  // Amortiguamiento: A ∝ e^(−γt/2) y E ∝ e^(−γt)
+  { const g = 0.4; const { e, st } = mkS({ damping: g, rightMode: "absorb" }); runTo(e, 0.25); const a1 = peakOf(st).y, t1 = e.simulationTime; runTo(e, 0.6); const a2 = peakOf(st).y, t2 = e.simulationTime;
+    check("Cuerda tensa", "Amortiguamiento de la amplitud", "A = A₀·e^(−γt/2)", Math.exp(-g * (t2 - t1) / 2), a2 / a1, 0.002); }
+  { const g = 0.3; const { e, st } = mkS({ damping: g, rightMode: "fixed" }); runTo(e, 0.45); const E1 = st.energy(PPM).total, t1 = e.simulationTime; runTo(e, 1.45); const E2 = st.energy(PPM).total, t2 = e.simulationTime;
+    check("Cuerda tensa", "Amortiguamiento de la energía", "E = E₀·e^(−γt)", Math.exp(-g * (t2 - t1)), E2 / E1, 0.002); }
+  // Reflexión: extremo fijo invierte, libre no invierte; ambos conservan la amplitud. Tiempo de vuelta a la sonda.
+  for (const [rm, sign] of [["fixed", -1], ["free", 1]]) {
+    const { e, st } = mkS({ rightMode: rm, probe: 0.5 }); const ip = Math.round(0.5 * st.segments); let best = 0, tb = 0;
+    while (e.simulationTime < 0.18 + 1.35) { e.step(DT); if (e.simulationTime > 0.18 + 0.75) { const y = st.y[ip]; if (Math.abs(y) > Math.abs(best)) { best = y; tb = e.simulationTime; } } }
+    check("Cuerda tensa", `Reflexión en extremo ${rm === "fixed" ? "fijo (invertido)" : "libre (no invertido)"}`, rm === "fixed" ? "A_r = −A" : "A_r = +A", sign * 0.2, best, 0.003);
+    check("Cuerda tensa", `Regreso a la sonda (extremo ${rm === "fixed" ? "fijo" : "libre"})`, "t = t₀ + 1.5·L/v", 0.18 + 1.05, tb, 0.01);
+  }
+  { const { e, st } = mkS({ rightMode: "free" }); let m = 0; while (e.simulationTime < 1.2) { e.step(DT); m = Math.max(m, st.y[st.segments]); }
+    check("Cuerda tensa", "Extremo libre: elongación máxima", "y_extremo = 2A", 0.4, m, 0.003); }
+  // Energía: conservada al reflejarse (γ = 0) y equipartición Ec = Ep en un pulso viajero
+  { const { e, st } = mkS({ rightMode: "fixed" }); runTo(e, 0.45); const E1 = st.energy(PPM); runTo(e, 1.2); const E2 = st.energy(PPM);
+    check("Cuerda tensa", "Energía del pulso tras reflejarse (γ = 0)", "E constante", E1.total, E2.total, 1e-6);
+    check("Cuerda tensa", "Equipartición en el pulso viajero", "E_c = E_p", 1, E1.ek / E1.ep, 0.01); }
+  // Resonancia fijo–libre: f₁ = v/4L (amplitud máxima frente a ±7 %)
+  { const amp = (f) => { const { e, st } = mkS({ damping: 0.3, amplitude: 0.005, leftMode: "sine", rightMode: "free", frequency: f }); let m = 0; while (e.simulationTime < 25) { e.step(DT); if (e.simulationTime > 18) for (const y of st.y) m = Math.max(m, Math.abs(y)); } return m; };
+    const f1 = 10 / (4 * 7); const a0 = amp(f1), a1 = amp(f1 * 0.93), a2 = amp(f1 * 1.07);
+    checkTrue("Cuerda tensa", "Resonancia fijo–libre en f₁ = v/4L", "máximo de amplitud", a0 > a1 && a0 > a2, `${a0.toFixed(3)} vs ${a1.toFixed(3)}, ${a2.toFixed(3)}`); }
+  // Superposición lineal
+  { const A = mkS({ amplitude: 0.1, rightMode: "fixed" }), B = mkS({ amplitude: 0.2, rightMode: "fixed" }); while (A.e.simulationTime < 1.0) { A.e.step(DT); B.e.step(DT); }
+    let d = 0; for (let i = 0; i <= A.st.segments; i++) d = Math.max(d, Math.abs(2 * A.st.y[i] - B.st.y[i]));
+    check("Cuerda tensa", "Superposición lineal", "y(2A) = 2·y(A)", 0, d, 1e-12, "abs"); }
+}
+
 /* ===================== CAPACITOR DE PLACAS PARALELAS ===================== */
 {
   const kv = { air: 1.0006, mica: 5.4, paper: 3.5, paraffin: 2.2, porcelain: 6.0, glass: 5.6 };

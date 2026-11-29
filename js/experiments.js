@@ -98,7 +98,7 @@ export const EXPERIMENTS = [
       teoria: "Un cuerpo soltado desde el reposo sólo siente su peso P = m·g. Por la 2ª ley de Newton a = P/m = g: la masa se cancela. La posición y la velocidad crecen con el tiempo de forma cuadrática y lineal respectivamente.",
       ecuaciones: ["y(t) = y₀ − ½·g·t²", "v(t) = g·t", "t_caída = √(2h/g)", "v = √(2·g·h)"],
       pasos: [
-        "Presiona ▶ (Espacio): ambas masas (1 kg y 8 kg) llegan a la fotopuerta a la vez.",
+        "Pulsa reproducir (Espacio): ambas masas (1 kg y 8 kg) llegan a la fotopuerta a la vez.",
         "La fotopuerta mide el instante de paso y la rapidez v = d/Δt_bloqueo (diámetro / tiempo de bloqueo).",
         "Cambia g en Parámetros Físicos (p. ej. Luna 1.62 m/s²) y repite.",
         "Activa Visualizar → Trayectorias: las marcas (cada 0.1 s) se separan cada vez más, señal de un movimiento acelerado."
@@ -204,7 +204,7 @@ export const EXPERIMENTS = [
       teoria: "El peso se descompone en una componente paralela al plano m·g·senθ (impulsa el bloque) y una perpendicular m·g·cosθ que equilibra la normal N. El rozamiento cinético vale f = μ·N y se opone al movimiento. Si tanθ ≤ μ, el rozamiento estático mantiene el bloque en reposo.",
       ecuaciones: ["N = m·g·cosθ", "f = μ·N", "a = g·(senθ − μ·cosθ)", "Reposo si tanθ ≤ μ"],
       pasos: [
-        "Presiona ▶ y compara la aceleración medida con la teórica.",
+        "Pulsa reproducir y compara la aceleración medida con la teórica.",
         "Doble clic en el riel: cambia la inclinación θ y la fricción μ.",
         "Busca el ángulo crítico en el que el bloque empieza a deslizar: θ_c = arctan μ.",
         "Observa en Telemetría cómo la energía disipada compensa la pérdida de energía mecánica."
@@ -260,7 +260,7 @@ export const EXPERIMENTS = [
       teoria: "La cuerda es inextensible y la polea ideal (sin masa ni rozamiento): ambas masas tienen la misma aceleración en módulo y la tensión es igual a ambos lados. Aplicando Newton a cada masa y sumando se elimina T.",
       ecuaciones: ["m₂g − T = m₂a", "T − m₁g = m₁a", "a = (m₂ − m₁)·g / (m₁ + m₂)", "T = 2·m₁·m₂·g / (m₁ + m₂)"],
       pasos: [
-        "Presiona ▶. La masa mayor desciende con aceleración constante.",
+        "Pulsa reproducir. La masa mayor desciende con aceleración constante.",
         "Doble clic en cada masa y cambia sus valores; con m₁ = m₂ el sistema queda en equilibrio.",
         "Activa Visualizar → Fuerzas (DCL) y selecciona una masa: verás P y T.",
         "Con el DCL activo, selecciona la otra masa: la tensión T es la misma a ambos lados de la polea."
@@ -320,7 +320,7 @@ export const EXPERIMENTS = [
       teoria: "La carga M (polea + objeto) cuelga de dos tramos de la misma cuerda, cada uno con tensión T: 2T = M·g en equilibrio. Por la ligadura de la cuerda, si la carga baja una distancia d, el extremo libre sube 2d, por lo que a_esfuerzo = −2·a_carga. La energía se conserva: lo que se gana en fuerza se pierde en recorrido.",
       ecuaciones: ["Equilibrio: m_esfuerzo = M/2", "a_carga = (M − 2m)·g / (M + 4m)", "T = m·(g + 2·a_carga)", "a_esfuerzo = −2·a_carga"],
       pasos: [
-        "Presiona ▶: con m = 1.5 kg y M = 4.0 kg la carga baja y el esfuerzo sube.",
+        "Pulsa reproducir: con m = 1.5 kg y M = 4.0 kg la carga baja y el esfuerzo sube.",
         "Ajusta la masa del esfuerzo a 2.0 kg (M/2): el sistema queda en equilibrio.",
         "Compara las aceleraciones: el esfuerzo se mueve el doble que la carga."
       ],
@@ -373,7 +373,7 @@ export const EXPERIMENTS = [
       teoria: "Para oscilaciones pequeñas la fuerza restauradora −m·g·senθ ≈ −m·g·θ es proporcional al desplazamiento: el movimiento es armónico simple. Para amplitudes mayores el periodo crece ligeramente. La energía mecánica se conserva: E_p máxima en los extremos y E_k máxima en el punto más bajo.",
       ecuaciones: ["T₀ = 2π·√(L/g)", "T ≈ T₀·(1 + θ₀²/16 + 11θ₀⁴/3072)", "v_máx = √(2gL(1 − cosθ₀))", "T_cuerda(abajo) = m·g·(3 − 2cosθ₀)"],
       pasos: [
-        "Presiona ▶. La fotopuerta mide el tiempo entre pasos; el periodo es cada 2 pasos.",
+        "Pulsa reproducir. La fotopuerta mide el tiempo entre pasos; el periodo es cada 2 pasos.",
         "Cambia la masa (doble clic en la masa): el periodo no cambia.",
         "Cambia la longitud de la cuerda: T crece como √L.",
         "Arrastra la masa a 60° y compara T con la fórmula de amplitud grande."
@@ -422,7 +422,7 @@ export const EXPERIMENTS = [
       teoria: "Ley de Hooke: F = −k·Δx. En vertical, el peso sólo desplaza la posición de equilibrio (Δ = m·g/k); alrededor de ella la fuerza neta es −k·y y el movimiento es armónico con ω = √(k/m). La energía se intercambia entre cinética, elástica y gravitatoria.",
       ecuaciones: ["F = −k·Δx", "Δ_eq = m·g / k", "ω = √(k/m),  T = 2π·√(m/k)", "y(t) = A·cos(ωt)"],
       pasos: [
-        "Presiona ▶. La fotopuerta está en la posición de equilibrio (origen Y = 0).",
+        "Pulsa reproducir. La fotopuerta está en la posición de equilibrio (origen Y = 0).",
         "Doble clic en el resorte: cambia k. Doble clic en la masa: cambia m.",
         "Activa Visualizar → Vectores: v es máxima al pasar por el equilibrio y a es máxima en los extremos (a = −ω²·y).",
         "Cambia g: el periodo no cambia, sólo la posición de equilibrio."
@@ -466,7 +466,7 @@ export const EXPERIMENTS = [
       teoria: "La ecuación m·ÿ + c·ẏ + k·y = 0 tiene solución y = A·e^(−γt)·cos(ω_d t) con γ = c/2m. Si γ < ω₀ (subamortiguado) oscila con un periodo algo mayor; si γ = ω₀ (crítico) vuelve al equilibrio lo más rápido posible sin oscilar; si γ > ω₀ (sobreamortiguado) regresa lentamente.",
       ecuaciones: ["γ = c / (2m),  ω₀ = √(k/m)", "ω_d = √(ω₀² − γ²)", "c_crítico = 2·√(k·m)", "Amplitud ∝ e^(−γt)"],
       pasos: [
-        "Presiona ▶ y observa cómo decae la amplitud de oscilación en cada vaivén.",
+        "Pulsa reproducir y observa cómo decae la amplitud de oscilación en cada vaivén.",
         "Doble clic en el amortiguador: prueba c = c_crítico y c = 3·c_crítico.",
         "En Telemetría, la energía disipada crece mientras la mecánica disminuye: su suma se conserva."
       ],
@@ -512,7 +512,7 @@ export const EXPERIMENTS = [
       teoria: "El péndulo doble tiene dos grados de libertad acoplados no linealmente. Aunque sus ecuaciones son exactas y la energía se conserva, a ángulos grandes su evolución es extremadamente sensible a las condiciones iniciales (caos determinista). A ángulos pequeños, en cambio, oscila en combinaciones de dos modos normales.",
       ecuaciones: ["E = E_k + E_p = constante", "Sin fricción: E_mecánica se conserva", "Sensibilidad: δ(t) ~ δ₀·e^(λt)"],
       pasos: [
-        "Presiona ▶ y observa la trayectoria de la segunda masa (rastro).",
+        "Pulsa reproducir y observa la trayectoria de la segunda masa (rastro).",
         "Reinicia (↺), mueve la masa inferior apenas 1–2 px y vuelve a ejecutar: compara.",
         "Verifica en Telemetría que la energía mecánica total permanece constante."
       ],
@@ -557,7 +557,7 @@ export const EXPERIMENTS = [
       teoria: "Mesa de aire vista desde arriba (g = 0, sin rozamiento). Durante el choque sólo actúan fuerzas internas: el momento total p = m_A·v_A + m_B·v_B se conserva. e = 1 es elástico (conserva E_k); e = 0 es perfectamente inelástico (los cuerpos quedan unidos en velocidad).",
       ecuaciones: ["p = m_A·v_A + m_B·v_B = cte", "e = −(v'_B − v'_A)/(v_B − v_A)", "v'_A = [(m_A − e·m_B)·v_A] / (m_A + m_B)", "v'_B = [(1 + e)·m_A·v_A] / (m_A + m_B)"],
       pasos: [
-        "Presiona ▶ y observa el choque. El momento |p| en Telemetría no cambia.",
+        "Pulsa reproducir y observa el choque. El momento |p| en Telemetría no cambia.",
         "Cambia e (Parámetros Físicos) a 0.5 y a 0: compara la energía disipada.",
         "Iguala las masas con e = 1: A se detiene y B sale con su velocidad.",
         "Doble clic en A: cambia el ángulo de v₀ para un choque oblicuo."
@@ -611,7 +611,7 @@ export const EXPERIMENTS = [
       teoria: "Con choques elásticos (e = 1) entre masas iguales, la única solución que conserva a la vez p y E_k es que la bola que golpea se detenga y la siguiente salga con su misma velocidad. El impulso se transmite a lo largo de la fila y sale la última bola.",
       ecuaciones: ["Σ m·v antes = Σ m·v después", "Σ ½m·v² antes = Σ ½m·v² después", "Masas iguales, e = 1 ⇒ intercambio de velocidades"],
       pasos: [
-        "Presiona ▶. Sale una sola bola por el otro extremo.",
+        "Pulsa reproducir. Sale una sola bola por el otro extremo.",
         "Reinicia y arrastra dos bolas a la vez (pausa, mueve la 2ª): salen dos.",
         "Baja e a 0.8: observa cómo el movimiento se reparte y se disipa energía."
       ],
@@ -648,7 +648,7 @@ export const EXPERIMENTS = [
       teoria: "La fuerza gravitatoria F = G·M·m/r² es central: conserva el momento angular (2ª ley de Kepler, áreas iguales en tiempos iguales). Con v = √(GM/r) la órbita es circular; con más velocidad se vuelve elíptica y, si v ≥ √(2GM/r), el cuerpo escapa. El periodo depende sólo del semieje mayor a.",
       ecuaciones: ["F = G·M·m / r²", "v_circular = √(G·M / r)", "v_escape = √(2·G·M / r)", "T = 2π·√(a³ / (G·M))", "E = ½mv² − G·M·m/r = −G·M·m/(2a)"],
       pasos: [
-        "Presiona ▶: órbita circular. Compara el periodo medido con el de Kepler.",
+        "Pulsa reproducir: órbita circular. Compara el periodo medido con el de Kepler.",
         "Doble clic en el planeta: sube v₀ a 7 m/s para una elipse (a crece, T crece).",
         "Con v₀ ≥ v_escape el planeta no regresa (E ≥ 0).",
         "Activa Visualizar → Vectores: la aceleración siempre apunta al astro."
@@ -706,7 +706,7 @@ export const EXPERIMENTS = [
       teoria: "Todo cuerpo sumergido recibe un empuje vertical hacia arriba igual al peso del fluido desalojado. Un cuerpo que flota en equilibrio desaloja un volumen tal que E = P, de modo que la fracción sumergida (en volumen) es ρ_cuerpo/ρ_fluido. Las tres esferas tienen el mismo volumen pero distinta masa.",
       ecuaciones: ["E = ρ_f · V_sumergido · g", "Flota si ρ_c < ρ_f", "V_sum / V = ρ_c / ρ_f", "Peso aparente = (m − ρ_f·V)·g"],
       pasos: [
-        "Presiona ▶: las esferas caen al agua; el arrastre amortigua el movimiento.",
+        "Pulsa reproducir: las esferas caen al agua; el arrastre amortigua el movimiento.",
         "Compara la fracción sumergida medida con ρ_c/ρ_f.",
         "Doble clic en el tanque: cambia el fluido (aceite, glicerina…).",
         "Activa Visualizar → Fuerzas (DCL) y selecciona una esfera para ver P, E y el arrastre."
@@ -760,7 +760,7 @@ export const EXPERIMENTS = [
       teoria: "En equilibrio, cada esfera está sometida a su peso m·g, a la tensión T y a la fuerza de Coulomb horizontal F = k·q₁·q₂/d², con d = 2L·senθ. Del equilibrio: T·cosθ = m·g y T·senθ = F, luego tanθ = F/(m·g). Un pequeño amortiguamiento (aire) permite alcanzar el equilibrio.",
       ecuaciones: ["F = k·q₁·q₂ / d²,  k = 8.99·10⁹ N·m²/C²", "d = 2·L·senθ", "tanθ = F / (m·g)"],
       pasos: [
-        "Presiona ▶ y espera a que las esferas se estabilicen.",
+        "Pulsa reproducir y espera a que las esferas se estabilicen.",
         "Doble clic en una esfera: cambia su carga (signo opuesto ⇒ se atraen).",
         "Activa Visualizar → Líneas de campo para ver las líneas de fuerza.",
         "Duplica la carga de una esfera: ¿cómo cambia el ángulo?"
@@ -806,7 +806,7 @@ export const EXPERIMENTS = [
         "Observa las líneas (de + a −) y las equipotenciales punteadas, perpendiculares entre sí.",
         "Arrastra las cargas fijas: el campo se recalcula al instante.",
         "Doble clic en la carga negativa y hazla positiva: compara el patrón de dos cargas iguales (punto de campo nulo).",
-        "Presiona ▶: la carga de prueba acelera según F = q·E; compara su trayectoria con las líneas."
+        "Pulsa reproducir: la carga de prueba acelera según F = q·E; compara su trayectoria con las líneas."
       ],
       live(engine, ctx) {
         const ppm = engine.pixelsPerMeter;
@@ -899,7 +899,7 @@ export const EXPERIMENTS = [
       teoria: "Entre dos placas paralelas cargadas el campo es uniforme: E = ΔV/d. La fuerza F = q·E es constante, de modo que, como en el tiro parabólico, la componente paralela a las placas es un MRU y la perpendicular un MRUA con a = q·E/m. El campo realiza trabajo W = q·E·Δy, que se convierte en energía cinética (se desprecian el peso y los efectos de borde).",
       ecuaciones: ["a = q·E / m", "t = L / v₀", "Δy = q·E·L² / (2·m·v₀²)", "tanθ = q·E·L / (m·v₀²)", "ΔE_k = W = q·E·Δy"],
       pasos: [
-        "Presiona ▶: la partícula (1 g, +100 µC) entra a 5 m/s y se curva hacia la placa negativa.",
+        "Pulsa reproducir: la partícula (1 g, +100 µC) entra a 5 m/s y se curva hacia la placa negativa.",
         "Doble clic en las placas: cambia E o su sentido; doble clic en la partícula: cambia el signo de q.",
         "Duplica v₀: la desviación se reduce a la cuarta parte (Δy ∝ 1/v₀²).",
         "En Telemetría, ΔE_k coincide con el trabajo de los campos externos."
@@ -958,7 +958,7 @@ export const EXPERIMENTS = [
       teoria: "La fuerza de Lorentz F = q·v × B es siempre perpendicular a la velocidad: no realiza trabajo y la rapidez se mantiene, pero curva la trayectoria. Actúa como fuerza centrípeta: q·v·B = m·v²/r. El periodo (y la frecuencia de ciclotrón) no depende de la velocidad: es el principio del acelerador ciclotrón y del espectrómetro de masas.",
       ecuaciones: ["F = q·v × B", "r = m·v / (|q|·B)", "T = 2π·m / (|q|·B)", "ω = |q|·B / m", "E_k = constante"],
       pasos: [
-        "Presiona ▶: con B saliente (⊙) una carga positiva gira en sentido horario.",
+        "Pulsa reproducir: con B saliente (⊙) una carga positiva gira en sentido horario.",
         "Duplica v₀ (doble clic en la partícula): el radio se duplica, el periodo no cambia.",
         "Cambia el signo de q o el sentido de B: el giro se invierte.",
         "Activa Visualizar → Fuerzas (DCL): F_B apunta siempre al centro."
@@ -1000,7 +1000,7 @@ export const EXPERIMENTS = [
       teoria: "En la región actúan a la vez la fuerza eléctrica q·E (hacia arriba) y la magnética q·v·B (hacia abajo para v hacia la derecha y B saliente). Sólo cuando ambas se equilibran, q·E = q·v·B, la partícula sigue en línea recta: v = E/B, independientemente de su carga y su masa. Las más rápidas se desvían hacia la fuerza magnética y las más lentas hacia la eléctrica.",
       ecuaciones: ["F_E = q·E", "F_B = q·v·B", "q·E = q·v·B ⇒ v = E / B"],
       pasos: [
-        "Presiona ▶: con v₀ = 3 m/s = E/B la partícula atraviesa recta.",
+        "Pulsa reproducir: con v₀ = 3 m/s = E/B la partícula atraviesa recta.",
         "Doble clic en la partícula: prueba v₀ = 2 m/s y v₀ = 4 m/s y observa hacia dónde se desvía.",
         "Cambia la masa o la carga: la velocidad seleccionada no cambia."
       ],
@@ -1035,7 +1035,7 @@ export const EXPERIMENTS = [
       teoria: "La onda que envía el generador se refleja en el extremo fijo y se superpone con la incidente. Sólo para ciertas frecuencias (resonancia) la superposición forma un patrón estable con nodos (amplitud nula) separados λ/2 y vientres entre ellos. La rapidez de la onda depende sólo del medio: v = √(T/μ).",
       ecuaciones: ["v = √(T / μ)", "λ = v / f", "f_n = n·v / (2L)", "Distancia entre nodos = λ/2"],
       pasos: [
-        "Presiona ▶: la cuerda vibra en el 4º armónico (4 vientres) con los nodos quietos.",
+        "Pulsa reproducir: la cuerda vibra en el 4º armónico (4 vientres) con los nodos quietos.",
         "Doble clic en la cuerda: usa los botones f₁…f₅ o mueve la frecuencia fuera de resonancia.",
         "Aumenta la tensión: crece v y con ella todas las frecuencias de resonancia.",
         "Compara λ medido (2 × distancia entre nodos) con λ = v/f."
@@ -1073,14 +1073,18 @@ export const EXPERIMENTS = [
       const s = new WaveString({ x0: 350, y0: 450, length: 700, tension: 5, mu: 0.05, damping: 0.02, amplitude: 0.25, leftMode: "pulse", rightMode: "fixed", probe: 0.5 });
       engine.addInstrument(s);
       const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
-        // Polaridad del pulso reflejado: extremo de y en el centro de la cuerda tras la llegada al extremo derecho
-        // Primer paso del pulso reflejado por el centro: se registra su signo
-        if (s.arrival.tEnd === null || d.pol !== undefined) return;
+        // Polaridad del pulso reflejado: elongación extrema en el centro de la cuerda mientras pasa el pulso
+        // reflejado. Su centro pasa por L/2 en t = t₀ + 3·Δt_p + 1.5·L/v; se observa ±3·Δt_p alrededor.
+        if (s.leftMode !== "pulse" || s.pulseStart === null) return;
+        if (d.ps !== s.pulseStart) { d.ps = s.pulseStart; d.peak = 0; delete d.pol; }
+        if (d.pol !== undefined) return;
+        const L = s.length / eng.pixelsPerMeter;
+        const tc = s.pulseStart + 3 * s.pulseWidth + (1.5 * L) / s.speed;
+        const w = 3 * s.pulseWidth + 0.1;
+        if (t < tc - w) return;
         const yMid = s.y[Math.round(s.segments / 2)];
-        if (t > s.arrival.tEnd + 0.05) {
-          d.peak = Math.abs(yMid) > Math.abs(d.peak || 0) ? yMid : (d.peak || 0);
-          if (t > s.arrival.tEnd + 0.05 + (s.length / 100 / 2) / s.speed + 4 * s.pulseWidth) d.pol = d.peak;
-        }
+        if (Math.abs(yMid) > Math.abs(d.peak)) d.peak = yMid;
+        if (t > tc + w) d.pol = d.peak;
       }));
       return { s, monitor };
     },
@@ -1089,7 +1093,7 @@ export const EXPERIMENTS = [
       teoria: "Un pulso transversal viaja sin deformarse con rapidez v = √(T/μ), determinada sólo por la tensión y la densidad lineal de la cuerda. En un extremo fijo la cuerda no puede moverse: el pulso se refleja invertido (cambio de fase de 180°). En un extremo libre se refleja sin invertirse, y en un extremo absorbente (impedancia adaptada) no se refleja.",
       ecuaciones: ["v = √(T / μ)", "t = L / v", "Extremo fijo: pulso invertido", "Extremo libre: pulso no invertido"],
       pasos: [
-        "Presiona ▶: el generador emite un pulso; compara la rapidez medida con √(T/μ).",
+        "Pulsa reproducir: el generador emite un pulso; compara la rapidez medida con √(T/μ).",
         "Observa que regresa invertido. Doble clic en la cuerda: cambia el extremo a «libre» y reinicia (↺).",
         "Prueba el extremo «absorbente»: el pulso desaparece al llegar.",
         "Cuadruplica la tensión: el pulso viaja el doble de rápido."
@@ -1127,7 +1131,7 @@ export const EXPERIMENTS = [
       teoria: "Cada fuente emite ondas circulares de igual frecuencia. Donde la diferencia de caminos es un número entero de longitudes de onda, las crestas coinciden (interferencia constructiva); donde es un número semientero, cresta y valle se anulan (destructiva). Lejos de las fuentes, los máximos aparecen en las direcciones d·senθ = m·λ.",
       ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ"],
       pasos: [
-        "Presiona ▶ y espera unos segundos: las líneas discontinuas marcan los máximos teóricos.",
+        "Pulsa reproducir y espera unos segundos: las líneas discontinuas marcan los máximos teóricos.",
         "Doble clic en la cubeta: activa «Intensidad media» para ver las franjas con nitidez.",
         "Aumenta la frecuencia: λ disminuye y aparecen más franjas.",
         "Separa las fuentes (d mayor): las franjas se juntan."
@@ -1159,7 +1163,7 @@ export const EXPERIMENTS = [
       teoria: "Por el principio de Huygens, cada rendija estrecha se convierte en una fuente puntual en fase con la otra. Al otro lado se forma el mismo patrón que con dos fuentes: máximos en d·senθ = m·λ. Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria.",
       ecuaciones: ["λ = c / f", "d·senθ_m = m·λ", "Separación de franjas en una pantalla a distancia D: Δy ≈ λ·D / d"],
       pasos: [
-        "Presiona ▶ y espera: la intensidad media muestra las franjas brillantes.",
+        "Pulsa reproducir y espera: la intensidad media muestra las franjas brillantes.",
         "Doble clic en la cubeta: cambia d o la frecuencia y observa cómo cambia la separación de franjas.",
         "Pasa a «rendija simple» para comparar con la difracción."
       ],
@@ -1189,7 +1193,7 @@ export const EXPERIMENTS = [
       teoria: "Cada punto de la rendija emite ondas secundarias (Huygens). Sus contribuciones se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), que son los mínimos de difracción. Cuanto más estrecha es la rendija respecto a λ, más se abre el haz; si a < λ la onda se propaga en todas direcciones.",
       ecuaciones: ["a·senθ_m = m·λ  (mínimos)", "Máximo central entre −θ₁ y +θ₁", "a ≲ λ ⇒ difracción casi total"],
       pasos: [
-        "Presiona ▶ y espera: las líneas discontinuas marcan los primeros mínimos teóricos.",
+        "Pulsa reproducir y espera: las líneas discontinuas marcan los primeros mínimos teóricos.",
         "Doble clic en la cubeta: estrecha la rendija y observa cómo se abre el haz.",
         "Aumenta la frecuencia (λ menor): el haz se vuelve más direccional."
       ],

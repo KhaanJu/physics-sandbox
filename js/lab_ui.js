@@ -54,6 +54,20 @@ export function installLabUI(app) {
   // ---------------- Gráfica en tiempo real (idea a futuro: desactivada por FEATURES) ----------------
   app.graph = new GraphPanel(engine, app.tableManager);
   app.graph.initDOM();
+  // Resalta en el lienzo lo que se está midiendo en la tabla y en la gráfica (con su nombre)
+  app.updateMeasureHighlight = () => {
+    const T = app.tableManager;
+    const out = [];
+    const add = (id) => {
+      if (!id || id === "system" || !T || !T.targetInfo) return;
+      const info = T.targetInfo(id);
+      if (info && info.nodes.length && !out.some((o) => o.label === info.label)) out.push(info);
+    };
+    if (T && T.isOpen) add(T.selectedTargetId);
+    if (app.graph && app.graph.isOpen) add(app.graph.targetId);
+    app.renderer.measureTargets = out;
+    if (app.wakeRender) app.wakeRender();
+  };
   const hide = (id) => { const el = $(id); if (el) el.classList.add("is-hidden"); };
   if (!FEATURES.liveGraph) {
     hide("btn-tool-graph");
@@ -90,6 +104,7 @@ export function installLabUI(app) {
   initGlobalLabParams(app);
   initLabInspector(app);
   initGuide(app);
+  initTour(app);
   initKeyboardValues(app);
 
   app.currentExperiment = null;
@@ -389,6 +404,131 @@ function initGlobalLabParams(app) {
 /* ==========================================================================
    GUÍA DEL EXPERIMENTO
    ========================================================================== */
+/* ==========================================================================
+   RECORRIDO BREVE (botón «?»): resalta cada parte de la interfaz con una tarjeta corta
+   ========================================================================== */
+const TOUR_STEPS = [
+  { sel: ".toolbar", title: "Barra de herramientas", text: "Desde aquí se construye, se mide y se visualiza todo. Pasa el puntero sobre un botón para ver qué hace." },
+  { sel: "#btn-add-toggle", title: "Agregar", text: "Elige un objeto (cuerpos, soportes, conectores, cargas, campos, instrumentos) y haz clic en la hoja para colocarlo. Las guías punteadas ayudan a alinearlo; Alt las desactiva." },
+  { sel: "#btn-experiments-toggle", title: "Experimentos", text: "Carga un montaje listo de mecánica, ondas o electromagnetismo, con su teoría y la comparación teoría–medición." },
+  { sel: "#canvas", title: "La hoja", text: "Arrastra un objeto para moverlo. Doble clic (en pantallas táctiles, doble toque o mantener pulsado) abre su ventana para editar valores con la barra o escribiéndolos. Rueda o pellizco: zoom. Arrastrar el fondo: mover la vista.", area: "center" },
+  { sel: "#btn-tool-delete", title: "Borrar", text: "Actívalo y toca los objetos que quieras quitar. También puedes seleccionar uno y pulsar Supr." },
+  { sel: "#btn-tool-table", title: "Tabla de datos", text: "Elige un objeto y el salto Δt; graba en vivo o tabula lo ya simulado. «Copiar» la deja lista para pegar en una hoja de cálculo y «Exportar CSV» la guarda." },
+  { sel: "#btn-tool-graph", title: "Gráfica", text: "Grafica en tiempo real hasta cuatro magnitudes del objeto que elijas, frente al tiempo o frente a otra magnitud (por ejemplo v frente a x)." },
+  { sel: "#btn-viz-toggle", title: "Visualizar", text: "Vectores de velocidad y aceleración, trayectorias, fuerzas (DCL), líneas de campo y equipotenciales. Atajos: V, A, T, F, L, E." },
+  { sel: "#btn-tool-ref-frame", title: "Referencia", text: "Ejes, cuadrícula, origen, escala y nivel cero de energía potencial. También cambia entre hoja finita e infinita." },
+  { sel: "#timescale-panel", title: "Control del tiempo", text: "Reproducir o pausar (Espacio), avanzar o retroceder fotograma a fotograma, rebobinar, reiniciar y elegir la velocidad." },
+  { sel: "#telemetry-panel", title: "Telemetría", text: "Energía cinética, potencial y mecánica del conjunto y momento lineal, en vivo. Los paneles se mueven arrastrando su cabecera y se minimizan con — (quedan como una burbuja; tócala para abrirla)." },
+  { sel: "#hud-panel", title: "Parámetros globales", text: "Gravedad (con presets Tierra, Luna, Marte, Júpiter, 0 g), amortiguamiento del aire, restitución de los choques, rozamiento con el suelo y choques entre masas. También «Limpiar lienzo»." },
+  { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras. Con un experimento cargado, «Ver guía» abre su teoría y sus pasos." }
+];
+
+function initTour(app) {
+  const root = document.createElement("div");
+  root.className = "tour is-hidden";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-label", "Recorrido por el laboratorio");
+  root.innerHTML = `
+    <div class="tour-spot"></div>
+    <div class="tour-card">
+      <div class="tour-head"><span class="tour-count"></span><button type="button" class="tour-x" aria-label="Cerrar">✕</button></div>
+      <div class="tour-title"></div>
+      <p class="tour-text"></p>
+      <div class="tour-actions">
+        <button type="button" class="preset-btn tour-guide">Ver guía del experimento</button>
+        <span class="tour-nav">
+          <button type="button" class="preset-btn tour-prev">Atrás</button>
+          <button type="button" class="preset-btn active tour-next">Siguiente</button>
+        </span>
+      </div>
+    </div>`;
+  document.body.appendChild(root);
+  const spot = root.querySelector(".tour-spot");
+  const card = root.querySelector(".tour-card");
+  let i = 0;
+
+  const visibleSteps = () => TOUR_STEPS.filter((s) => {
+    const el = document.querySelector(s.sel);
+    return el && el.offsetParent !== null && !el.classList.contains("is-hidden");
+  });
+
+  const place = () => {
+    const steps = visibleSteps();
+    if (!steps.length) return close();
+    i = Math.max(0, Math.min(steps.length - 1, i));
+    const st = steps[i];
+    const el = document.querySelector(st.sel);
+    let r = el.getBoundingClientRect();
+    if (st.area === "center") {
+      // Para el lienzo se resalta una zona central (no toda la pantalla)
+      const w = Math.min(420, window.innerWidth * 0.6);
+      const h = Math.min(260, window.innerHeight * 0.4);
+      r = { left: (window.innerWidth - w) / 2, top: (window.innerHeight - h) / 2, width: w, height: h };
+    }
+    const pad = 6;
+    Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
+    root.querySelector(".tour-count").textContent = `${i + 1} / ${steps.length}`;
+    root.querySelector(".tour-title").textContent = st.title;
+    root.querySelector(".tour-text").textContent = st.text;
+    root.querySelector(".tour-prev").disabled = i === 0;
+    root.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Terminar" : "Siguiente";
+    root.querySelector(".tour-guide").classList.toggle("is-hidden", !app.currentExperiment);
+    // Tarjeta debajo del elemento si cabe; si no, encima; siempre dentro de la pantalla
+    const cw = Math.min(330, window.innerWidth - 24);
+    card.style.width = `${cw}px`;
+    const ch = card.offsetHeight || 170;
+    let top = r.top + r.height + pad + 12;
+    if (top + ch > window.innerHeight - 12) top = r.top - pad - 12 - ch;
+    if (top < 12) top = Math.max(12, Math.min(window.innerHeight - ch - 12, r.top + r.height / 2 - ch / 2));
+    let left = r.left + r.width / 2 - cw / 2;
+    left = Math.max(12, Math.min(window.innerWidth - cw - 12, left));
+    Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
+  };
+  const close = () => {
+    root.classList.add("is-hidden");
+    const b = $("btn-tool-guide");
+    if (b) b.classList.remove("active");
+  };
+  const next = () => {
+    if (i >= visibleSteps().length - 1) return close();
+    i++;
+    place();
+  };
+  const prev = () => {
+    i = Math.max(0, i - 1);
+    place();
+  };
+  root.querySelector(".tour-next").addEventListener("click", next);
+  root.querySelector(".tour-prev").addEventListener("click", prev);
+  root.querySelector(".tour-x").addEventListener("click", close);
+  root.querySelector(".tour-guide").addEventListener("click", () => {
+    close();
+    if (app.openGuide) app.openGuide();
+  });
+  // Clic fuera de la tarjeta: cerrar
+  root.addEventListener("pointerdown", (e) => { if (!card.contains(e.target)) close(); });
+  document.addEventListener("keydown", (e) => {
+    if (root.classList.contains("is-hidden")) return;
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); next(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); prev(); }
+    else return;
+    e.stopPropagation();
+  }, true);
+  window.addEventListener("resize", () => { if (!root.classList.contains("is-hidden")) place(); });
+
+  app.startTour = () => {
+    // Cerrar menús abiertos para que no tapen lo resaltado
+    document.querySelectorAll(".dropdown.is-open").forEach((d) => d.classList.remove("is-open"));
+    i = 0;
+    root.classList.remove("is-hidden");
+    const b = $("btn-tool-guide");
+    if (b) b.classList.add("active");
+    place();
+    requestAnimationFrame(place); // con la altura real de la tarjeta
+  };
+}
+
 function initGuide(app) {
   const panel = $("guide-panel");
   const btnTool = $("btn-tool-guide");
@@ -400,16 +540,15 @@ function initGuide(app) {
     if (btnTool) btnTool.classList.toggle("active", v);
     if (v) app.refreshGuide();
   };
-  if (btnTool) btnTool.addEventListener("click", () => {
-    const open = panel.classList.contains("is-hidden");
-    if (open) {
-      // Al abrirla con «?» se muestra expandida
-      panel.classList.remove("is-minimized");
-      const minBtn = $("btn-minimize-guide");
-      if (minBtn) minBtn.textContent = "—";
-    }
-    setVisible(open);
-  });
+  // La guía del experimento se abre desde el recorrido de «?» (botón «Ver guía del experimento»)
+  app.openGuide = () => {
+    if (!panel) return;
+    panel.classList.remove("is-minimized");
+    const minBtn = $("btn-minimize-guide");
+    if (minBtn) minBtn.textContent = "—";
+    setVisible(true);
+  };
+  if (btnTool) btnTool.addEventListener("click", () => app.startTour());
   if (btnClose) btnClose.addEventListener("click", () => setVisible(false));
   if (btnReload) btnReload.addEventListener("click", () => {
     if (app.currentExperiment) app.loadExperiment(app.currentExperiment.def.id);
@@ -720,6 +859,7 @@ function initLabInspector(app) {
   bindRange("slider-insp-str-t", "string", (st, v) => (st.tension = v));
   bindRange("slider-insp-str-mu", "string", (st, v) => (st.mu = v));
   bindRange("slider-insp-str-g", "string", (st, v) => (st.damping = v));
+  bindRange("slider-insp-str-probe", "string", (st, v) => (st.probe = v / 100));
   bindRange("slider-insp-str-l", "string", (st, v) => {
     st.length = Math.min(v, engine.limits().maxX - st.x0 - 50);
     st.setRest();
@@ -979,6 +1119,8 @@ function updateLabInspectorValues(app, e) {
       setText("val-insp-str-g", `${e.damping.toFixed(2)} 1/s`);
       setVal("slider-insp-str-l", e.length);
       setText("val-insp-str-l", `${(e.length / ppm).toFixed(2)} m`);
+      setVal("slider-insp-str-probe", +(e.probe * 100).toFixed(1));
+      setText("val-insp-str-probe", `x = ${(e.probe * e.length / ppm).toFixed(2)} m (${(e.probe * 100).toFixed(0)} %)`);
       setText("val-insp-str-v", `${e.speed.toFixed(3)} m/s`);
       setText("val-insp-str-lam", e.frequency > 0 ? `${(e.speed / e.frequency).toFixed(3)} m` : "—");
       setText("val-insp-str-f1", `${e.harmonic(1, ppm).toFixed(3)} Hz`);

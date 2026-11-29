@@ -8,6 +8,208 @@
 
 import { Vector2D } from "./vector.js";
 
+/**
+ * Texto de un ángulo expresado en múltiplos de π: fracción simple si lo es (π/9, −2π/3, π), si no «0.1234π»
+ */
+export function piText(v) {
+  const x = parseFloat(v);
+  if (!isFinite(x)) return String(v);
+  if (Math.abs(x) < 5e-5) return "0";
+  for (let d = 1; d <= 12; d++) {
+    const nmr = Math.round(x * d);
+    if (nmr !== 0 && Math.abs(x * d - nmr) < 5e-4 * d) {
+      const g = gcd(Math.abs(nmr), d);
+      const a = nmr / g, b = d / g;
+      const num = a === 1 ? "π" : a === -1 ? "−π" : `${a < 0 ? "−" : ""}${Math.abs(a)}π`;
+      return b === 1 ? num : `${num}/${b}`;
+    }
+  }
+  return `${x.toFixed(4).replace("-", "−")}π`;
+}
+function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+
+// Nombres claros y explicación de cada magnitud (para quien no sabe física)
+const COLUMN_NAMES = {
+  "t (s)": [
+    "t (s)",
+    "Tiempo transcurrido desde el inicio."
+  ],
+  "E_cinética (J)": [
+    "Energía cinética (J)",
+    "Energía por estar en movimiento: crece con la rapidez (½·m·v²)."
+  ],
+  "E_potencial (J)": [
+    "Energía potencial (J)",
+    "Energía por la altura: crece cuanto más arriba está (m·g·h)."
+  ],
+  "E_mecánica (J)": [
+    "Energía mecánica (J)",
+    "Cinética + potencial. Sin rozamiento se mantiene constante."
+  ],
+  "E_disipada (J)": [
+    "Energía perdida (J)",
+    "Energía convertida en calor por rozamiento, amortiguamiento o choques."
+  ],
+  "E_mec + E_dis (J)": [
+    "Energía total (J)",
+    "Mecánica + perdida: siempre constante (conservación de la energía)."
+  ],
+  "E_elástica (J)": [
+    "Energía elástica (J)",
+    "Energía guardada en el resorte al estirarlo o comprimirlo (½·k·Δx²)."
+  ],
+  "E_gravitatoria (J)": [
+    "Energía por la altura (J)",
+    "Energía potencial gravitatoria de la masa (m·g·h)."
+  ],
+  "h (m)": [
+    "Altura h (m)",
+    "Altura sobre el nivel cero de energía."
+  ],
+  "X (m)": [
+    "Posición x (m)",
+    "Posición horizontal (positiva hacia la derecha)."
+  ],
+  "Y (m)": [
+    "Posición y (m)",
+    "Posición vertical (positiva hacia arriba)."
+  ],
+  "|v| (m/s)": [
+    "Rapidez (m/s)",
+    "Qué tan rápido va, sin importar hacia dónde (siempre positiva)."
+  ],
+  "Rapidez v (m/s)": [
+    "Rapidez (m/s)",
+    "Qué tan rápido va, sin importar hacia dónde (siempre positiva)."
+  ],
+  "v_x (m/s)": [
+    "Velocidad horizontal v_x (m/s)",
+    "Velocidad hacia la derecha (+) o hacia la izquierda (−)."
+  ],
+  "v_y (m/s)": [
+    "Velocidad vertical v_y (m/s)",
+    "Velocidad hacia arriba (+) o hacia abajo (−)."
+  ],
+  "a_x (m/s²)": [
+    "Aceleración horizontal a_x (m/s²)",
+    "Cuánto cambia la velocidad horizontal cada segundo, con su sentido (+ derecha, − izquierda)."
+  ],
+  "a_y (m/s²)": [
+    "Aceleración vertical a_y (m/s²)",
+    "Cuánto cambia la velocidad vertical cada segundo, con su sentido (+ arriba, − abajo). En caída libre vale −9.81."
+  ],
+  "v_t (m/s)": [
+    "Velocidad tangencial v_t (m/s)",
+    "Tangencial: velocidad a lo largo de la trayectoria del péndulo, con sentido (+ hacia la derecha, − hacia la izquierda en la parte baja)."
+  ],
+  "ω (rad/s)": [
+    "Velocidad de giro ω (rad/s)",
+    "Qué tan rápido gira alrededor del punto de suspensión, con sentido."
+  ],
+  "a_t (m/s²)": [
+    "Aceleración tangencial a_t (m/s²)",
+    "Tangencial: va a lo largo de la trayectoria y hace ir más rápido o más lento. Siempre empuja hacia el centro del balanceo: es cero abajo y máxima en los extremos."
+  ],
+  "a_c (m/s²)": [
+    "Aceleración centrípeta a_c (m/s²)",
+    "Centrípeta: apunta hacia el punto de suspensión y no cambia la rapidez, sólo dobla la trayectoria. Es máxima abajo y cero en los extremos (v²/L)."
+  ],
+  "s (m)": [
+    "Posición en el riel s (m)",
+    "Distancia recorrida a lo largo del riel desde su centro."
+  ],
+  "v_s (m/s)": [
+    "Velocidad en el riel v_s (m/s)",
+    "Velocidad a lo largo del riel, con sentido."
+  ],
+  "a_s (m/s²)": [
+    "Aceleración en el riel a_s (m/s²)",
+    "Cuánto cambia la velocidad a lo largo del riel cada segundo, con sentido."
+  ],
+  "Ángulo θ (°)": [
+    "Ángulo θ (°)",
+    "Inclinación respecto de la vertical: + a la derecha, − a la izquierda."
+  ],
+  "Tensión T (N)": [
+    "Tensión de la cuerda T (N)",
+    "Fuerza con que la cuerda o varilla tira de la masa."
+  ],
+  "p_x (kg·m/s)": [
+    "Momento horizontal p_x (kg·m/s)",
+    "Cantidad de movimiento horizontal total (masa × velocidad). Sin fuerzas externas se conserva."
+  ],
+  "p_y (kg·m/s)": [
+    "Momento vertical p_y (kg·m/s)",
+    "Cantidad de movimiento vertical total (masa × velocidad)."
+  ],
+  "|v|_media (m/s)": [
+    "Rapidez media (m/s)",
+    "Promedio de la rapidez de todos los cuerpos."
+  ],
+  "Long. L (m)": [
+    "Longitud L (m)",
+    "Longitud actual del elemento."
+  ],
+  "Longitud L (m)": [
+    "Longitud L (m)",
+    "Longitud total de la cuerda."
+  ],
+  "Deform. Δx (m)": [
+    "Estiramiento Δx (m)",
+    "Cuánto está estirado (+) o comprimido (−) el resorte respecto de su longitud natural."
+  ],
+  "Fuerza |F| (N)": [
+    "Fuerza del resorte (N)",
+    "Fuerza que hace el resorte (ley de Hooke: F = k·Δx)."
+  ],
+  "Fuerza F (N)": [
+    "Fuerza del amortiguador (N)",
+    "Fuerza que frena el movimiento (F = c·v)."
+  ],
+  "v_rel (m/s)": [
+    "Velocidad relativa (m/s)",
+    "Qué tan rápido se acercan o alejan los extremos del amortiguador."
+  ],
+  "Potencia disipada (W)": [
+    "Potencia perdida (W)",
+    "Energía convertida en calor cada segundo."
+  ],
+  "x_cm (m)": [
+    "Centro de masas x_cm (m)",
+    "Posición horizontal del centro de masas del sistema (el «punto promedio» ponderado por las masas)."
+  ],
+  "y_cm (m)": [
+    "Centro de masas y_cm (m)",
+    "Posición vertical del centro de masas del sistema."
+  ],
+    "Estado": [
+    "Estado",
+    "Si la cuerda está tensa o floja."
+  ]
+};
+
+/**
+ * Guarda un archivo generado en el navegador: en móviles (y la app) abre el menú de compartir del sistema
+ * si admite archivos; en el resto, lo descarga.
+ */
+export function saveFile(blob, fileName, mime = blob.type) {
+  try {
+    const file = new File([blob], fileName, { type: mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      navigator.share({ files: [file], title: fileName }).catch(() => {});
+      return;
+    }
+  } catch (e) { /* sin Web Share: descarga normal */ }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.setAttribute("download", fileName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export class DataTableManager {
   constructor(engine, input, app) {
     this.engine = engine;
@@ -16,6 +218,12 @@ export class DataTableManager {
 
     this.isOpen = false;
     this.isRecording = false;
+    // Unidad de los ángulos en la tabla y la gráfica: "deg" (grados), "rad" (radianes) o "pi" (múltiplos de π rad)
+    this.angleUnit = "deg";
+    try {
+      const u = localStorage.getItem("lab.angleUnit");
+      if (u === "rad" || u === "pi") this.angleUnit = u;
+    } catch (e) { /* sin almacenamiento */ }
     this.dtSample = 0.10; // Salto temporal por defecto (100 ms)
     this.nextSampleTime = 0.0;
     this.selectedTargetId = "system"; // "system" | entity.id
@@ -66,6 +274,9 @@ export class DataTableManager {
     if (btnClose) {
       btnClose.addEventListener("click", () => this.close());
     }
+    document.querySelectorAll(".angle-unit .preset-btn").forEach((b) => b.addEventListener("click", () => this.setAngleUnit(b.dataset.unit)));
+    const btnCopy = document.getElementById("btn-table-copy");
+    if (btnCopy) btnCopy.addEventListener("click", () => this.copyToClipboard());
 
     if (btnToolTable) {
       btnToolTable.addEventListener("click", () => this.toggle());
@@ -74,6 +285,7 @@ export class DataTableManager {
     if (this.targetSelect) {
       this.targetSelect.addEventListener("change", (e) => {
         this.selectedTargetId = e.target.value;
+        if (this.app && this.app.updateMeasureHighlight) this.app.updateMeasureHighlight();
         this.updateColumns();
         // Si hay historial grabado, re-tabular automáticamente con el nuevo target
         if (this.engine.history && this.engine.history.length > 1) {
@@ -151,6 +363,7 @@ export class DataTableManager {
     this.panel.style.zIndex = "40";
 
     this.updateTargetList();
+    if (this.app && this.app.updateMeasureHighlight) this.app.updateMeasureHighlight();
 
     // Si la tabla está vacía y hay historial acumulado, tabularlo automáticamente
     if (this.rows.length === 0 && this.engine.history && this.engine.history.length > 10) {
@@ -164,6 +377,7 @@ export class DataTableManager {
     this.panel.classList.add("is-hidden");
     const btnToolTable = document.getElementById("btn-tool-table");
     if (btnToolTable) btnToolTable.classList.remove("active");
+    if (this.app && this.app.updateMeasureHighlight) this.app.updateMeasureHighlight();
   }
 
   toggle() {
@@ -177,100 +391,340 @@ export class DataTableManager {
   updateTargetList() {
     if (!this.targetSelect) return;
     const currentVal = this.selectedTargetId;
-    this.targetSelect.innerHTML = "";
-
-    // 1. Opción general de sistema
-    const optSys = document.createElement("option");
-    optSys.value = "system";
-    optSys.textContent = "Todo el Sistema (Energía, Rapidez y Trabajo)";
-    this.targetSelect.appendChild(optSys);
-
-    // 2. Nodos individuales
-    for (let i = 0; i < this.engine.nodes.length; i++) {
-      const node = this.engine.nodes[i];
-      const opt = document.createElement("option");
-      opt.value = node.id;
-      if (node.type === "slider") {
-        opt.textContent = `Riel: ${node.label || "Riel"} [m = ${node.mass.toFixed(1)} kg]`;
-      } else if (node.type === "body") {
-        opt.textContent = `Masa: ${node.label || "m"} [m = ${node.mass.toFixed(2)} kg${node.charge ? `, q = ${node.charge.toFixed(0)} µC` : ""}]`;
-      } else if (node.type === "anchor") {
-        opt.textContent = `Soporte Fijo: ${node.label || "Soporte"}`;
-      } else if (node.type === "pulley") {
-        opt.textContent = node.isStatic
-          ? `Polea Fija: ${node.label || "Polea"}`
-          : `Polea Móvil: ${node.label || "Polea"} [m = ${node.mass.toFixed(1)} kg]`;
-      } else if (node.type === "charge") {
-        opt.textContent = `Carga fija [Q = ${node.charge.toFixed(0)} µC]`;
-      } else if (node.type === "attractor") {
-        opt.textContent = `Astro central [M = ${node.massKg.toExponential(1)} kg]`;
-      } else {
-        opt.textContent = `Nodo: ${node.id}`;
-      }
-      this.targetSelect.appendChild(opt);
-    }
-
-    // 3. Conectores individuales
-    const ppm = this.engine.pixelsPerMeter || 100;
-    for (let i = 0; i < this.engine.connectors.length; i++) {
-      const conn = this.engine.connectors[i];
-      const opt = document.createElement("option");
-      opt.value = conn.id;
-      if (conn.type === "spring") {
-        opt.textContent = `Resorte [k = ${conn.stiffness.toFixed(0)} N/m, L₀ = ${(conn.restLength / ppm).toFixed(2)} m]`;
-      } else if (conn.type === "rod") {
-        const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
-        opt.textContent = isPendulum ? `Péndulo (Varilla) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Varilla Rígida [L = ${(conn.length / ppm).toFixed(2)} m]`;
-      } else if (conn.type === "rope") {
-        const numP = conn.pulleyNodes ? conn.pulleyNodes.length : (conn.pulleyNode ? 1 : 0);
-        if (numP > 0) {
-          opt.textContent = `Cuerda (${numP} polea${numP !== 1 ? 's' : ''}) [L = ${(conn.length / ppm).toFixed(2)} m]`;
-        } else {
-          const isPendulum = (conn.nodeA && conn.nodeA.isStatic) || (conn.nodeB && conn.nodeB.isStatic);
-          opt.textContent = isPendulum ? `Péndulo (Cuerda) [L = ${(conn.length / ppm).toFixed(2)} m]` : `Cuerda Inelástica [L = ${(conn.length / ppm).toFixed(2)} m]`;
-        }
-      } else if (conn.type === "pulley_rope") {
-        opt.textContent = `Cuerda de Polea [L = ${(conn.length / ppm).toFixed(2)} m]`;
-      } else if (conn.type === "damper") {
-        opt.textContent = `Amortiguador [c = ${conn.coefficient.toFixed(1)} N·s/m]`;
-      } else {
-        opt.textContent = `Conector: ${conn.id}`;
-      }
-      this.targetSelect.appendChild(opt);
-    }
-
-    // 4. Instrumentos con magnitudes propias (cuerda tensa)
-    for (const inst of (this.engine.instruments || [])) {
-      if (!inst.getValues) continue;
-      const opt = document.createElement("option");
-      opt.value = inst.id;
-      opt.textContent = `${inst.label || inst.type} [${inst.id}]`;
-      this.targetSelect.appendChild(opt);
-    }
-
-    // Restaurar selección previa si existe
-    const hasCurrent = Array.from(this.targetSelect.options).some(o => o.value === currentVal);
-    if (hasCurrent) {
-      this.targetSelect.value = currentVal;
-      this.selectedTargetId = currentVal;
-    } else {
-      this.targetSelect.value = "system";
-      this.selectedTargetId = "system";
-    }
-
+    const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const cat = this.catalog();
+    let html = `<optgroup label="General"><option value="system">${cat.systems.length > 1 ? "Todo (todos los sistemas)" : "Todo el conjunto"}</option></optgroup>`;
+    const group = (label, items) => {
+      if (!items.length) return;
+      html += `<optgroup label="${label}">` + items.map((it) => `<option value="${it.id}">${esc(it.name)}</option>`).join("") + "</optgroup>";
+    };
+    group("Sistemas", cat.systems);
+    group("Objetos", cat.objects);
+    group("Conectores", cat.connectors);
+    group("Instrumentos", cat.instruments);
+    this.targetSelect.innerHTML = html;
+    const has = Array.from(this.targetSelect.options).some((o) => o.value === currentVal);
+    this.selectedTargetId = has ? currentVal : "system";
+    this.targetSelect.value = this.selectedTargetId;
     this.updateColumns();
+    if (this.app && this.app.updateMeasureHighlight) this.app.updateMeasureHighlight();
   }
 
+  /* ---------------- Catálogo de lo que se puede medir: sistemas, objetos, conectores ---------------- */
+
+  /**
+   * Sistemas: grupos de objetos móviles unidos entre sí por conectores (cuerdas, varillas, resortes,
+   * amortiguadores, poleas). Los soportes y cargas fijas son el entorno: no unen sistemas distintos.
+   */
+  findSystems() {
+    const E = this.engine;
+    const dyn = (n) => n && !n.isStatic;
+    const parent = new Map();
+    for (const n of E.nodes) if (dyn(n)) parent.set(n, n);
+    const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    const connNodes = (c) => [c.nodeA, c.nodeB, c.pulleyNode, ...(c.nodes || []), ...(c.pulleyNodes || [])].filter(Boolean);
+    for (const c of E.connectors) {
+      const ns = [...new Set(connNodes(c))].filter(dyn);
+      for (let i = 1; i < ns.length; i++) { const ra = find(ns[0]), rb = find(ns[i]); if (ra !== rb) parent.set(ra, rb); }
+    }
+    const groups = new Map();
+    for (const n of parent.keys()) { const r = find(n); if (!groups.has(r)) groups.set(r, { nodes: [], conns: [] }); groups.get(r).nodes.push(n); }
+    for (const c of E.connectors) {
+      const d = connNodes(c).find(dyn);
+      if (d && groups.has(find(d))) groups.get(find(d)).conns.push(c);
+    }
+    const out = [...groups.values()].filter((g) => g.conns.length > 0);
+    const cx = (g) => Math.min(...g.nodes.map((n) => n.position.x));
+    out.sort((x, y) => cx(x) - cx(y));
+    out.forEach((g, i) => {
+      g.id = "sys:" + g.nodes.map((n) => n.id).sort()[0];
+      g.kind = this.systemKind(g);
+      g.name = `Sistema ${i + 1}: ${g.kind}`;
+    });
+    return out;
+  }
+
+  /** Nombre descriptivo de un sistema según lo que contiene */
+  systemKind(g) {
+    const bodies = g.nodes.filter((n) => n.type === "body").length;
+    const t = (ty) => g.conns.filter((c) => c.type === ty).length;
+    const pulleys = g.conns.filter((c) => c.type === "pulley_rope" || (c.pulleyNodes && c.pulleyNodes.length)).length;
+    const links = t("rod") + t("rope") - g.conns.filter((c) => c.type === "rope" && c.pulleyNodes && c.pulleyNodes.length).length;
+    const springs = t("spring"), dampers = t("damper");
+    const touchesFixed = g.conns.some((c) => [c.nodeA, c.nodeB].some((n) => n && n.isStatic));
+    let kind;
+    if (pulleys) kind = bodies === 2 && pulleys === 1 ? "Máquina de Atwood" : "Sistema de poleas";
+    else if (springs && !links) kind = dampers ? "Masa–resorte amortiguado" : bodies === 1 ? "Masa–resorte" : "Masas y resortes";
+    else if (links && !springs && touchesFixed) kind = bodies === 1 ? "Péndulo" : bodies === 2 ? "Péndulo doble" : `Péndulo de ${bodies} masas`;
+    else kind = "Masas unidas";
+    const parts = [];
+    parts.push(`${bodies} masa${bodies !== 1 ? "s" : ""}`);
+    const ropes = t("rope") - g.conns.filter((c) => c.type === "rope" && c.pulleyNodes && c.pulleyNodes.length).length;
+    const rods = t("rod");
+    if (ropes) parts.push(`${ropes} cuerda${ropes !== 1 ? "s" : ""}`);
+    if (rods) parts.push(`${rods} varilla${rods !== 1 ? "s" : ""}`);
+    if (springs) parts.push(`${springs} resorte${springs !== 1 ? "s" : ""}`);
+    if (dampers) parts.push(`${dampers} amortiguador${dampers !== 1 ? "es" : ""}`);
+    if (pulleys) parts.push(`${pulleys} cuerda${pulleys !== 1 ? "s" : ""} con polea`);
+    return `${kind} (${parts.join(", ")})`;
+  }
+
+  /**
+   * Catálogo con nombres únicos: si hay varios del mismo tipo se numeran de izquierda a derecha
+   * (Masa 1, Masa 2...). Si el objeto tiene rótulo propio (A, B, planeta...) se usa.
+   */
+  catalog() {
+    const E = this.engine;
+    const ppm = E.pixelsPerMeter || 100;
+    const byX = (a, b) => (a.x - b.x) || (a.y - b.y);
+    const numbered = (items) => {
+      const counts = {};
+      for (const it of items) counts[it.base] = (counts[it.base] || 0) + 1;
+      const seen = {};
+      items.sort(byX);
+      for (const it of items) {
+        seen[it.base] = (seen[it.base] || 0) + 1;
+        const own = it.own && it.own.toLowerCase() !== it.base.toLowerCase() ? it.own : "";
+        const nm = own ? `${it.base} ${own}` : counts[it.base] > 1 ? `${it.base} ${seen[it.base]}` : it.base;
+        it.short = nm;
+        it.name = it.info ? `${nm} [${it.info}]` : nm;
+      }
+      return items;
+    };
+    const ownLabel = (n) => (n.label && !/^(masa|m|proyectil|soporte|polea.*)$/i.test(n.label) ? n.label : "");
+    const objects = numbered(E.nodes.map((n) => {
+      let base = "Objeto", info = "";
+      if (n.type === "body") {
+        base = n.charge ? (n.mass < 0.1 ? "Partícula" : "Esfera cargada") : "Masa";
+        if (n.isProjectile) base = "Proyectil";
+        info = `${n.mass < 0.1 ? (n.mass * 1000).toFixed(1) + " g" : n.mass.toFixed(2) + " kg"}${n.charge ? `, ${n.charge > 0 ? "+" : ""}${n.charge.toFixed(0)} µC` : ""}${n.pinned ? ", fija" : ""}`;
+      } else if (n.type === "anchor") base = "Soporte";
+      else if (n.type === "slider") { base = n.isMotorized ? "Riel motorizado" : "Riel"; info = `${n.mass.toFixed(1)} kg`; }
+      else if (n.type === "pulley") { base = n.isStatic ? "Polea fija" : "Polea móvil"; if (!n.isStatic) info = `${n.mass.toFixed(1)} kg`; }
+      else if (n.type === "charge") { base = "Carga fija"; info = `${n.charge > 0 ? "+" : ""}${n.charge.toFixed(0)} µC`; }
+      else if (n.type === "attractor") base = "Astro";
+      return { id: n.id, base, own: n.type === "body" ? ownLabel(n) : "", info, x: n.position.x, y: n.position.y, nodes: [n] };
+    }));
+    const connectors = numbered(E.connectors.map((c) => {
+      const a = c.nodeA, b = c.nodeB;
+      const mid = a && b ? { x: (a.position.x + b.position.x) / 2, y: (a.position.y + b.position.y) / 2 } : { x: 0, y: 0 };
+      const pend = (a && a.isStatic) || (b && b.isStatic);
+      let base = "Conector", info = "";
+      const L = ((c.length || 0) / ppm).toFixed(2);
+      if (c.type === "spring") { base = "Resorte"; info = `k = ${c.stiffness.toFixed(0)} N/m`; }
+      else if (c.type === "damper") { base = "Amortiguador"; info = `c = ${c.coefficient.toFixed(1)} N·s/m`; }
+      else if (c.type === "pulley_rope" || (c.pulleyNodes && c.pulleyNodes.length)) { base = "Cuerda con polea"; info = `L = ${L} m`; }
+      else if (c.type === "rod") { base = pend ? "Péndulo (varilla)" : "Varilla"; info = `L = ${L} m`; }
+      else if (c.type === "rope") { base = pend ? "Péndulo (cuerda)" : "Cuerda"; info = `L = ${L} m`; }
+      return { id: c.id, base, own: "", info, x: mid.x, y: mid.y, nodes: [a, b, ...(c.pulleyNodes || [])].filter(Boolean) };
+    }));
+    const instruments = numbered((E.instruments || []).filter((i) => i.getValues && !i.hidden).map((i) => ({
+      id: i.id, base: i.label || i.type, own: "", info: "", x: i.x0 !== undefined ? i.x0 : (i.position ? i.position.x : 0), y: 0, nodes: []
+    })));
+    const systems = this.findSystems().map((g) => ({ id: g.id, name: g.name, short: `Sistema ${g.name.split(":")[0].replace("Sistema ", "")}`, nodes: g.nodes, group: g }));
+    this._catalog = { systems, objects, connectors, instruments };
+    return this._catalog;
+  }
+
+  /** Nodos y nombre corto de un objetivo (para resaltarlo en el lienzo) */
+  targetInfo(id) {
+    const cat = this._catalog || this.catalog();
+    for (const list of [cat.systems, cat.objects, cat.connectors]) {
+      const it = list.find((x) => x.id === id);
+      if (it) return { nodes: it.nodes, label: it.short || it.name };
+    }
+    return null;
+  }
+
+  /** Sistema (grupo de nodos y conectores) a partir de su id «sys:...» */
+  systemById(id) {
+    return this.findSystems().find((g) => g.id === id) || null;
+  }
+
+  /**
+   * Magnitudes de un sistema a partir de un proveedor de estado (vivo o fotograma del historial):
+   * energía cinética, potencial (gravitatoria + elástica de sus resortes + eléctrica/orbital con las
+   * cargas y astros fijos y entre sus propias cargas), mecánica, momento, centro de masas y rapidez media.
+   */
+  systemValues(g, stateOf) {
+    const E = this.engine;
+    const ppm = E.pixelsPerMeter;
+    const rf = E.referenceFrame;
+    const gval = E.gravityVal || 0;
+    const K = 8.9875517923e9, MICRO = 1e-6;
+    let ek = 0, ep = 0, px = 0, py = 0, mt = 0, xs = 0, ys = 0, vsum = 0, nb = 0;
+    const inSys = new Set(g.nodes);
+    for (const n of g.nodes) {
+      if (n.isStatic || !isFinite(n.mass)) continue;
+      const st = stateOf(n);
+      if (!st) continue;
+      const v = Math.hypot(st.vx, st.vy) / ppm;
+      ek += 0.5 * n.mass * v * v;
+      ep += n.mass * gval * (rf ? rf.getGravitationalHeight(st.y) : -st.y / ppm);
+      px += (n.mass * st.vx) / ppm;
+      py += (-n.mass * st.vy) / ppm;
+      mt += n.mass;
+      xs += n.mass * (rf ? rf.toPhysicalX(st.x) : st.x / ppm);
+      ys += n.mass * (rf ? rf.toPhysicalY(st.y) : -st.y / ppm);
+      vsum += v;
+      nb++;
+    }
+    for (const c of g.conns) {
+      if (c.type !== "spring") continue;
+      const a = stateOf(c.nodeA), b = stateOf(c.nodeB);
+      if (!a || !b) continue;
+      const dx = (Math.hypot(b.x - a.x, b.y - a.y) - c.restLength) / ppm;
+      ep += 0.5 * c.stiffness * dx * dx;
+    }
+    // Interacción eléctrica (con cargas fijas y entre cargas del sistema) y orbital (astros fijos)
+    const charged = E.nodes.filter((n) => n.charge && (inSys.has(n) || n.isStatic));
+    for (let i = 0; i < charged.length; i++) {
+      for (let j = i + 1; j < charged.length; j++) {
+        const a = charged[i], b = charged[j];
+        if (a.isStatic && b.isStatic) continue;
+        const sa = stateOf(a), sb = stateOf(b);
+        if (!sa || !sb) continue;
+        const r = Math.max(Math.hypot(sb.x - sa.x, sb.y - sa.y), (a.radius || 10) + (b.radius || 10)) / ppm;
+        ep += (K * a.charge * MICRO * b.charge * MICRO) / r;
+      }
+    }
+    for (const at of E.nodes.filter((n) => n.type === "attractor")) {
+      const sa = stateOf(at);
+      for (const n of g.nodes) {
+        if (n.isStatic) continue;
+        const sn = stateOf(n);
+        if (!sa || !sn) continue;
+        const r = Math.max(Math.hypot(sn.x - sa.x, sn.y - sa.y), (at.radius || 10) + (n.radius || 10)) / ppm;
+        ep += (-at.mu * n.mass) / r;
+      }
+    }
+    return { ek, ep, em: ek + ep, px, py, xcm: mt ? xs / mt : null, ycm: mt ? ys / mt : null, vavg: nb ? vsum / nb : 0 };
+  }
+
+  /** Fila de un sistema con el formato de la tabla */
+  systemRow(g, stateOf, t) {
+    const v = this.systemValues(g, stateOf);
+    const f = (x, d = 3) => (x === null || !isFinite(x) ? "—" : (Math.abs(x) < Math.pow(10, -d) / 2 ? 0 : x).toFixed(d));
+    return { t: t.toFixed(2), ek: f(v.ek), ep: f(v.ep), em: f(v.em), px: f(v.px), py: f(v.py), xcm: f(v.xcm), ycm: f(v.ycm), vavg: f(v.vavg) };
+  }
+
+  /**
+   * Columnas visibles: el usuario elige qué magnitudes medir (t siempre se incluye). La elección se
+   * recuerda por tipo de objeto (masa, resorte, péndulo, sistema...) en este navegador.
+   */
   updateColumns() {
-    this.columns = this.getColumnsFor(this.selectedTargetId);
+    this.allColumns = this.getColumnsFor(this.selectedTargetId);
+    this.colKind = this.allColumns.map((c) => c.key).join(",");
+    if (!this.hiddenCols) {
+      try { this.hiddenCols = JSON.parse(localStorage.getItem("lab.tableHiddenCols") || "{}"); } catch (e) { this.hiddenCols = {}; }
+    }
+    const hidden = new Set(this.hiddenCols[this.colKind] || []);
+    this.columns = this.allColumns.filter((c) => c.key === "t" || !hidden.has(c.key));
+    this.renderColumnPicker();
     this.renderHeader();
+    this.syncAngleUI();
+    if (this.rows && this.rows.length && this.renderFullTable) this.renderFullTable();
+  }
+
+  /** Fichas para activar/desactivar cada magnitud de la tabla */
+  renderColumnPicker() {
+    const box = document.getElementById("table-cols");
+    if (!box) return;
+    const hidden = new Set(this.hiddenCols[this.colKind] || []);
+    box.innerHTML = "";
+    for (const c of this.allColumns) {
+      if (c.key === "t") continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "col-chip" + (hidden.has(c.key) ? "" : " active");
+      b.textContent = c.label.replace(/\s*\(.*\)\s*$/, "");
+      b.title = c.desc ? `${c.label}: ${c.desc}` : c.label;
+      b.addEventListener("click", () => {
+        const set = new Set(this.hiddenCols[this.colKind] || []);
+        if (set.has(c.key)) set.delete(c.key); else set.add(c.key);
+        this.hiddenCols[this.colKind] = [...set];
+        try { localStorage.setItem("lab.tableHiddenCols", JSON.stringify(this.hiddenCols)); } catch (e) { /* sin almacenamiento */ }
+        this.updateColumns();
+      });
+      box.appendChild(b);
+    }
   }
 
   /** Columnas (magnitudes) disponibles para un objetivo dado */
+  /** Columnas con nombres claros y una explicación en lenguaje sencillo (desc) */
   getColumnsFor(targetId) {
+    return this.getRawColumnsFor(targetId).map((c) => {
+      const n = COLUMN_NAMES[c.label];
+      const col = n ? { ...c, label: n[0], desc: n[1] } : c;
+      if (col.key === "angle" && this.angleUnit === "rad") col.label = "Ángulo θ (rad)";
+      if (col.key === "angle" && this.angleUnit === "pi") col.label = "Ángulo θ (× π rad)";
+      return col;
+    });
+  }
+
+  /** Ángulo (dado en grados) en la unidad elegida, como texto */
+  angleOut(deg) {
+    if (typeof deg !== "number" || !isFinite(deg)) return "—";
+    if (this.angleUnit === "rad") return ((deg * Math.PI) / 180).toFixed(4);
+    if (this.angleUnit === "pi") return (deg / 180).toFixed(4); // θ / π
+    return deg.toFixed(1);
+  }
+
+  /**
+   * Cambia la unidad de los ángulos (grados ↔ radianes) en la tabla y la gráfica, convirtiendo los
+   * datos ya registrados (no hace falta repetir el experimento)
+   */
+  setAngleUnit(unit) {
+    if (unit !== "deg" && unit !== "rad" && unit !== "pi") return;
+    if (unit === this.angleUnit) { this.syncAngleUI(); return; }
+    const perDeg = { deg: 1, rad: Math.PI / 180, pi: 1 / 180 }; // valor en la unidad por cada grado
+    const k = perDeg[unit] / perDeg[this.angleUnit];
+    this.angleUnit = unit;
+    try { localStorage.setItem("lab.angleUnit", unit); } catch (e) { /* sin almacenamiento */ }
+    for (const r of this.rows || []) {
+      if (typeof r._deg === "number") { r.angle = this.angleOut(r._deg); continue; }
+      const v = parseFloat(r.angle);
+      if (isFinite(v)) r.angle = (v * k).toFixed(unit === "deg" ? 1 : 4);
+    }
+    this.updateColumns();
+    const g = this.app && this.app.graph;
+    if (g) {
+      for (const p of g.points) if (p.v && typeof p.v.angle === "number") p.v.angle *= k;
+      g.updateVarOptions(false);
+      g.draw();
+    }
+    this.syncAngleUI();
+  }
+
+  /** Estado de los selectores «Ángulos: Grados / Radianes» y si se muestran (sólo si hay ángulos) */
+  syncAngleUI() {
+    document.querySelectorAll(".angle-unit .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.unit === this.angleUnit));
+    // Sólo cuando el ángulo se está usando: columna visible en la tabla / curva o eje X en la gráfica
+    const tHas = (this.columns || []).some((c) => c.key === "angle");
+    const tbl = document.getElementById("table-angle-unit");
+    if (tbl) tbl.classList.toggle("is-hidden", !tHas);
+    const g = this.app && this.app.graph;
+    const gr = document.getElementById("graph-angle-unit");
+    if (gr) gr.classList.toggle("is-hidden", !(g && (g.series.includes("angle") || g.xKey === "angle")));
+  }
+
+  getRawColumnsFor(targetId) {
     let columns;
     const instT = (this.engine.instruments || []).find((i) => i.id === targetId && i.getColumns);
     if (instT) return instT.getColumns();
+    if (typeof targetId === "string" && targetId.startsWith("sys:")) {
+      return [
+        { key: "t", label: "t (s)", align: "center" },
+        { key: "ek", label: "E_cinética (J)", align: "right" },
+        { key: "ep", label: "E_potencial (J)", align: "right" },
+        { key: "em", label: "E_mecánica (J)", align: "right" },
+        { key: "px", label: "p_x (kg·m/s)", align: "right" },
+        { key: "py", label: "p_y (kg·m/s)", align: "right" },
+        { key: "xcm", label: "x_cm (m)", align: "right" },
+        { key: "ycm", label: "y_cm (m)", align: "right" },
+        { key: "vavg", label: "|v|_media (m/s)", align: "right" }
+      ];
+    }
     if (targetId === "system") {
       columns = [
         { key: "t", label: "t (s)", align: "center" },
@@ -293,6 +747,7 @@ export class DataTableManager {
             { key: "t", label: "t (s)", align: "center" },
             { key: "s", label: "s (m)", align: "right" },
             { key: "vs", label: "v_s (m/s)", align: "right" },
+            { key: "as", label: "a_s (m/s²)", align: "right" },
             { key: "x", label: "X (m)", align: "right" },
             { key: "y", label: "Y (m)", align: "right" },
             { key: "h", label: "h (m)", align: "right" },
@@ -311,6 +766,8 @@ export class DataTableManager {
             { key: "vx", label: "v_x (m/s)", align: "right" },
             { key: "vy", label: "v_y (m/s)", align: "right" },
             { key: "v", label: "|v| (m/s)", align: "right" },
+            { key: "ax", label: "a_x (m/s²)", align: "right" },
+            { key: "ay", label: "a_y (m/s²)", align: "right" },
             { key: "ek", label: "E_cinética (J)", align: "right" },
             { key: "ep", label: "E_potencial (J)", align: "right" },
             { key: "em", label: "E_mecánica (J)", align: "right" }
@@ -332,6 +789,7 @@ export class DataTableManager {
             { key: "dx", label: "Deform. Δx (m)", align: "right" },
             { key: "f", label: "Fuerza |F| (N)", align: "right" },
             { key: "ep", label: "E_elástica (J)", align: "right" },
+            { key: "epg", label: "E_gravitatoria (J)", align: "right" },
             { key: "ek", label: "E_cinética (J)", align: "right" },
             { key: "em", label: "E_mecánica (J)", align: "right" }
           ];
@@ -349,6 +807,10 @@ export class DataTableManager {
             { key: "angle", label: "Ángulo θ (°)", align: "right" },
             { key: "h", label: "h (m)", align: "right" },
             { key: "v", label: "Rapidez v (m/s)", align: "right" },
+            { key: "vt", label: "v_t (m/s)", align: "right" },
+            { key: "w", label: "ω (rad/s)", align: "right" },
+            { key: "at", label: "a_t (m/s²)", align: "right" },
+            { key: "ac", label: "a_c (m/s²)", align: "right" },
             { key: "ek", label: "E_cinética (J)", align: "right" },
             { key: "ep", label: "E_potencial (J)", align: "right" },
             { key: "em", label: "E_mecánica (J)", align: "right" },
@@ -370,7 +832,7 @@ export class DataTableManager {
     let html = "<tr>";
     for (const col of this.columns) {
       const style = col.align === "center" ? ' style="text-align:center;"' : "";
-      html += `<th${style}>${col.label}</th>`;
+      html += `<th${style}${col.desc ? ` title="${col.desc.replace(/"/g, "&quot;")}"` : ""}>${col.label}</th>`;
     }
     html += "</tr>";
     this.tableHead.innerHTML = html;
@@ -443,6 +905,11 @@ export class DataTableManager {
       return Math.abs(val) < limit ? (0).toFixed(dec) : val.toFixed(dec);
     };
 
+    if (typeof targetId === "string" && targetId.startsWith("sys:")) {
+      const g = this.systemById(targetId);
+      if (!g) return null;
+      return this.systemRow(g, (n) => ({ x: n.position.x, y: n.position.y, vx: n.velocity.x, vy: n.velocity.y }), simTime);
+    }
     if (targetId === "system") {
       const tel = this.engine.calculateTelemetry();
       return {
@@ -485,10 +952,14 @@ export class DataTableManager {
       if (node.type === "slider") {
         const sM = (node.s || 0) / ppm;
         const vsM = (node.sVel || 0) / ppm;
+        // Aceleración a lo largo del riel (con signo: positiva en el sentido en que crece s)
+        const dirS = node.getDir ? node.getDir() : { x: 1, y: 0 };
+        const asM = node.aMeasValid ? ((node.aMeasX || 0) * dirS.x + (node.aMeasY || 0) * dirS.y) / ppm : null;
         return {
           t: safeDec(simTime, 2),
           s: safeDec(sM, 3),
           vs: safeDec(vsM, 3),
+          as: asM === null ? "—" : safeDec(asM, 3),
           x: safeDec(xM, 3),
           y: safeDec(yM, 3),
           h: safeDec(hM, 3),
@@ -506,6 +977,9 @@ export class DataTableManager {
           vx: safeDec(vPhys.x, 3),
           vy: safeDec(vPhys.y, 3),
           v: safeDec(vM, 3),
+          // Aceleración medida a = Δv/Δt (eje Y hacia arriba, como v_y)
+          ax: node.aMeasValid ? safeDec((node.aMeasX || 0) / ppm, 3) : "—",
+          ay: node.aMeasValid ? safeDec(-(node.aMeasY || 0) / ppm, 3) : "—",
           ek: safeDec(ek, 3),
           ep: safeDec(ep, 3),
           em: safeDec(em, 3)
@@ -531,16 +1005,18 @@ export class DataTableManager {
         const forceN = Math.abs(conn.currentForce !== undefined ? conn.currentForce : conn.stiffness * deltaX);
         const ep = 0.5 * conn.stiffness * deltaX * deltaX;
 
+        // E_mecánica = cinética + elástica + gravitatoria de las masas que se mueven (resorte vertical incluido)
         let ek = 0;
-        if (!conn.nodeA.isStatic) {
-          const vA = conn.nodeA.velocity.mag() / ppm;
-          ek += 0.5 * conn.nodeA.mass * vA * vA;
+        let epg = 0;
+        const gval = this.engine.gravityVal || 0;
+        for (const n of [conn.nodeA, conn.nodeB]) {
+          if (n.isStatic || !isFinite(n.mass)) continue;
+          const vN = n.velocity.mag() / ppm;
+          ek += 0.5 * n.mass * vN * vN;
+          const hN = rf ? rf.getGravitationalHeight(n.position.y) : -n.position.y / ppm;
+          epg += n.mass * gval * hN;
         }
-        if (!conn.nodeB.isStatic) {
-          const vB = conn.nodeB.velocity.mag() / ppm;
-          ek += 0.5 * conn.nodeB.mass * vB * vB;
-        }
-        const em = ek + ep;
+        const em = ek + ep + epg;
 
         return {
           t: safeDec(simTime, 2),
@@ -548,6 +1024,7 @@ export class DataTableManager {
           dx: (deltaX >= 0 ? `+${safeDec(deltaX, 3)}` : safeDec(deltaX, 3)),
           f: safeDec(forceN, 2),
           ep: safeDec(ep, 3),
+          epg: safeDec(epg, 3),
           ek: safeDec(ek, 3),
           em: safeDec(em, 3)
         };
@@ -587,12 +1064,24 @@ export class DataTableManager {
           tension = mass * (g * Math.cos(angleRad) + (vM * vM) / lengthM);
           if (conn.type === "rope" && tension < 0) tension = 0;
         }
+        // Componentes con signo en la dirección en que crece θ (e_θ = (cos θ, −sen θ) en pantalla):
+        // v_t = v·e_θ, ω = v_t / r, a_t = a·e_θ, a_c = v_t² / r (hacia el pivote)
+        const rM = Math.max(1e-6, Math.hypot(dxPx, dyPx) / ppm);
+        const eX = Math.cos(angleRad);
+        const eY = -Math.sin(angleRad);
+        const vt = (bob.velocity.x * eX + bob.velocity.y * eY) / ppm;
+        const at = bob.aMeasValid ? ((bob.aMeasX || 0) * eX + (bob.aMeasY || 0) * eY) / ppm : null;
 
         return {
           t: safeDec(simTime, 2),
-          angle: safeDec(angleDeg, 1),
+          angle: this.angleOut(angleDeg),
+          _deg: angleDeg, // valor exacto en grados (para cambiar de unidad sin perder precisión)
           h: safeDec(hM, 3),
           v: safeDec(vM, 3),
+          vt: safeDec(vt, 3),
+          w: safeDec(vt / rM, 3),
+          at: at === null ? "—" : safeDec(at, 3),
+          ac: safeDec((vt * vt) / rM, 3),
           ek: safeDec(ek, 3),
           ep: safeDec(ep, 3),
           em: safeDec(em, 3),
@@ -641,9 +1130,9 @@ export class DataTableManager {
     this.updateStatusInfo();
   }
 
-  extractValuesFromFrame(frame, displayTime) {
-    if (frame.instValues && frame.instValues.has(this.selectedTargetId)) {
-      return { ...frame.instValues.get(this.selectedTargetId), t: displayTime.toFixed(2) };
+  extractValuesFromFrame(frame, displayTime, targetId = this.selectedTargetId) {
+    if (frame.instValues && frame.instValues.has(targetId)) {
+      return { ...frame.instValues.get(targetId), t: displayTime.toFixed(2) };
     }
     const ppm = this.engine.pixelsPerMeter;
     const rf = this.engine.referenceFrame;
@@ -656,7 +1145,16 @@ export class DataTableManager {
       return Math.abs(val) < limit ? (0).toFixed(dec) : val.toFixed(dec);
     };
 
-    if (this.selectedTargetId === "system" && frame.tel) {
+    if (typeof targetId === "string" && targetId.startsWith("sys:")) {
+      const g = this.systemById(targetId);
+      if (!g) return null;
+      const byNode = new Map(frame.nodes.map((it) => [it.node, it]));
+      return this.systemRow(g, (n) => {
+        const it = byNode.get(n);
+        return it ? { x: it.x, y: it.y, vx: it.vx, vy: it.vy } : (n.isStatic ? { x: n.position.x, y: n.position.y, vx: 0, vy: 0 } : null);
+      }, displayTime);
+    }
+    if (targetId === "system" && frame.tel) {
       const ed = frame.diss || 0;
       return {
         t: safeDec(displayTime, 2),
@@ -671,7 +1169,7 @@ export class DataTableManager {
       };
     }
 
-    if (this.selectedTargetId === "system") {
+    if (targetId === "system") {
       let kineticEnergy = 0;
       let gravitationalEnergy = 0;
       let movingBodies = 0;
@@ -715,7 +1213,7 @@ export class DataTableManager {
       };
     }
 
-    const nodeItem = frame.nodes.find(n => n.node && n.node.id === this.selectedTargetId);
+    const nodeItem = frame.nodes.find(n => n.node && n.node.id === targetId);
     if (nodeItem) {
       const xM = rf ? rf.toPhysicalX(nodeItem.x) : (nodeItem.x / ppm);
       const yM = rf ? rf.toPhysicalY(nodeItem.y) : (nodeItem.y / ppm);
@@ -744,10 +1242,13 @@ export class DataTableManager {
       if (nodeItem.node && nodeItem.node.type === "slider") {
         const sM = (nodeItem.s !== null ? nodeItem.s : 0) / ppm;
         const vsM = (nodeItem.sVel !== null ? nodeItem.sVel : 0) / ppm;
+        const ang = nodeItem.railAngle !== undefined ? nodeItem.railAngle : (nodeItem.node.railAngle || 0);
+        const asM = nodeItem.av ? ((nodeItem.ax || 0) * Math.cos(ang) + (nodeItem.ay || 0) * Math.sin(ang)) / ppm : null;
         return {
           t: safeDec(displayTime, 2),
           s: safeDec(sM, 3),
           vs: safeDec(vsM, 3),
+          as: asM === null ? "—" : safeDec(asM, 3),
           x: safeDec(xM, 3),
           y: safeDec(yM, 3),
           h: safeDec(hM, 3),
@@ -765,6 +1266,8 @@ export class DataTableManager {
           vx: safeDec(vPhys.x, 3),
           vy: safeDec(vPhys.y, 3),
           v: safeDec(vM, 3),
+          ax: nodeItem.av ? safeDec((nodeItem.ax || 0) / ppm, 3) : "—",
+          ay: nodeItem.av ? safeDec(-(nodeItem.ay || 0) / ppm, 3) : "—",
           ek: safeDec(ek, 3),
           ep: safeDec(ep, 3),
           em: safeDec(em, 3)
@@ -772,7 +1275,7 @@ export class DataTableManager {
       }
     }
 
-    const conn = this.engine.connectors.find(c => c.id === this.selectedTargetId);
+    const conn = this.engine.connectors.find(c => c.id === targetId);
     if (conn) {
       if (conn.type === "pulley_rope" || (conn.type === "rope" && conn.pulleyNodes && conn.pulleyNodes.length > 0)) {
         const lM = (conn.length || 0) / ppm;
@@ -811,17 +1314,16 @@ export class DataTableManager {
           const ep = 0.5 * conn.stiffness * deltaX * deltaX;
 
           let ek = 0;
-          if (!nA.isStatic) {
-            const vA = Math.hypot(nA.vx, nA.vy) / ppm;
-            const massA = conn.nodeA ? conn.nodeA.mass : 2.0;
-            ek += 0.5 * massA * vA * vA;
+          let epg = 0;
+          const gval = this.engine.gravityVal || 0;
+          for (const [item, node] of [[nA, conn.nodeA], [nB, conn.nodeB]]) {
+            if (item.isStatic || !node || !isFinite(node.mass)) continue;
+            const vN = Math.hypot(item.vx, item.vy) / ppm;
+            ek += 0.5 * node.mass * vN * vN;
+            const hN = rf ? rf.getGravitationalHeight(item.y) : -item.y / ppm;
+            epg += node.mass * gval * hN;
           }
-          if (!nB.isStatic) {
-            const vB = Math.hypot(nB.vx, nB.vy) / ppm;
-            const massB = conn.nodeB ? conn.nodeB.mass : 2.0;
-            ek += 0.5 * massB * vB * vB;
-          }
-          const em = ek + ep;
+          const em = ek + ep + epg;
 
           return {
             t: safeDec(displayTime, 2),
@@ -829,6 +1331,7 @@ export class DataTableManager {
             dx: (deltaX >= 0 ? `+${safeDec(deltaX, 3)}` : safeDec(deltaX, 3)),
             f: safeDec(forceN, 2),
             ep: safeDec(ep, 3),
+            epg: safeDec(epg, 3),
             ek: safeDec(ek, 3),
             em: safeDec(em, 3)
           };
@@ -857,12 +1360,22 @@ export class DataTableManager {
             tension = mass * (g * Math.cos(angleRad) + (vM * vM) / lengthM);
             if (conn.type === "rope" && tension < 0) tension = 0;
           }
+          const rM = Math.max(1e-6, Math.hypot(dxPx, dyPx) / ppm);
+          const eX = Math.cos(angleRad);
+          const eY = -Math.sin(angleRad);
+          const vt = (bob.vx * eX + bob.vy * eY) / ppm;
+          const at = bob.av ? ((bob.ax || 0) * eX + (bob.ay || 0) * eY) / ppm : null;
 
           return {
             t: safeDec(displayTime, 2),
-            angle: safeDec(angleDeg, 1),
+            angle: this.angleOut(angleDeg),
+          _deg: angleDeg, // valor exacto en grados (para cambiar de unidad sin perder precisión)
             h: safeDec(hM, 3),
             v: safeDec(vM, 3),
+            vt: safeDec(vt, 3),
+            w: safeDec(vt / rM, 3),
+            at: at === null ? "—" : safeDec(at, 3),
+            ac: safeDec((vt * vt) / rM, 3),
             ek: safeDec(ek, 3),
             ep: safeDec(ep, 3),
             em: safeDec(em, 3),
@@ -922,7 +1435,8 @@ export class DataTableManager {
   buildRowCells(row) {
     let cells = "";
     for (const col of this.columns) {
-      const val = row[col.key] !== undefined ? row[col.key] : "—";
+      let val = row[col.key] !== undefined ? row[col.key] : "—";
+      if (col.key === "angle" && this.angleUnit === "pi") val = piText(val);
       const style = col.align === "center" ? ' style="text-align:center;"' : "";
       cells += `<td${style}>${val}</td>`;
     }
@@ -955,11 +1469,45 @@ export class DataTableManager {
     }
   }
 
-  exportCSV() {
-    if (this.rows.length === 0) {
-      alert("No hay datos en la tabla para exportar.");
-      return;
+  /** Texto de la tabla separado por tabuladores (se pega directo en una hoja de cálculo) */
+  toTSV() {
+    const lines = [this.columns.map((c) => c.label).join("\t")];
+    for (const row of this.rows) lines.push(this.columns.map((c) => (row[c.key] !== undefined ? row[c.key] : "")).join("\t"));
+    return lines.join("\n");
+  }
+
+  /** Mensaje breve en la barra de estado de la tabla (sin ventanas emergentes) */
+  flash(msg) {
+    const el = document.getElementById("table-time-range");
+    if (!el) return;
+    const prev = `Δt = ${this.dtSample.toFixed(2)} s`;
+    el.textContent = msg;
+    clearTimeout(this._flashT);
+    this._flashT = setTimeout(() => (el.textContent = prev), 1800);
+  }
+
+  async copyToClipboard() {
+    if (this.rows.length === 0) return this.flash("Tabla vacía");
+    const text = this.toTSV();
+    try {
+      await navigator.clipboard.writeText(text);
+      this.flash(`${this.rows.length} filas copiadas`);
+    } catch (e) {
+      // Respaldo para navegadores sin API de portapapeles
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand && document.execCommand("copy");
+      document.body.removeChild(ta);
+      this.flash(ok ? `${this.rows.length} filas copiadas` : "No se pudo copiar");
     }
+  }
+
+  exportCSV() {
+    if (this.rows.length === 0) return this.flash("Tabla vacía");
 
     const headers = this.columns.map(c => `"${c.label.replace(/"/g, '""')}"`);
     const csvLines = [headers.join(",")];
@@ -973,15 +1521,9 @@ export class DataTableManager {
     }
 
     const csvContent = csvLines.join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+    const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
     const targetName = this.selectedTargetId === "system" ? "sistema" : `objeto_${this.selectedTargetId}`;
-    link.setAttribute("href", url);
-    link.setAttribute("download", `datos_fisica_${targetName}_dt${this.dtSample.toFixed(2)}s.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const fileName = `datos_fisica_${targetName}_dt${this.dtSample.toFixed(2)}s.csv`;
+    saveFile(blob, fileName, "text/csv");
   }
 }

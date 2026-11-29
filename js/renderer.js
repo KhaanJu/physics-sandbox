@@ -1663,6 +1663,36 @@ export class Renderer {
   /**
    * Renderiza el estado completo de la simulación
    */
+  /** Contorno punteado y nombre de los objetos o sistemas que se están midiendo */
+  drawMeasureTargets(engine) {
+    const ctx = this.ctx;
+    const z = this.camera.zoom || 1;
+    for (const t of this.measureTargets) {
+      const nodes = t.nodes.filter((n) => engine.nodes.includes(n));
+      if (!nodes.length) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const n of nodes) {
+        const r = (n.radius || 14) + 8;
+        x0 = Math.min(x0, n.position.x - r); y0 = Math.min(y0, n.position.y - r);
+        x1 = Math.max(x1, n.position.x + r); y1 = Math.max(y1, n.position.y + r);
+      }
+      ctx.save();
+      ctx.strokeStyle = "rgba(21, 101, 192, 0.75)";
+      ctx.lineWidth = 1.2 / z;
+      ctx.setLineDash([5 / z, 4 / z]);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 8 / z); else ctx.rect(x0, y0, x1 - x0, y1 - y0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = `700 ${10 / z}px "SF Mono", monospace`;
+      ctx.fillStyle = "#1565c0";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(t.label, x0, y0 - 3 / z);
+      ctx.restore();
+    }
+  }
+
   /** Rectángulo del mundo visible en pantalla */
   viewRect() {
     const z = this.camera.zoom || 1;
@@ -1896,6 +1926,9 @@ export class Renderer {
           this.drawAttractor(node, isHovered, isSelected, isDeleteMode);
         }
       }
+
+      // 3b. Lo que se mide en la tabla o la gráfica: contorno punteado con su nombre
+      if (this.measureTargets && this.measureTargets.length) this.drawMeasureTargets(engine);
 
       // 4. Instrumentos de medición y dispositivos
       for (const inst of instruments) {

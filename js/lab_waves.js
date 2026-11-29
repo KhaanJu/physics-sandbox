@@ -180,9 +180,12 @@ export class WaveString {
       if (this.leftMode === "pulse") {
         // El cruce del umbral se interpola linealmente dentro del paso interno
         const cross = (a, b) => tNow - dt * (Math.abs(b) - thr) / Math.max(1e-12, Math.abs(b) - Math.abs(a));
-        if (this.arrival.tStart === null && Math.abs(y[2]) > thr) this.arrival.tStart = cross(yp[2], y[2]);
-        // Detector a 10 celdas del extremo (justo en el extremo fijo la onda incidente y la reflejada se anulan)
-        if (this.arrival.tStart !== null && this.arrival.tEnd === null && Math.abs(y[N - 10]) > thr) this.arrival.tEnd = cross(yp[N - 10], y[N - 10]);
+        // Detectores de paso del frente del pulso (umbral 0.3·A) al 10 % y al 75 % de la cuerda: lejos del
+        // generador y del extremo derecho, donde el pulso reflejado se superpondría al incidente y retrasaría
+        // el cruce (error que crecía con la tensión, porque el pulso se alarga: ancho ≈ v·Δt_pulso)
+        const [iS, iE] = this.detectorCells();
+        if (this.arrival.tStart === null && Math.abs(y[iS]) > thr) this.arrival.tStart = cross(yp[iS], y[iS]);
+        if (this.arrival.tStart !== null && this.arrival.tEnd === null && Math.abs(y[iE]) > thr) this.arrival.tEnd = cross(yp[iE], y[iE]);
       }
     }
     this.time = t;
@@ -204,11 +207,19 @@ export class WaveString {
   }
 
   /** Velocidad de propagación medida con el pulso entre las celdas 2 y N−10: v = (L − 12Δx) / Δt */
+  /** Celdas de los dos detectores de paso del pulso (10 % y 75 % de la longitud) */
+  detectorCells() {
+    const N = this.segments;
+    return [Math.max(2, Math.round(0.1 * N)), Math.round(0.75 * N)];
+  }
+
+  /** Rapidez medida: distancia entre detectores / tiempo entre los pasos del frente del pulso */
   measuredSpeed(ppm) {
     const a = this.arrival;
     if (a.tStart === null || a.tEnd === null || a.tEnd <= a.tStart) return null;
     const L = this.length / ppm;
-    return (L * (this.segments - 12)) / this.segments / (a.tEnd - a.tStart);
+    const [iS, iE] = this.detectorCells();
+    return (L * (iE - iS)) / this.segments / (a.tEnd - a.tStart);
   }
 
   /** Posiciones de los nodos medidos (mínimos locales de la envolvente) en m desde el extremo izquierdo */
@@ -273,8 +284,16 @@ export class WaveString {
   }
 
   // --- Interacción: arrastrar el cuerpo, o pulsar la cuerda (perfil triangular) ---
+  /** Punto de la sonda (en coordenadas del mundo) */
+  probePoint(ppm = this._ppm || 100) {
+    return this.pointAt(Math.round(this.probe * this.segments), ppm);
+  }
+
   hitTest(p, k = 1) {
     if (p.x < this.x0 - 30 * k || p.x > this.x0 + this.length + 30 * k) return null;
+    // La sonda (punto naranja) se arrastra a lo largo de la cuerda
+    const pp = this.probePoint();
+    if (Math.hypot(p.x - pp.x, p.y - pp.y) <= 9 * k) return "probe";
     if (Math.abs(p.x - this.x0) <= 22 * k && Math.abs(p.y - this.y0) <= 30 * k) return "body";
     if (p.x > this.x0 + 8 && p.x < this.x0 + this.length - 4) {
       const i = Math.round(((p.x - this.x0) / this.length) * this.segments);
@@ -292,6 +311,11 @@ export class WaveString {
   applyDrag(handle, p, delta, state, engine) {
     const ppm = engine.pixelsPerMeter;
     const sheet = engine.sheet;
+    if (handle === "probe") {
+      // Mover la sonda: sólo cambia el punto donde se mide (fracción de L entre 2 % y 98 %)
+      this.probe = Math.max(0.02, Math.min(0.98, (p.x - this.x0) / this.length));
+      return;
+    }
     if (handle === "pluck") {
       // Perfil triangular con vértice en el puntero y extremos en reposo; velocidad inicial nula
       const N = this.segments;

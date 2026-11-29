@@ -1,9 +1,20 @@
 /**
  * ============================================================================
- * graph.js — Gráfica en tiempo real de magnitudes físicas frente al tiempo
- * Reutiliza las magnitudes de la tabla de datos (mismo objeto medido y unidades SI).
+ * graph.js — Gráfica en tiempo real de las magnitudes que elige el usuario
+ *
+ * - Objeto medido: el mismo catálogo que la tabla de datos (sistema, masas, resortes, péndulos...).
+ * - Eje Y: hasta 4 magnitudes a la vez, cada una con su color (fichas).
+ * - Eje X: el tiempo o cualquier otra magnitud (p. ej. v frente a x: diagrama de fase).
+ * - Al abrirla o cambiar de objeto se reconstruye con el historial ya simulado; luego se
+ *   amplía en vivo mientras corre la simulación. Cambiar las magnitudes no exige repetir nada:
+ *   cada muestra guarda todas las magnitudes del objeto.
  * ============================================================================
  */
+
+import { saveFile, piText } from "./table.js";
+
+const SERIES_COLORS = ["#111111", "#1565c0", "#c62828", "#2e7d32"];
+const MAX_SERIES = 4;
 
 export class GraphPanel {
   constructor(engine, tableManager) {
@@ -11,20 +22,22 @@ export class GraphPanel {
     this.table = tableManager;
     this.isOpen = false;
     this.targetId = "system";
-    this.key1 = "em";
-    this.key2 = "";
-    this.points = [];
-    this.maxPoints = 3600;
+    this.series = ["em"]; // magnitudes del eje Y
+    this.xKey = "t"; // magnitud del eje X
+    this.points = []; // { t, v: { clave: número } }
+    this.maxPoints = 4000;
     this.sampleEvery = 2;
     this._stepCounter = 0;
+    this.cols = [];
+    this.labels = {};
   }
 
   initDOM() {
     this.panel = document.getElementById("graph-panel");
     this.canvas = document.getElementById("graph-canvas");
     this.targetSelect = document.getElementById("graph-target-select");
-    this.var1Select = document.getElementById("graph-var1-select");
-    this.var2Select = document.getElementById("graph-var2-select");
+    this.seriesBox = document.getElementById("graph-series");
+    this.xSelect = document.getElementById("graph-x-select");
     this.readout = document.getElementById("graph-readout");
     if (!this.panel || !this.canvas) return;
     this.ctx = this.canvas.getContext("2d");
@@ -35,24 +48,24 @@ export class GraphPanel {
     if (btnTool) btnTool.addEventListener("click", () => (this.isOpen ? this.close() : this.open()));
     if (btnClose) btnClose.addEventListener("click", () => this.close());
     if (btnClear) btnClear.addEventListener("click", () => this.clear());
+    const btnCsv = document.getElementById("btn-graph-csv");
+    const btnPng = document.getElementById("btn-graph-png");
+    if (btnCsv) btnCsv.addEventListener("click", () => this.exportCSV());
+    if (btnPng) btnPng.addEventListener("click", () => this.exportPNG());
 
     if (this.targetSelect) {
       this.targetSelect.addEventListener("change", (e) => {
         this.targetId = e.target.value;
         this.updateVarOptions(true);
-        this.clear();
+        this.rebuildFromHistory();
+        this.highlight();
       });
     }
-    if (this.var1Select) {
-      this.var1Select.addEventListener("change", (e) => {
-        this.key1 = e.target.value;
-        this.clear();
-      });
-    }
-    if (this.var2Select) {
-      this.var2Select.addEventListener("change", (e) => {
-        this.key2 = e.target.value;
-        this.clear();
+    if (this.xSelect) {
+      this.xSelect.addEventListener("change", (e) => {
+        this.xKey = e.target.value;
+        if (this.table && this.table.syncAngleUI) this.table.syncAngleUI();
+        this.draw();
       });
     }
     this.updateTargetList();
@@ -64,7 +77,13 @@ export class GraphPanel {
     const btn = document.getElementById("btn-tool-graph");
     if (btn) btn.classList.add("active");
     this.updateTargetList();
-    this.draw();
+    this.rebuildFromHistory();
+    this.highlight();
+  }
+
+  highlight() {
+    const app = this.table && this.table.app;
+    if (app && app.updateMeasureHighlight) app.updateMeasureHighlight();
   }
 
   close() {
@@ -72,6 +91,7 @@ export class GraphPanel {
     if (this.panel) this.panel.classList.add("is-hidden");
     const btn = document.getElementById("btn-tool-graph");
     if (btn) btn.classList.remove("active");
+    this.highlight();
   }
 
   /** Copia la lista de objetos medibles desde la tabla de datos */
@@ -84,31 +104,100 @@ export class GraphPanel {
     this.updateVarOptions(false);
   }
 
-  /** Selecciona el objetivo y la(s) magnitud(es) de forma programática (experimentos) */
+  /** Selección programática (experimentos): objeto y una o dos magnitudes frente al tiempo */
   setSelection(targetId, key1, key2 = "") {
     this.targetId = targetId;
     this.updateTargetList();
-    this.key1 = key1;
-    this.key2 = key2;
+    const keys = [key1, key2].filter((k) => k && this.labels[k]);
+    if (keys.length) this.series = keys;
+    this.xKey = "t";
     this.updateVarOptions(false);
     this.clear();
   }
 
+  /** Magnitudes numéricas disponibles para el objeto actual */
   updateVarOptions(resetKeys) {
-    if (!this.var1Select || !this.table) return;
-    const cols = this.table.getColumnsFor(this.targetId).filter((c) => c.key !== "t" && c.key !== "status");
-    const keys = cols.map((c) => c.key);
-    if (resetKeys || !keys.includes(this.key1)) this.key1 = keys.includes("em") ? "em" : (keys[0] || "");
-    if (resetKeys || (this.key2 && !keys.includes(this.key2))) this.key2 = "";
-    const opts = cols.map((c) => `<option value="${c.key}">${c.label}</option>`).join("");
-    this.var1Select.innerHTML = opts;
-    this.var1Select.value = this.key1;
-    if (this.var2Select) {
-      this.var2Select.innerHTML = `<option value="">— ninguna —</option>` + opts;
-      this.var2Select.value = this.key2;
-    }
+    if (!this.table) return;
+    this.cols = this.table.getColumnsFor(this.targetId).filter((c) => c.key !== "status");
     this.labels = {};
-    cols.forEach((c) => (this.labels[c.key] = c.label));
+    this.cols.forEach((c) => (this.labels[c.key] = c.label));
+    const keys = this.cols.map((c) => c.key).filter((k) => k !== "t");
+    this.series = (resetKeys ? [] : this.series).filter((k) => keys.includes(k));
+    if (this.series.length === 0) this.series = [keys.includes("em") ? "em" : keys[0]].filter(Boolean);
+    if (!(this.xKey === "t" || keys.includes(this.xKey))) this.xKey = "t";
+    this.renderSeriesChips();
+    if (this.table && this.table.syncAngleUI) setTimeout(() => this.table.syncAngleUI(), 0);
+    if (this.xSelect) {
+      this.xSelect.innerHTML = this.cols.map((c) => `<option value="${c.key}"${c.desc ? ` title="${c.desc.replace(/"/g, "&quot;")}"` : ""}>${c.label}</option>`).join("");
+      this.xSelect.value = this.xKey;
+    }
+  }
+
+  /**
+   * Eje Y: un desplegable por curva, con el mismo diseño que el eje X. La marca de color identifica
+   * la curva; «+ Añadir curva» agrega otra (hasta 4) y ✕ la quita (siempre queda una).
+   */
+  renderSeriesChips() {
+    if (!this.seriesBox) return;
+    if (this.table && this.table.syncAngleUI) setTimeout(() => this.table.syncAngleUI(), 0);
+    this.seriesBox.innerHTML = "";
+    const opts = this.cols.filter((c) => c.key !== "t");
+    this.series.forEach((key, i) => {
+      const row = document.createElement("label");
+      row.className = "dt-field gr-x gr-y";
+      const lab = document.createElement("span");
+      lab.className = "dt-label";
+      lab.innerHTML = `<i class="gr-swatch" style="background:${SERIES_COLORS[i]}"></i>${i === 0 ? "Eje Y" : ""}`;
+      const sel = document.createElement("select");
+      sel.className = "schematic-select dt-select";
+      sel.setAttribute("aria-label", `Magnitud ${i + 1} del eje Y`);
+      sel.innerHTML = opts.map((c) => `<option value="${c.key}"${c.desc ? ` title="${c.desc.replace(/"/g, "&quot;")}"` : ""}>${c.label}</option>`).join("");
+      sel.value = key;
+      sel.addEventListener("change", (e) => {
+        this.series[i] = e.target.value;
+        this.renderSeriesChips();
+        this.draw();
+      });
+      row.appendChild(lab);
+      row.appendChild(sel);
+      if (this.series.length > 1) {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "gr-del";
+        del.textContent = "✕";
+        del.title = "Quitar esta curva";
+        del.addEventListener("click", (e) => {
+          e.preventDefault();
+          this.series.splice(i, 1);
+          this.renderSeriesChips();
+          this.draw();
+        });
+        row.appendChild(del);
+      }
+      this.seriesBox.appendChild(row);
+      // Qué significa la magnitud elegida, en lenguaje sencillo
+      const col = this.cols.find((c) => c.key === key);
+      if (col && col.desc) {
+        const d = document.createElement("div");
+        d.className = "gr-desc";
+        d.textContent = col.desc;
+        this.seriesBox.appendChild(d);
+      }
+    });
+    if (this.series.length < MAX_SERIES) {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "dt-link gr-add";
+      add.textContent = "+ Añadir curva";
+      add.addEventListener("click", () => {
+        const next = opts.map((c) => c.key).find((k) => !this.series.includes(k));
+        if (!next) return;
+        this.series.push(next);
+        this.renderSeriesChips();
+        this.draw();
+      });
+      this.seriesBox.appendChild(add);
+    }
   }
 
   clear() {
@@ -116,7 +205,34 @@ export class GraphPanel {
     this.draw();
   }
 
-  /** Muestra una magnitud tras cada paso de simulación */
+  /** Convierte una fila de la tabla (textos) en números */
+  toNumbers(vals) {
+    const v = {};
+    for (const c of this.cols) {
+      const x = parseFloat(vals[c.key]);
+      v[c.key] = isFinite(x) ? x : null;
+    }
+    return v;
+  }
+
+  /** Reconstruye la gráfica con el historial ya simulado (mismo muestreo que en vivo) */
+  rebuildFromHistory() {
+    this.points = [];
+    const hist = this.engine.history || [];
+    const end = this.engine.historyIndex >= 0 ? this.engine.historyIndex : hist.length - 1;
+    if (this.table && this.table.extractValuesFromFrame) {
+      for (let i = 0; i <= end && i < hist.length; i += this.sampleEvery) {
+        const f = hist[i];
+        if (!f || !f.nodes) continue;
+        const vals = this.table.extractValuesFromFrame(f, f.time, this.targetId);
+        if (vals) this.points.push({ t: f.time, v: this.toNumbers(vals) });
+      }
+    }
+    if (this.points.length > this.maxPoints) this.points = this.points.slice(-this.maxPoints);
+    this.draw();
+  }
+
+  /** Una muestra tras cada paso de simulación */
   onSimulationStep() {
     if (!this.isOpen) return;
     this._stepCounter++;
@@ -124,11 +240,9 @@ export class GraphPanel {
     const t = this.engine.simulationTime;
     const vals = this.table.extractValuesFromEngine(t, this.targetId);
     if (!vals) return;
-    const a = parseFloat(vals[this.key1]);
-    const b = this.key2 ? parseFloat(vals[this.key2]) : null;
     const last = this.points[this.points.length - 1];
     if (last && t < last.t - 1e-9) this.truncateTo(t);
-    this.points.push({ t, a: isNaN(a) ? null : a, b: b === null || isNaN(b) ? null : b });
+    this.points.push({ t, v: this.toNumbers(vals) });
     if (this.points.length > this.maxPoints) this.points.shift();
   }
 
@@ -155,112 +269,314 @@ export class GraphPanel {
     }
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.paint(ctx, W, H, false);
+    // Leyenda con el valor actual de cada curva
+    if (this.readout) {
+      const pts = this.points;
+      const last = pts[pts.length - 1];
+      this.readout.innerHTML = this.series
+        .map((k, i) => {
+          let val = last && last.v[k] !== null && last.v[k] !== undefined ? last.v[k].toFixed(3) : "—";
+          if (k === "angle" && val !== "—" && this.table && this.table.angleUnit === "pi") val = piText(last.v[k]);
+          return `<span class="gr-key"><i style="background:${SERIES_COLORS[i]}"></i>${this.labels[k] || k}: <b>${val}</b></span>`;
+        })
+        .join("");
+    }
+  }
+
+  /**
+   * Dibuja la gráfica en un contexto dado. Al exportar se añaden título y leyenda dentro de la imagen.
+   */
+  paint(ctx, W, H, exporting) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, W, H);
 
-    const m = { l: 50, r: 10, t: 12, b: 26 };
+    const m = exporting ? { l: 64, r: 24, t: 58, b: 44 } : { l: 48, r: 10, t: 10, b: 28 };
     const pw = W - m.l - m.r;
     const ph = H - m.t - m.b;
     const pts = this.points;
+    const xOf = (p) => (this.xKey === "t" ? p.t : p.v[this.xKey]);
 
-    let tMin = 0, tMax = 1, yMin = -1, yMax = 1;
-    if (pts.length > 1) {
-      tMin = pts[0].t;
-      tMax = Math.max(pts[pts.length - 1].t, tMin + 0.5);
-      yMin = Infinity;
-      yMax = -Infinity;
-      for (const p of pts) {
-        for (const v of [p.a, p.b]) {
-          if (v === null) continue;
-          if (v < yMin) yMin = v;
-          if (v > yMax) yMax = v;
-        }
+    // Rangos
+    let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    for (const p of pts) {
+      const x = xOf(p);
+      if (x === null || x === undefined) continue;
+      let any = false;
+      for (const k of this.series) {
+        const y = p.v[k];
+        if (y === null || y === undefined) continue;
+        any = true;
+        if (y < yMin) yMin = y;
+        if (y > yMax) yMax = y;
       }
-      if (!isFinite(yMin)) { yMin = -1; yMax = 1; }
-      if (yMax - yMin < 1e-6) { yMin -= 0.5; yMax += 0.5; }
-      const pad = (yMax - yMin) * 0.08;
-      yMin -= pad;
-      yMax += pad;
+      if (!any) continue;
+      if (x < xMin) xMin = x;
+      if (x > xMax) xMax = x;
     }
-    const X = (t) => m.l + ((t - tMin) / (tMax - tMin)) * pw;
+    const hasData = isFinite(xMin) && isFinite(yMin) && pts.length > 1;
+    if (!hasData) { xMin = 0; xMax = 1; yMin = -1; yMax = 1; }
+    if (this.xKey === "t") xMax = Math.max(xMax, xMin + 0.5);
+    if (xMax - xMin < 1e-9) { xMin -= 0.5; xMax += 0.5; }
+    if (yMax - yMin < 1e-9) { yMin -= 0.5; yMax += 0.5; }
+    const padY = (yMax - yMin) * 0.08;
+    yMin -= padY;
+    yMax += padY;
+    if (this.xKey !== "t") {
+      const padX = (xMax - xMin) * 0.05;
+      xMin -= padX;
+      xMax += padX;
+    }
+    const X = (x) => m.l + ((x - xMin) / (xMax - xMin)) * pw;
     const Y = (v) => m.t + ph - ((v - yMin) / (yMax - yMin)) * ph;
 
-    // Cuadrícula y ejes
-    ctx.font = '9px "SF Mono", monospace';
-    ctx.strokeStyle = "rgba(17,17,17,0.08)";
+    // Cuadrícula, ejes y marcas
+    ctx.font = exporting ? '12px "SF Mono", monospace' : '9px "SF Mono", monospace';
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#555555";
-    const yTicks = niceTicks(yMin, yMax, 5);
+    ctx.strokeStyle = "#efefea";
+    ctx.fillStyle = "#777777";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    for (const v of yTicks) {
+    // Con ángulos en múltiplos de π, las marcas de un eje que sólo muestra ángulos llevan «π»
+    const piMode = this.table && this.table.angleUnit === "pi";
+    const yPi = piMode && this.series.every((k) => k === "angle");
+    const xPi = piMode && this.xKey === "angle";
+    const tick = (v, pi) => (pi ? (Math.abs(v) < 1e-12 ? "0" : `${formatTick(v)}π`) : formatTick(v));
+    for (const v of niceTicks(yMin, yMax, 5)) {
       const y = Y(v);
-      ctx.beginPath();
-      ctx.moveTo(m.l, y);
-      ctx.lineTo(m.l + pw, y);
-      ctx.stroke();
-      ctx.fillText(formatTick(v), m.l - 4, y);
+      ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + pw, y); ctx.stroke();
+      ctx.fillText(tick(v, yPi), m.l - 5, y);
     }
-    const tTicks = niceTicks(tMin, tMax, 6);
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    for (const t of tTicks) {
-      const x = X(t);
-      ctx.beginPath();
-      ctx.moveTo(x, m.t);
-      ctx.lineTo(x, m.t + ph);
-      ctx.stroke();
-      ctx.fillText(formatTick(t), x, m.t + ph + 4);
+    for (const x of niceTicks(xMin, xMax, 6)) {
+      const px = X(x);
+      ctx.beginPath(); ctx.moveTo(px, m.t); ctx.lineTo(px, m.t + ph); ctx.stroke();
+      ctx.fillText(tick(x, xPi), px, m.t + ph + 4);
     }
     ctx.strokeStyle = "#111111";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(m.l, m.t, pw, ph);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(m.l, m.t); ctx.lineTo(m.l, m.t + ph); ctx.lineTo(m.l + pw, m.t + ph);
+    ctx.stroke();
     if (yMin < 0 && yMax > 0) {
-      ctx.strokeStyle = "rgba(17,17,17,0.35)";
-      ctx.beginPath();
-      ctx.moveTo(m.l, Y(0));
-      ctx.lineTo(m.l + pw, Y(0));
-      ctx.stroke();
+      ctx.strokeStyle = "rgba(17,17,17,0.3)";
+      ctx.beginPath(); ctx.moveTo(m.l, Y(0)); ctx.lineTo(m.l + pw, Y(0)); ctx.stroke();
     }
     ctx.fillStyle = "#333333";
     ctx.textAlign = "right";
-    ctx.fillText("t (s)", m.l + pw, m.t + ph + 14);
+    ctx.textBaseline = "top";
+    ctx.fillText(this.labels[this.xKey] || "t (s)", m.l + pw, m.t + ph + (exporting ? 20 : 15));
 
-    // Series
-    const drawSeries = (key, color, dashed) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash(dashed ? [5, 3] : []);
-      ctx.beginPath();
-      let started = false;
-      for (const p of pts) {
-        const v = p[key];
-        if (v === null) { started = false; continue; }
-        const x = X(p.t);
-        const y = Y(v);
-        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.setLineDash([]);
-    };
-    if (pts.length > 1) {
-      drawSeries("a", "#111111", false);
-      if (this.key2) drawSeries("b", "#1565c0", true);
+    // Curvas
+    if (hasData) {
+      this.series.forEach((k, i) => {
+        ctx.strokeStyle = SERIES_COLORS[i];
+        ctx.lineWidth = exporting ? 2.4 : 1.6;
+        ctx.beginPath();
+        let started = false;
+        for (const p of pts) {
+          const x = xOf(p);
+          const y = p.v[k];
+          if (x === null || x === undefined || y === null || y === undefined) { started = false; continue; }
+          if (!started) { ctx.moveTo(X(x), Y(y)); started = true; } else ctx.lineTo(X(x), Y(y));
+        }
+        ctx.stroke();
+        // Punto actual
+        const last = pts[pts.length - 1];
+        if (last && xOf(last) !== null && last.v[k] !== null && last.v[k] !== undefined) {
+          ctx.fillStyle = SERIES_COLORS[i];
+          ctx.beginPath(); ctx.arc(X(xOf(last)), Y(last.v[k]), 2.6, 0, Math.PI * 2); ctx.fill();
+        }
+      });
     } else {
-      ctx.fillStyle = "#888888";
+      ctx.fillStyle = "#999999";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("Presiona ▶ para registrar datos", m.l + pw / 2, m.t + ph / 2);
+      ctx.fillText("Pulsa reproducir para registrar datos", m.l + pw / 2, m.t + ph / 2);
     }
 
-    if (this.readout) {
-      const last = pts[pts.length - 1];
-      const l1 = this.labels ? this.labels[this.key1] : this.key1;
-      const l2 = this.key2 && this.labels ? this.labels[this.key2] : "";
-      let txt = `━ ${l1}: ${last && last.a !== null ? last.a.toFixed(3) : "—"}`;
-      if (this.key2) txt += `   ┅ ${l2}: ${last && last.b !== null ? last.b.toFixed(3) : "—"}`;
-      this.readout.textContent = txt;
+    if (exporting) {
+      // Título (objeto) y leyenda con colores
+      const tgt = this.targetSelect && this.targetSelect.selectedOptions[0] ? this.targetSelect.selectedOptions[0].textContent : "";
+      ctx.fillStyle = "#111111";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = 'bold 15px "SF Mono", monospace';
+      ctx.fillText(tgt, m.l, 24);
+      ctx.font = '12px "SF Mono", monospace';
+      let lx = m.l;
+      this.series.forEach((k, i) => {
+        ctx.fillStyle = SERIES_COLORS[i];
+        ctx.fillRect(lx, 39, 16, 3);
+        ctx.fillStyle = "#333333";
+        const txt = this.labels[k] || k;
+        ctx.fillText(txt, lx + 22, 44);
+        lx += 22 + ctx.measureText(txt).width + 22;
+      });
+      ctx.fillStyle = "#999999";
+      ctx.textAlign = "right";
+      ctx.font = '10px "SF Mono", monospace';
+      ctx.fillText("Laboratorio de Física 2D", W - m.r, 24);
     }
+  }
+
+  /** Datos de la gráfica (t, eje X y curvas) en CSV */
+  exportCSV() {
+    if (this.points.length === 0) return this.flash("Sin datos");
+    const keys = ["t"];
+    if (this.xKey !== "t") keys.push(this.xKey);
+    for (const k of this.series) if (!keys.includes(k)) keys.push(k);
+    const head = keys.map((k) => `"${(k === "t" ? "t (s)" : this.labels[k] || k).replace(/"/g, '""')}"`).join(",");
+    const rows = this.keyRows(keys);
+    const lines = [head];
+    for (const r of rows) {
+      lines.push(keys.map((k) => {
+        const v = r[k];
+        return v === null || v === undefined || !isFinite(v) ? "" : (+v.toFixed(6)).toString();
+      }).join(","));
+    }
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    saveFile(blob, `${this.fileBase()}.csv`, "text/csv");
+    this.flash(`${rows.length} puntos: ceros, máximos y medios`);
+  }
+
+  /**
+   * Puntos clave para graficar en Excel: bien espaciados y en los instantes que importan.
+   *  · inicio y final;
+   *  · ceros de cada curva (instante exacto, interpolado);
+   *  · máximos y mínimos de cada curva;
+   *  · los dos lados de cada salto brusco (choques);
+   *  · entre cada par de esos instantes, puntos medios a intervalos iguales (al menos uno; más si el
+   *    tramo es largo), de modo que ningún hueco supere 1/24 de la duración total.
+   * Los valores en esos instantes se interpolan de los datos registrados (≈ 30 muestras por segundo).
+   */
+  keyRows(keys) {
+    const P = this.points;
+    const n = P.length;
+    if (n <= 3) return P.map((p) => this.rowAt(p, keys));
+    const cols = keys.filter((k) => k !== "t");
+    const T = P.map((p) => p.t);
+    const val = (k, i) => {
+      const v = P[i].v[k];
+      return v === null || v === undefined || !isFinite(v) ? null : v;
+    };
+    const rng = {};
+    for (const k of cols) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < n; i++) { const v = val(k, i); if (v !== null) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+      rng[k] = hi > lo ? hi - lo : 1;
+    }
+    // Instantes clave con prioridad: cero exacto (3) > máximo/mínimo, salto, inicio/final (2) > punto medio (1).
+    // Dos instantes más cercanos que media muestra son el mismo suceso (p. ej. a_t = 0 cuando v_t es máxima):
+    // se conserva el de mayor prioridad.
+    const eps = 0.6 * ((T[n - 1] - T[0]) / (n - 1));
+    const marks = []; // { t, pr, row }
+    const addT = (t, row = null, pr = row ? 3 : 2) => {
+      const near = marks.find((m) => Math.abs(m.t - t) < eps);
+      if (!near) { marks.push({ t, pr, row }); return; }
+      if (pr > near.pr) { near.t = t; near.pr = pr; near.row = row; }
+    };
+    addT(T[0]);
+    addT(T[n - 1]);
+    const jumps = [];
+    for (const k of this.series) {
+      // Máximos y mínimos significativos (el mayor/menor en ±3 muestras y que sobresale > 0.3 % del rango)
+      for (let i = 1; i < n - 1; i++) {
+        const a = val(k, i - 1), b = val(k, i), c = val(k, i + 1);
+        if (a === null || b === null || c === null) continue;
+        const isMax = b > a && b >= c, isMin = b < a && b <= c;
+        if (!isMax && !isMin) continue;
+        let lo = Infinity, hi = -Infinity;
+        for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) { const v = val(k, j); if (v === null) continue; if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (isMax ? b >= hi && b - lo > 0.003 * rng[k] : b <= lo && hi - b > 0.003 * rng[k]) addT(T[i]);
+      }
+      for (let i = 1; i < n; i++) {
+        const a = val(k, i - 1), b = val(k, i);
+        if (a === null || b === null) { if (a === null && b !== null) addT(T[i]); else if (a !== null && b === null) addT(T[i - 1]); continue; }
+        // Ceros: instante exacto del cruce
+        if (a * b < 0) addT(T[i - 1] + (T[i] - T[i - 1]) * (a / (a - b)), this.interpRow(P[i - 1], P[i], a / (a - b), keys, k));
+        else if (b === 0) addT(T[i]);
+        // Saltos bruscos: ambos lados
+        if (Math.abs(b - a) > 0.08 * rng[k]) { addT(T[i - 1]); addT(T[i]); jumps.push(T[i - 1]); }
+      }
+    }
+    // Puntos medios a intervalos iguales entre instantes clave
+    const base = marks.map((m) => m.t).sort((x, y) => x - y);
+    const maxGap = (T[n - 1] - T[0]) / 24;
+    for (let j = 0; j < base.length - 1; j++) {
+      const t0 = base[j], t1 = base[j + 1];
+      if (jumps.some((tj) => Math.abs(tj - t0) < 1e-9)) continue; // no rellenar dentro de un salto
+      const parts = Math.max(2, Math.ceil((t1 - t0) / maxGap));
+      if (t1 - t0 < 1e-6) continue;
+      for (let q = 1; q < parts; q++) addT(t0 + ((t1 - t0) * q) / parts, null, 1);
+    }
+    // Valores en cada instante (interpolados de las muestras registradas)
+    const rows = [];
+    let i = 0;
+    marks.sort((x, y) => x.t - y.t);
+    for (const m of marks) {
+      const t = m.t;
+      const forced = m.row;
+      if (forced) { rows.push(forced); continue; }
+      while (i < n - 2 && T[i + 1] < t) i++;
+      const f = Math.max(0, Math.min(1, (t - T[i]) / ((T[i + 1] - T[i]) || 1)));
+      const r = this.interpRow(P[i], P[i + 1], f, keys, null);
+      r.t = t;
+      rows.push(r);
+    }
+    return rows;
+  }
+
+  rowAt(p, keys) {
+    const r = {};
+    for (const k of keys) r[k] = k === "t" ? p.t : p.v[k];
+    return r;
+  }
+
+  /** Fila interpolada entre dos muestras (el cruce por cero de "zeroKey" queda exactamente en 0) */
+  interpRow(p0, p1, f, keys, zeroKey) {
+    const r = {};
+    for (const k of keys) {
+      const a = k === "t" ? p0.t : p0.v[k];
+      const b = k === "t" ? p1.t : p1.v[k];
+      r[k] = a === null || b === null || a === undefined || b === undefined ? null : a + (b - a) * f;
+    }
+    if (zeroKey) r[zeroKey] = 0;
+    return r;
+  }
+
+  /** La gráfica como imagen PNG (con título y leyenda) */
+  exportPNG() {
+    if (this.points.length === 0) return this.flash("Sin datos");
+    const W = 1200;
+    const H = 700;
+    const k = 2;
+    const c = document.createElement("canvas");
+    c.width = W * k;
+    c.height = H * k;
+    const ctx = c.getContext("2d");
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    this.paint(ctx, W, H, true);
+    c.toBlob((blob) => {
+      if (!blob) return this.flash("No se pudo exportar");
+      saveFile(blob, `${this.fileBase()}.png`, "image/png");
+      this.flash("Imagen exportada");
+    }, "image/png");
+  }
+
+  fileBase() {
+    const name = this.targetId === "system" ? "sistema" : this.targetId;
+    return `grafica_${name}_${this.series.join("-")}_vs_${this.xKey}`.replace(/[^\w.-]+/g, "_");
+  }
+
+  /** Mensaje breve en la leyenda (sin ventanas emergentes) */
+  flash(msg) {
+    const el = document.getElementById("graph-flash");
+    if (!el) return;
+    el.textContent = msg;
+    clearTimeout(this._flashT);
+    this._flashT = setTimeout(() => (el.textContent = ""), 1800);
   }
 }
 

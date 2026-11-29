@@ -807,7 +807,11 @@ export class PhysicsEngine {
     }
     const oldPos = new Map();
 
+    const halfStep = Math.floor(this.subSteps / 2);
+    let vMid = null;
     for (let s = 0; s < this.subSteps; s++) {
+      // Velocidades a mitad del fotograma (para medir la aceleración en el instante final)
+      if (s === halfStep) vMid = new Map(this.nodes.map((n) => [n, { x: n.velocity.x, y: n.velocity.y }]));
       if (shakeRods.length > 0) {
         for (const n of this.nodes) oldPos.set(n, { x: n.position.x, y: n.position.y });
       }
@@ -964,11 +968,19 @@ export class PhysicsEngine {
       }
     }
 
-    // Aceleración real medida (incluye tensiones, normales y choques)
+    // Aceleración real medida (incluye tensiones, normales y choques), referida al instante final del
+    // fotograma con una derivada hacia atrás de 2.º orden: a(t) ≈ (3·v(t) − 4·v(t−Δt/2) + v(t−Δt)) / Δt.
+    // (Δv/Δt sobre todo el fotograma sería la aceleración de medio fotograma antes.)
     for (const item of vStart) {
       if (!this.nodes.includes(item.n)) continue;
-      item.n.aMeasX = (item.n.velocity.x - item.x) / dt;
-      item.n.aMeasY = (item.n.velocity.y - item.y) / dt;
+      const vm = vMid && vMid.get(item.n);
+      if (vm && this.subSteps % 2 === 0) {
+        item.n.aMeasX = (3 * item.n.velocity.x - 4 * vm.x + item.x) / dt;
+        item.n.aMeasY = (3 * item.n.velocity.y - 4 * vm.y + item.y) / dt;
+      } else {
+        item.n.aMeasX = (item.n.velocity.x - item.x) / dt;
+        item.n.aMeasY = (item.n.velocity.y - item.y) / dt;
+      }
       // Sólo es una medida física si el cuerpo evolucionó libremente durante todo el paso
       item.n.aMeasValid = !item.n.isDragging && !item.n._wasDragged;
       item.n._wasDragged = item.n.isDragging;

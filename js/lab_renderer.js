@@ -972,7 +972,16 @@ Object.assign(Renderer.prototype, {
     // Ubicación: la primera esquina/zona libre de objetos y paneles (abajo-izq., abajo-centro, arriba-centro, abajo-der.)
     const W = this.width;
     const H = this.height;
+    // Huecos libres junto a las barras fijas (en teléfonos la barra de tiempo ocupa dos filas)
+    const cr = this.canvas.getBoundingClientRect();
+    const bar = typeof document !== "undefined" ? document.getElementById("timescale-panel") : null;
+    const tb = typeof document !== "undefined" ? document.querySelector(".toolbar") : null;
+    const barTop = bar ? bar.getBoundingClientRect().top - cr.top : H - 60;
+    const tbBottom = tb ? tb.getBoundingClientRect().bottom - cr.top : 56;
     const spots = [
+      { x: 12, y: Math.round(barTop - h - 10) },
+      { x: W - w - 12, y: Math.round(barTop - h - 10) },
+      { x: 12, y: Math.round(tbBottom + 10) },
       { x: 18, y: H - h - 60 },
       { x: Math.round(W / 2 - w / 2), y: H - h - 16 },
       { x: Math.round(W / 2 - w / 2), y: 64 },
@@ -1683,11 +1692,27 @@ Object.assign(Renderer.prototype, {
       ctx.lineWidth = 1.2;
       ctx.strokeRect(xEnd, s.y0 - 26, 40, 52);
     }
-    // Sonda
+    // Sonda: punto donde se mide y(t) (se arrastra a lo largo de la cuerda); muestra su elongación
     const ip = Math.round(s.probe * N);
     const pp = s.pointAt(ip, ppm);
+    const yp = s.displayY ? s.displayY(ip) : s.y[ip];
+    ctx.save();
+    ctx.strokeStyle = "rgba(230, 81, 0, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(pp.x, s.y0); ctx.lineTo(pp.x, pp.y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(pp.x - 4, s.y0); ctx.lineTo(pp.x + 4, s.y0); ctx.stroke();
+    ctx.restore();
     ctx.fillStyle = "#e65100";
-    ctx.beginPath(); ctx.arc(pp.x, pp.y, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(pp.x, pp.y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = FONT_SMALL;
+    ctx.fillStyle = "#e65100";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`sonda y = ${(Math.abs(yp) < 5e-4 ? 0 : yp).toFixed(3)} m`, pp.x + 7, Math.min(pp.y, s.y0) - 6);
     if (isSelected) {
       ctx.setLineDash([3, 3]);
       ctx.strokeStyle = this.strokeColor;

@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
   <title>Laboratorio de Física 2D</title>
   <meta name="description" content="Laboratorio interactivo de física: construye montajes, mide y compara con la teoría.">
-  <link rel="stylesheet" href="style.css?v=lab17">
+  <link rel="stylesheet" href="style.css?v=lab31">
 </head>
 <body>
 
@@ -621,6 +621,13 @@
           </div>
           <input type="range" id="slider-insp-str-l" data-unit-scale="ppm" min="200" max="1100" step="10" value="600">
         </div>
+        <div class="control-group">
+          <div class="control-label">
+            <span>Posición de la sonda</span>
+            <span class="param-val" id="val-insp-str-probe">50 %</span>
+          </div>
+          <input type="range" id="slider-insp-str-probe" min="2" max="98" step="0.5" value="50" title="Punto naranja: dónde se mide y(t). También se puede arrastrar sobre la cuerda">
+        </div>
         <div class="inspector-section-label" style="margin-top: 8px;">Extremo</div>
         <div class="timescale-presets" id="inspector-str-right">
           <button type="button" class="preset-btn" data-right="fixed">⏚ Fijo</button>
@@ -863,7 +870,7 @@
     </button>
 
     <!-- Ayuda: abre la guía del experimento actual (o la bienvenida) sólo cuando se pide -->
-    <button class="tool-btn tool-help" id="btn-tool-guide" title="Ayuda: guía del experimento actual" aria-label="Ayuda" type="button">?</button>
+    <button class="tool-btn tool-help" id="btn-tool-guide" title="Recorrido breve por el laboratorio" aria-label="Ayuda" type="button">?</button>
   </nav>
 
   <!-- Ventana Flotante: Gráfica en tiempo real -->
@@ -871,32 +878,40 @@
     <div class="panel-header" id="graph-header" title="Arrastra desde aquí para mover la gráfica">
       <div class="panel-header-left">
         <span class="drag-handle-grip">⋮⋮</span>
-        <span class="panel-header-title">GRÁFICA EN TIEMPO REAL</span>
+        <span class="panel-header-title">GRÁFICA</span>
       </div>
       <div class="panel-header-right">
         <button class="panel-ctrl-btn" id="btn-minimize-graph" title="Minimizar / Expandir" type="button">—</button>
         <button class="panel-ctrl-btn panel-close-btn" id="btn-close-graph" title="Cerrar" type="button">✕</button>
       </div>
     </div>
-    <div class="panel-body" id="graph-body">
-      <div class="graph-config">
-        <label class="config-label" for="graph-target-select">Objeto medido</label>
-        <select id="graph-target-select" class="schematic-select"></select>
-        <div class="graph-vars">
-          <div>
-            <label class="config-label" for="graph-var1-select">Magnitud ━</label>
-            <select id="graph-var1-select" class="schematic-select"></select>
-          </div>
-          <div>
-            <label class="config-label" for="graph-var2-select">Comparar con ┅</label>
-            <select id="graph-var2-select" class="schematic-select"></select>
-          </div>
+    <div class="panel-body dt-body" id="graph-body">
+      <label class="dt-field" for="graph-target-select">
+        <span class="dt-label">Objeto</span>
+        <select id="graph-target-select" class="schematic-select dt-select"></select>
+      </label>
+      <div class="gr-series" id="graph-series" role="group" aria-label="Magnitudes del eje Y"></div>
+      <label class="dt-field gr-x" for="graph-x-select">
+        <span class="dt-label">Eje X</span>
+        <select id="graph-x-select" class="schematic-select dt-select"></select>
+      </label>
+<div class="dt-field gr-x angle-unit is-hidden" id="graph-angle-unit">
+        <span class="dt-label">Ángulos</span>
+        <div class="rf-seg au-seg" role="group" aria-label="Unidad de los ángulos">
+          <button type="button" class="preset-btn" data-unit="deg">Grados (°)</button>
+          <button type="button" class="preset-btn" data-unit="rad">Radianes</button>
+          <button type="button" class="preset-btn" data-unit="pi">× π rad</button>
         </div>
       </div>
       <canvas id="graph-canvas" class="graph-canvas"></canvas>
-      <div class="graph-footer">
-        <span id="graph-readout" class="graph-readout">—</span>
-        <button type="button" class="preset-btn" id="btn-graph-clear">Limpiar</button>
+      <div class="gr-footer">
+        <div id="graph-readout" class="gr-readout">—</div>
+        <div class="gr-actions">
+          <span class="gr-flash" id="graph-flash" aria-live="polite"></span>
+          <button type="button" class="dt-link" id="btn-graph-clear" title="Borrar la gráfica">Limpiar</button>
+          <button type="button" class="dt-link" id="btn-graph-csv" title="Exportar los datos graficados (t, eje X y curvas) como tabla CSV">Datos CSV</button>
+          <button type="button" class="dt-link" id="btn-graph-png" title="Exportar la gráfica como imagen PNG">Imagen</button>
+        </div>
       </div>
     </div>
   </aside>
@@ -944,7 +959,7 @@
     <div class="panel-header" id="data-table-header" title="Arrastra desde aquí para mover la ventana de datos">
       <div class="panel-header-left">
         <span class="drag-handle-grip" title="Arrastrar ventana">⋮⋮</span>
-        <span class="panel-header-title">TABLA DE DATOS TEMPORALES</span>
+        <span class="panel-header-title">TABLA DE DATOS</span>
         <span class="badge" id="badge-table-status">DETENIDO</span>
       </div>
       <div class="panel-header-right">
@@ -953,57 +968,67 @@
       </div>
     </div>
 
-    <div class="panel-body" id="data-table-body">
-      <!-- Configuración: Selección de Objeto e Intervalo de Muestreo (Salto de tiempo) -->
-      <div class="table-config-grid">
-        <div class="table-config-item">
-          <label for="table-target-select" class="config-label">Objeto medido:</label>
-          <select id="table-target-select" class="schematic-select" title="Selecciona qué cuerpo o sistema tabular"></select>
-        </div>
-
-        <div class="table-config-item">
-          <label for="table-dt-input" class="config-label">Salto de tiempo (Δt):</label>
+    <div class="panel-body dt-body" id="data-table-body">
+      <!-- Objeto y salto de tiempo -->
+      <label class="dt-field" for="table-target-select">
+        <span class="dt-label">Objeto</span>
+        <select id="table-target-select" class="schematic-select dt-select" title="Selecciona qué cuerpo o sistema tabular"></select>
+      </label>
+      <div class="dt-field">
+        <span class="dt-label">Δt</span>
+        <div class="dt-dt-row">
+          <div class="rf-seg dt-seg" id="table-dt-presets" role="group" aria-label="Salto de tiempo">
+            <button class="preset-btn" data-dt="0.02" type="button">0.02</button>
+            <button class="preset-btn" data-dt="0.05" type="button">0.05</button>
+            <button class="preset-btn active" data-dt="0.10" type="button">0.10</button>
+            <button class="preset-btn" data-dt="0.25" type="button">0.25</button>
+            <button class="preset-btn" data-dt="0.50" type="button">0.50</button>
+            <button class="preset-btn" data-dt="1.00" type="button">1.00</button>
+          </div>
           <div class="table-dt-control">
-            <input type="number" id="table-dt-input" min="0.01" max="10.0" step="0.01" value="0.10" class="schematic-num-input" title="Intervalo temporal entre filas sucesivas">
+            <input type="number" id="table-dt-input" min="0.01" max="10.0" step="0.01" value="0.10" class="schematic-num-input" title="Intervalo temporal entre filas sucesivas" aria-label="Salto de tiempo en segundos">
             <span class="unit-tag">s</span>
           </div>
         </div>
       </div>
 
-      <!-- Presets de saltos temporales rápidos -->
-      <div class="timescale-presets table-dt-presets" id="table-dt-presets" title="Seleccionar salto temporal Δt rápido">
-        <button class="preset-btn" data-dt="0.02" type="button">0.02s</button>
-        <button class="preset-btn" data-dt="0.05" type="button">0.05s</button>
-        <button class="preset-btn active" data-dt="0.10" type="button">0.10s</button>
-        <button class="preset-btn" data-dt="0.25" type="button">0.25s</button>
-        <button class="preset-btn" data-dt="0.50" type="button">0.50s</button>
-        <button class="preset-btn" data-dt="1.00" type="button">1.00s</button>
+      <div class="dt-field gr-x angle-unit is-hidden" id="table-angle-unit">
+        <span class="dt-label">Ángulos</span>
+        <div class="rf-seg au-seg" role="group" aria-label="Unidad de los ángulos">
+          <button type="button" class="preset-btn" data-unit="deg">Grados (°)</button>
+          <button type="button" class="preset-btn" data-unit="rad">Radianes</button>
+          <button type="button" class="preset-btn" data-unit="pi">× π rad</button>
+        </div>
       </div>
 
-      <!-- Barra de acciones: Grabar en vivo, Generar desde Historial, Limpiar, Exportar -->
-      <div class="table-actions-bar">
-        <button class="schematic-btn table-action-btn" id="btn-table-record" type="button" title="Iniciar o pausar captura continua mientras se ejecuta la simulación">
+      <!-- Magnitudes a medir (columnas) -->
+      <div class="dt-field">
+        <span class="dt-label">Magnitudes</span>
+        <div class="col-chips" id="table-cols" role="group" aria-label="Magnitudes de la tabla"></div>
+      </div>
+
+      <!-- Acciones: tomar datos a la izquierda, sacar datos a la derecha -->
+      <div class="dt-actions">
+        <button class="schematic-btn table-action-btn dt-primary" id="btn-table-record" type="button" title="Iniciar o pausar captura continua mientras se ejecuta la simulación">
           <span id="btn-table-record-icon">●</span> <span id="btn-table-record-text">Grabar en Vivo</span>
         </button>
         <button class="schematic-btn table-action-btn" id="btn-table-generate-history" type="button" title="Generar la tabla muestreando el historial grabado a saltos de Δt">
-          <span>Tabular Historial</span>
+          <span>Tabular historial</span>
         </button>
-        <button class="schematic-btn table-action-btn" id="btn-table-clear" type="button" title="Vaciar filas de la tabla">
-          <span>Limpiar</span>
-        </button>
-        <button class="schematic-btn table-action-btn" id="btn-table-export-csv" type="button" title="Descargar archivo CSV compatible con Excel, Google Sheets o Python">
-          <span>Exportar CSV</span>
-        </button>
+        <span class="dt-spacer"></span>
+        <button class="table-action-btn dt-link" id="btn-table-clear" type="button" title="Vaciar filas de la tabla"><span>Limpiar</span></button>
+        <button class="table-action-btn dt-link" id="btn-table-copy" type="button" title="Copiar la tabla para pegarla en una hoja de cálculo"><span>Copiar</span></button>
+        <button class="table-action-btn dt-link" id="btn-table-export-csv" type="button" title="Descargar archivo CSV compatible con Excel, Google Sheets o Python"><span>CSV</span></button>
       </div>
 
-      <!-- Metadatos de la tabla -->
-      <div class="table-status-info">
+      <!-- Estado -->
+      <div class="table-status-info dt-status">
         <span id="table-row-count">0 filas registradas</span>
         <span id="table-time-range">Δt = 0.10 s</span>
       </div>
 
-      <!-- Contenedor scrollable de la tabla técnica -->
-      <div class="table-scroll-container">
+      <!-- Tabla -->
+      <div class="table-scroll-container dt-scroll">
         <table class="schematic-data-table" id="data-table-element">
           <thead id="data-table-head"></thead>
           <tbody id="data-table-body-rows">
@@ -1245,6 +1270,6 @@
     <span class="coord-tag">Y:</span> <span id="cursor-coord-y">+0.00 m</span>
   </div>
 
-  <script src="bundle.js?v=lab17"></script>
+  <script src="bundle.js?v=lab31"></script>
 </body>
 </html>

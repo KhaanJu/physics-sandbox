@@ -11,7 +11,7 @@ import { WaveString, RippleTank } from "./lab_waves.js";
 import { ParallelPlateCapacitor } from "./lab_capacitor.js";
 
 /** Herramientas que crean un objeto con un solo clic */
-export const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler"];
+export const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"];
 /** Herramientas que conectan dos nodos */
 export const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper"];
 
@@ -1300,10 +1300,41 @@ export class InputController {
         d: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y))
       };
     };
+    // ---- Doble toque y pulsación larga (pantallas táctiles, sobre todo iOS, que no emite dblclick) ----
+    let tapStart = null;   // { x, y, t } del dedo actual
+    let lastTap = null;    // último toque corto completado
+    let pressTimer = null; // pulsación larga
+    let lastSynth = 0;     // para no duplicar con el dblclick nativo (Android sí lo emite)
+    const isTouchLike = (e) => e.pointerType === "touch" || e.pointerType === "pen";
+    const openProps = (x, y) => {
+      lastSynth = performance.now();
+      onDblClick({ clientX: x, clientY: y, synthetic: true, preventDefault() {}, stopPropagation() {} });
+    };
+    const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+
     const touchDown = (e) => {
+      if (isTouchLike(e)) {
+        tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+        cancelPress();
+        // Mantener pulsado (≈ 0.55 s) sin mover el dedo sobre un objeto: abre sus propiedades
+        pressTimer = setTimeout(() => {
+          pressTimer = null;
+          if (!tapStart || touches.size > 1) return;
+          const pos = this.getPointerPos({ clientX: tapStart.x, clientY: tapStart.y });
+          const onObject = this.engine.findNodeAt(pos) || this.engine.findConnectorAt(pos) || (this.engine.findInstrumentAt && this.engine.findInstrumentAt(pos));
+          if (!onObject) return;
+          onPointerUp(e); // suelta el arrastre que empezó el dedo
+          lastTap = null;
+          tapStart = null;
+          openProps(e.clientX, e.clientY);
+          if (navigator.vibrate) navigator.vibrate(12);
+        }, 550);
+      }
       if (e.pointerType === "touch") {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (touches.size === 2) {
+          cancelPress();
+          tapStart = null;
           onPointerUp(e); // termina el arrastre que empezó el primer dedo
           pinch = pinchState();
           touchLocked = true;
@@ -1314,6 +1345,10 @@ export class InputController {
       onPointerDown(e);
     };
     const touchMove = (e) => {
+      if (tapStart && isTouchLike(e) && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 10) {
+        cancelPress();
+        tapStart = null; // es un arrastre, no un toque
+      }
       if (e.pointerType === "touch" && touches.has(e.pointerId)) {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (pinch && touches.size >= 2 && this.renderer) {
@@ -1331,6 +1366,22 @@ export class InputController {
       onPointerMove(e);
     };
     const touchUp = (e) => {
+      cancelPress();
+      if (isTouchLike(e) && tapStart && e.type === "pointerup") {
+        const now = performance.now();
+        const quick = now - tapStart.t < 350;
+        if (quick && lastTap && now - lastTap.t < 380 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+          // Doble toque: se completa el gesto normal y se abren las propiedades del objeto
+          lastTap = null;
+          tapStart = null;
+          if (e.pointerType === "touch") touches.delete(e.pointerId);
+          onPointerUp(e);
+          openProps(e.clientX, e.clientY);
+          return;
+        }
+        lastTap = quick ? { x: e.clientX, y: e.clientY, t: now } : null;
+        tapStart = null;
+      }
       if (e.pointerType === "touch") {
         touches.delete(e.pointerId);
         if (touches.size < 2) pinch = null;
@@ -1343,7 +1394,11 @@ export class InputController {
     };
 
     c.addEventListener("pointerdown", touchDown);
-    c.addEventListener("dblclick", onDblClick);
+    // dblclick nativo (ratón, Android): se ignora si el doble toque ya lo atendió
+    c.addEventListener("dblclick", (e) => {
+      if (performance.now() - lastSynth < 600) return;
+      onDblClick(e);
+    });
     window.addEventListener("pointermove", touchMove);
     window.addEventListener("pointerup", touchUp);
     window.addEventListener("pointercancel", touchUp);
