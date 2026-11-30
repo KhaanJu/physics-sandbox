@@ -5,6 +5,9 @@ test_*.mjs
 diag.html
 *.log
 *.png
+# …salvo los iconos de la app (web y Android), necesarios para compilar y publicar
+!assets/icons/**/*.png
+!android/app/src/main/res/**/*.png
 *.jpg
 *.jpeg
 *.sh

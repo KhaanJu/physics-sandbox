@@ -1,0 +1,24 @@
+# Cabeceras de Cloudflare Pages (se copian a www/ al compilar)
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# La página siempre se revalida: así cada publicación llega al instante
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+
+# Código y estilos llevan ?v=labNN en index.html: se pueden guardar un día
+/bundle.js
+  Cache-Control: public, max-age=86400
+/style.css
+  Cache-Control: public, max-age=86400
+
+/assets/*
+  Cache-Control: public, max-age=604800
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: public, max-age=3600

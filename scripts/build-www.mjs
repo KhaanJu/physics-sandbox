@@ -1,8 +1,9 @@
 /**
- * Genera www/: la versión optimizada que se empaqueta en la app Android (Capacitor).
+ * Genera www/: la versión optimizada que se publica en la web (Cloudflare Pages) y se empaqueta
+ * en la app Android (Capacitor).
  *  1. Recompila bundle.js a partir de js/ (build.js).
  *  2. Lo minifica con esbuild (≈ mitad de tamaño, arranque más rápido en móviles).
- *  3. Copia index.html, style.css (minificado), el manifiesto y los iconos.
+ *  3. Copia index.html, style.css (minificado), el manifiesto, los iconos y web/ (_headers, robots.txt).
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -29,6 +30,9 @@ const css = await esbuild.transform(fs.readFileSync(path.join(root, "style.css")
 fs.writeFileSync(path.join(out, "style.css"), css.code);
 
 for (const f of ["index.html", "manifest.webmanifest"]) fs.copyFileSync(path.join(root, f), path.join(out, f));
+// Archivos propios del hosting web (cabeceras de Cloudflare Pages, robots.txt)
+const webDir = path.join(root, "web");
+if (fs.existsSync(webDir)) for (const f of fs.readdirSync(webDir)) fs.copyFileSync(path.join(webDir, f), path.join(out, f));
 fs.cpSync(path.join(root, "assets", "icons"), path.join(out, "assets", "icons"), {
   recursive: true,
   filter: (src) => !src.includes(`${path.sep}android`)

@@ -26,6 +26,19 @@ También es posible cargar experimentos específicos añadiendo el parámetro `e
 
 ---
 
+## Publicación web (Cloudflare Workers)
+
+La web es estática: `npm run build:www` genera `www/` (código minificado, estilos, manifiesto, iconos, `_headers` y `robots.txt`). Se publica como Worker de Cloudflare con archivos estáticos en `physics-sandbox.camilobueno2020.workers.dev`, y Cloudflare la compila y publica sola en cada push a GitHub.
+
+- `wrangler.jsonc` indica el nombre del Worker (`physics-sandbox`) y que sólo se sube la carpeta `www/`.
+- En Cloudflare (*Workers & Pages → physics-sandbox → Settings → Build*): **Build command** `npm run build:www`, **Deploy command** `npx wrangler deploy`; variable `NODE_VERSION = 22` (también en `.nvmrc`).
+- Comprobar la configuración sin publicar: `npx wrangler deploy --dry-run`.
+- `web/_headers`: cabeceras de seguridad básicas y caché (la página se revalida siempre; `bundle.js` y `style.css` se guardan un día y se renuevan antes porque `index.html` los pide con `?v=labNN`, que hay que subir en cada cambio). No bloquea que la web se inserte en otras páginas (Moodle, Classroom).
+- Dominio propio: en el proyecto de Pages, *Custom domains → Set up a custom domain*.
+- Los iconos `.png` de `assets/icons/` y de `android/app/src/main/res/` deben estar en el repositorio (el `.gitignore` los exceptúa); sin ellos la compilación falla.
+
+---
+
 ## Aplicación Android
 
 La app se empaqueta con [Capacitor](https://capacitorjs.com): la misma web, minificada, dentro de una app nativa que funciona sin conexión. Requiere Node.js, JDK 21 y el Android SDK (`ANDROID_HOME`, o `android/local.properties` con `sdk.dir=...`).

@@ -1,0 +1,10 @@
+// Configuración del Worker de Cloudflare que publica la web (archivos estáticos).
+// Cloudflare ejecuta «npm run build:www» (comando de compilación) y luego «npx wrangler deploy»,
+// que sube sólo la carpeta www/ (código minificado, iconos, manifiesto, _headers y robots.txt).
+{
+  "name": "physics-sandbox",
+  "compatibility_date": "2025-06-01",
+  "assets": {
+    "directory": "./www"
+  }
+}
