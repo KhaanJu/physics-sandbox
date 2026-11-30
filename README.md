@@ -31,7 +31,7 @@ También es posible cargar experimentos específicos añadiendo el parámetro `e
 La web es estática: `npm run build:www` genera `www/` (código minificado, estilos, manifiesto, iconos, `_headers` y `robots.txt`). Se publica como Worker de Cloudflare con archivos estáticos en `physics-sandbox.camilobueno2020.workers.dev`, y Cloudflare la compila y publica sola en cada push a GitHub.
 
 - `wrangler.jsonc` indica el nombre del Worker (`physics-sandbox`) y que sólo se sube la carpeta `www/`.
-- En Cloudflare (*Workers & Pages → physics-sandbox → Settings → Build*): **Build command** `npm run build:www`, **Deploy command** `npx wrangler deploy`; variable `NODE_VERSION = 22` (también en `.nvmrc`).
+- `npx wrangler deploy` (el comando de despliegue de Cloudflare) ejecuta antes `npm run build:www` por su cuenta (`build.command` en `wrangler.jsonc`), así que el comando de compilación del panel puede quedarse como `npm run build`. Node 22 (`.nvmrc`).
 - Comprobar la configuración sin publicar: `npx wrangler deploy --dry-run`.
 - `web/_headers`: cabeceras de seguridad básicas y caché (la página se revalida siempre; `bundle.js` y `style.css` se guardan un día y se renuevan antes porque `index.html` los pide con `?v=labNN`, que hay que subir en cada cambio). No bloquea que la web se inserte en otras páginas (Moodle, Classroom).
 - Dominio propio: en el proyecto de Pages, *Custom domains → Set up a custom domain*.

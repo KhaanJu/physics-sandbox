@@ -33,10 +33,15 @@ for (const f of ["index.html", "manifest.webmanifest"]) fs.copyFileSync(path.joi
 // Archivos propios del hosting web (cabeceras de Cloudflare Pages, robots.txt)
 const webDir = path.join(root, "web");
 if (fs.existsSync(webDir)) for (const f of fs.readdirSync(webDir)) fs.copyFileSync(path.join(webDir, f), path.join(out, f));
-fs.cpSync(path.join(root, "assets", "icons"), path.join(out, "assets", "icons"), {
-  recursive: true,
-  filter: (src) => !src.includes(`${path.sep}android`)
-});
+const icons = path.join(root, "assets", "icons");
+if (fs.existsSync(icons)) {
+  fs.cpSync(icons, path.join(out, "assets", "icons"), {
+    recursive: true,
+    filter: (src) => !src.includes(`${path.sep}android`)
+  });
+} else {
+  console.warn("⚠ Falta assets/icons/: la web se publica sin iconos (súbelos al repositorio).");
+}
 
 const kb = (f) => (fs.statSync(f).size / 1024).toFixed(0) + " KB";
 console.log(`✔ www/ lista — bundle.js ${kb(path.join(root, "bundle.js"))} → ${kb(path.join(out, "bundle.js"))}, style.css → ${kb(path.join(out, "style.css"))}`);
