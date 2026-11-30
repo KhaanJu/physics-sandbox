@@ -5,7 +5,8 @@
   "description": "Laboratorio de Física 2D: mecánica, electromagnetismo y ondas",
   "type": "module",
   "scripts": {
-    "build": "node build.js",
+    "build": "node scripts/build-www.mjs",
+    "build:bundle": "node build.js",
     "serve": "node server.js",
     "test": "node tests/physics_validation.mjs && node tests/experiments_validation.mjs",
     "build:www": "node scripts/build-www.mjs",
