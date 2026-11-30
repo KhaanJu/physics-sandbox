@@ -1653,6 +1653,8 @@ export class Renderer {
       this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 10, amplitude: 10 });
     } else if (type === "damper") {
       this.drawDamper(endpoints.p1, endpoints.p2, null, false, false);
+    } else if (type === "spring2d") {
+      this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 8, amplitude: 8 });
     } else if (type === "rod") {
       this.drawRod(endpoints.p1, endpoints.p2, { isDashed: true });
     } else if (type === "rope") {
@@ -1859,6 +1861,11 @@ export class Renderer {
         const isHovered = inputState.hoveredConnector === conn;
         const isSelected = inputState.selectedEntity === conn;
 
+        if (conn.type === "spring2d") {
+          if (this.drawSpring2D) this.drawSpring2D(conn, isHovered || isSelected, isDeleteMode);
+          continue;
+        }
+
         if (conn.type === "damper") {
           let { p1, p2 } = this.getConnectionEndpoints(conn.nodeA, conn.nodeB);
           if (springPairs.has(pairKey(conn))) {
@@ -1974,7 +1981,12 @@ export class Renderer {
         const isSelected = inputState.selectedNodeA === node || inputState.selectedPulleyNode === node || isInRopeChain || inputState.selectedEntity === node;
 
         if (node.type === "anchor") {
-          this.drawAnchor(node, isHovered, isSelected, isDeleteMode);
+          // El centro de un resorte 2D se dibuja como la marca del equilibrio, no como un soporte
+          if (engine.connectors.some((c) => c.type === "spring2d" && c.nodeA === node)) {
+            if (this.drawSpring2DCenter) this.drawSpring2DCenter(node, isHovered, isSelected, isDeleteMode);
+          } else {
+            this.drawAnchor(node, isHovered, isSelected, isDeleteMode);
+          }
         } else if (node.type === "body") {
           this.drawBody(node, isHovered, isSelected, isDeleteMode);
           if (node.charge) this.drawBodyCharge(node);

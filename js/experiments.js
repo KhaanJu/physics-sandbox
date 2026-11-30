@@ -8,7 +8,7 @@
 
 import { Vector2D } from "./vector.js";
 import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope, Pulley, PulleyRope } from "./entities.js";
-import { Damper, Attractor, Launcher, FluidTank, Photogate, Ruler, PointCharge, UniformEField, UniformBField, K_COULOMB } from "./lab_entities.js";
+import { Damper, Spring2D, Attractor, Launcher, FluidTank, Photogate, Ruler, PointCharge, UniformEField, UniformBField, K_COULOMB } from "./lab_entities.js";
 import { WaveString, RippleTank } from "./lab_waves.js";
 import { potentialAt } from "./lab_physics.js";
 import { ParallelPlateCapacitor, METER_RANGES, EPS0 } from "./lab_capacitor.js";
@@ -410,7 +410,6 @@ export const EXPERIMENTS = [
       const anchor = new Anchor({ position: new Vector2D(ax, ay) });
       const mass = new Body({ position: new Vector2D(ax, eq + 60), mass: m, radius: 18 });
       const spring = new Spring(anchor, mass, { stiffness: k, restLength: L0 });
-      spring.setLockX(true);
       engine.addNode(anchor);
       engine.addNode(mass);
       engine.addConnector(spring);
@@ -452,7 +451,6 @@ export const EXPERIMENTS = [
       const anchor = new Anchor({ position: new Vector2D(ax, ay) });
       const mass = new Body({ position: new Vector2D(ax, eq + 80), mass: m, radius: 18 });
       const spring = new Spring(anchor, mass, { stiffness: k, restLength: L0 });
-      spring.setLockX(true);
       const damper = new Damper(anchor, mass, { coefficient: 2.0 });
       engine.addNode(anchor);
       engine.addNode(mass);
@@ -521,6 +519,94 @@ export const EXPERIMENTS = [
         return [
           { label: "Energía mecánica total", theo: "constante", meas: fmt(tel.totalEnergy, "J") },
           { label: "Energía cinética", theo: "—", meas: fmt(tel.kineticEnergy, "J") }
+        ];
+      }
+    }
+  },
+
+  {
+    id: "lissajous",
+    category: "Oscilaciones",
+    icon: "∾",
+    title: "Figuras de Lissajous (oscilador 2D)",
+    build(engine) {
+      // x(t) = A·sen(ω_x t + δ), y(t) = B·sen(ω_y t)
+      const cx = 700, cy = 440, m = 1.0, A = 1.2, B = 1.2, wx = 2, wy = 3, delta = Math.PI / 4;
+      prepare(engine, { g: 0, c: 0, e: 1.0, mu: 0, collisions: false, originX: cx, originY: cy, datumY: cy });
+      const center = new Anchor({ position: new Vector2D(cx, cy) });
+      // t = 0: x = A·sen δ, v_x = A·ω_x·cos δ; y = 0, v_y = B·ω_y
+      const vx0 = A * wx * Math.cos(delta), vy0 = B * wy;
+      const ball = new Body({
+        position: new Vector2D(cx + A * Math.sin(delta) * 100, cy),
+        mass: m, radius: 14, label: "m", showTrail: true,
+        v0Speed: Math.hypot(vx0, vy0), v0Angle: Math.atan2(vy0, vx0) * 180 / Math.PI
+      });
+      const spring = new Spring2D(center, ball, { kx: m * wx * wx, ky: m * wy * wy, frame: 160 });
+      spring.ampX = A; spring.ampY = B; spring.phase = delta;
+      engine.addNode(center);
+      engine.addNode(ball);
+      engine.addConnector(spring);
+      engine.applyInitialVelocities();
+      // Periodos (pasos por el equilibrio en sentido positivo, interpolados), amplitudes y desfase medidos
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const ppm = eng.pixelsPerMeter;
+        const x = (ball.position.x - center.position.x) / ppm;
+        const y = -(ball.position.y - center.position.y) / ppm;
+        d.ax = Math.max(d.ax || 0, Math.abs(x));
+        d.ay = Math.max(d.ay || 0, Math.abs(y));
+        const cross = (key, v) => {
+          const prev = d[key + "Prev"];
+          const tp = d.tPrev;
+          if (prev !== undefined && prev < 0 && v >= 0 && t > tp) {
+            const tc = tp + (t - tp) * (-prev / (v - prev));
+            const list = d[key] || (d[key] = []);
+            list.push(tc);
+            if (list.length > 6) list.shift();
+            if (d[key + "First"] === undefined) d[key + "First"] = tc;
+          }
+          d[key + "Prev"] = v;
+        };
+        cross("tx", x);
+        cross("ty", y);
+        d.tPrev = t;
+      }));
+      return { center, ball, spring, monitor };
+    },
+    guide: {
+      objetivo: "Generar cualquier figura de Lissajous x(t) = A·sen(ω_x t + δ), y(t) = B·sen(ω_y t) controlando sus cuatro parámetros esenciales: las frecuencias ω_x y ω_y, el desfase δ y las amplitudes A y B.",
+      teoria: "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x y los verticales sólo en y, así que cada eje es un oscilador armónico independiente con ω = √(k/m). Frecuencias: la relación ω_x/ω_y determina la forma y el número de lóbulos; si es racional (p/q) la figura se cierra y se repite, y si es irracional nunca se cierra y va llenando el rectángulo. La figura toca p veces cada borde lateral y q veces el superior y el inferior. Desfase δ (entre 0 y 2π): controla la orientación y el aparente giro de la curva; con 1:1, δ = 0 da una recta, δ = π/2 una elipse con los ejes alineados (circunferencia si A = B) y valores intermedios elipses inclinadas. Con algunos desfases la curva se recorre de ida y vuelta y queda abierta (por ejemplo 2:3 con δ = π/2). Amplitudes: A y B fijan el ancho y el alto; basta su proporción B/A para cambiar la forma. La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.",
+      ecuaciones: ["x(t) = A·sen(ω_x t + δ)", "y(t) = B·sen(ω_y t)", "ω_x/ω_y = p/q racional ⇒ figura cerrada", "ω = √(k/m)  ⇒  k = m·ω²"],
+      pasos: [
+        "Pulsa reproducir: con ω_x : ω_y = 2 : 3 y δ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.",
+        "Doble clic en el marco: mueve ω_x, ω_y, δ, A o B; la figura vuelve a empezar al instante con los nuevos valores.",
+        "Con 1:1 recorre δ de 0 a 2π: recta, elipses inclinadas, circunferencia (A = B, δ = π/2) y de nuevo recta.",
+        "Mueve ω_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra (relación irracional).",
+        "Cambia sólo B/A: la figura se estira o se aplana sin cambiar sus lóbulos.",
+        "Abre la gráfica con X = posición x e Y = posición y para obtener la figura como datos."
+      ],
+      live(engine, ctx) {
+        const m = ctx.ball.mass, sp = ctx.spring, d = ctx.monitor.data;
+        const wx = Math.sqrt(sp.kx / m), wy = Math.sqrt(sp.ky / m);
+        const per = (list) => (list && list.length >= 2 ? (list[list.length - 1] - list[0]) / (list.length - 1) : null);
+        const Tx = per(d.tx), Ty = per(d.ty);
+        const wxM = Tx ? 2 * Math.PI / Tx : null, wyM = Ty ? 2 * Math.PI / Ty : null;
+        const TAU = 2 * Math.PI;
+        const dTheo = (((sp.phase || 0) % TAU) + TAU) % TAU;
+        let dMeas = null;
+        if (wxM !== null && d.txFirst !== undefined) {
+          dMeas = (((-wxM * d.txFirst) % TAU) + TAU) % TAU;
+          if (Math.abs(dMeas - dTheo) > Math.PI) dMeas += dMeas < dTheo ? TAU : -TAU; // 2π ≡ 0
+        }
+        const tel = engine.calculateTelemetry();
+        const wait = "midiendo…";
+        return [
+          { label: "Frecuencia ω_x", theo: fmt(wx, "rad/s", 3), meas: wxM !== null ? fmt(wxM, "rad/s", 3) : wait },
+          { label: "Frecuencia ω_y", theo: fmt(wy, "rad/s", 3), meas: wyM !== null ? fmt(wyM, "rad/s", 3) : wait },
+          { label: "Relación ω_x / ω_y", theo: fmt(wx / wy, "", 3), meas: wxM !== null && wyM !== null ? fmt(wxM / wyM, "", 3) : wait },
+          { label: "Desfase δ (× π rad)", theo: fmt(dTheo / Math.PI, "π", 3), meas: dMeas !== null ? fmt(dMeas / Math.PI, "π", 3) : wait },
+          { label: "Amplitud A (ancho)", theo: fmt(sp.ampX, "m", 3), meas: Tx !== null ? fmt(d.ax, "m", 3) : wait },
+          { label: "Amplitud B (alto)", theo: fmt(sp.ampY, "m", 3), meas: Ty !== null ? fmt(d.ay, "m", 3) : wait },
+          { label: "Energía mecánica (se conserva)", theo: "constante", meas: fmt(tel.totalEnergy, "J", 3) }
         ];
       }
     }

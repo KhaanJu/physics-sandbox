@@ -54,6 +54,22 @@ const COLUMN_NAMES = {
     "Energía total (J)",
     "Mecánica + perdida: siempre constante (conservación de la energía)."
   ],
+  "x (m)": [
+    "Posición x (m)",
+    "Desplazamiento horizontal desde el centro (positivo hacia la derecha)."
+  ],
+  "y (m)": [
+    "Posición y (m)",
+    "Desplazamiento vertical desde el centro (positivo hacia arriba)."
+  ],
+  "F_x (N)": [
+    "Fuerza horizontal F_x (N)",
+    "Fuerza de los resortes horizontales: F_x = −k_x·x, siempre hacia el centro."
+  ],
+  "F_y (N)": [
+    "Fuerza vertical F_y (N)",
+    "Fuerza de los resortes verticales: F_y = −k_y·y, siempre hacia el centro."
+  ],
   "E_elástica (J)": [
     "Energía elástica (J)",
     "Energía guardada en el resorte al estirarlo o comprimirlo (½·k·Δx²)."
@@ -453,7 +469,9 @@ export class DataTableManager {
     const springs = t("spring"), dampers = t("damper");
     const touchesFixed = g.conns.some((c) => [c.nodeA, c.nodeB].some((n) => n && n.isStatic));
     let kind;
-    if (pulleys) kind = bodies === 2 && pulleys === 1 ? "Máquina de Atwood" : "Sistema de poleas";
+    const s2d = t("spring2d");
+    if (s2d && !pulleys && !links && !springs) kind = "Oscilador de Lissajous";
+    else if (pulleys) kind = bodies === 2 && pulleys === 1 ? "Máquina de Atwood" : "Sistema de poleas";
     else if (springs && !links) kind = dampers ? "Masa–resorte amortiguado" : bodies === 1 ? "Masa–resorte" : "Masas y resortes";
     else if (links && !springs && touchesFixed) kind = bodies === 1 ? "Péndulo" : bodies === 2 ? "Péndulo doble" : `Péndulo de ${bodies} masas`;
     else kind = "Masas unidas";
@@ -465,6 +483,7 @@ export class DataTableManager {
     if (rods) parts.push(`${rods} varilla${rods !== 1 ? "s" : ""}`);
     if (springs) parts.push(`${springs} resorte${springs !== 1 ? "s" : ""}`);
     if (dampers) parts.push(`${dampers} amortiguador${dampers !== 1 ? "es" : ""}`);
+    if (s2d) parts.push(`${s2d} oscilador${s2d !== 1 ? "es" : ""} de Lissajous`);
     if (pulleys) parts.push(`${pulleys} cuerda${pulleys !== 1 ? "s" : ""} con polea`);
     return `${kind} (${parts.join(", ")})`;
   }
@@ -513,6 +532,7 @@ export class DataTableManager {
       const L = ((c.length || 0) / ppm).toFixed(2);
       if (c.type === "spring") { base = "Resorte"; info = `k = ${c.stiffness.toFixed(0)} N/m`; }
       else if (c.type === "damper") { base = "Amortiguador"; info = `c = ${c.coefficient.toFixed(1)} N·s/m`; }
+      else if (c.type === "spring2d") { base = "Oscilador de Lissajous"; info = `k_x = ${c.kx.toFixed(1)}, k_y = ${c.ky.toFixed(1)} N/m`; }
       else if (c.type === "pulley_rope" || (c.pulleyNodes && c.pulleyNodes.length)) { base = "Cuerda con polea"; info = `L = ${L} m`; }
       else if (c.type === "rod") { base = pend ? "Péndulo (varilla)" : "Varilla"; info = `L = ${L} m`; }
       else if (c.type === "rope") { base = pend ? "Péndulo (cuerda)" : "Cuerda"; info = `L = ${L} m`; }
@@ -570,6 +590,11 @@ export class DataTableManager {
       nb++;
     }
     for (const c of g.conns) {
+      if (c.type === "spring2d") {
+        const a = stateOf(c.nodeA), b = stateOf(c.nodeB);
+        if (a && b) ep += 0.5 * c.kx * ((b.x - a.x) / ppm) ** 2 + 0.5 * c.ky * ((b.y - a.y) / ppm) ** 2;
+        continue;
+      }
       if (c.type !== "spring") continue;
       const a = stateOf(c.nodeA), b = stateOf(c.nodeB);
       if (!a || !b) continue;
@@ -626,28 +651,53 @@ export class DataTableManager {
     if (this.rows && this.rows.length && this.renderFullTable) this.renderFullTable();
   }
 
-  /** Fichas para activar/desactivar cada magnitud de la tabla */
+  /** Casillas para activar/desactivar cada magnitud de la tabla */
   renderColumnPicker() {
     const box = document.getElementById("table-cols");
     if (!box) return;
     const hidden = new Set(this.hiddenCols[this.colKind] || []);
+    const cols = this.allColumns.filter((c) => c.key !== "t");
+    const save = (set) => {
+      this.hiddenCols[this.colKind] = [...set];
+      try { localStorage.setItem("lab.tableHiddenCols", JSON.stringify(this.hiddenCols)); } catch (e) { /* sin almacenamiento */ }
+      this.updateColumns();
+    };
     box.innerHTML = "";
-    for (const c of this.allColumns) {
-      if (c.key === "t") continue;
+    for (const c of cols) {
+      const on = !hidden.has(c.key);
+      const unit = (c.label.match(/\(([^()]*)\)\s*$/) || [])[1];
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "col-chip" + (hidden.has(c.key) ? "" : " active");
-      b.textContent = c.label.replace(/\s*\(.*\)\s*$/, "");
+      b.className = "col-opt" + (on ? " active" : "");
+      b.setAttribute("role", "checkbox");
+      b.setAttribute("aria-checked", on ? "true" : "false");
       b.title = c.desc ? `${c.label}: ${c.desc}` : c.label;
+      const box1 = document.createElement("span");
+      box1.className = "col-opt-box";
+      box1.setAttribute("aria-hidden", "true");
+      const name = document.createElement("span");
+      name.className = "col-opt-name";
+      name.textContent = c.label.replace(/\s*\(.*\)\s*$/, "");
+      b.append(box1, name);
+      if (unit) {
+        const u = document.createElement("span");
+        u.className = "col-opt-unit";
+        u.textContent = unit;
+        b.appendChild(u);
+      }
       b.addEventListener("click", () => {
         const set = new Set(this.hiddenCols[this.colKind] || []);
         if (set.has(c.key)) set.delete(c.key); else set.add(c.key);
-        this.hiddenCols[this.colKind] = [...set];
-        try { localStorage.setItem("lab.tableHiddenCols", JSON.stringify(this.hiddenCols)); } catch (e) { /* sin almacenamiento */ }
-        this.updateColumns();
+        save(set);
       });
       box.appendChild(b);
     }
+    const count = document.getElementById("table-cols-count");
+    if (count) count.textContent = `${cols.filter((c) => !hidden.has(c.key)).length} / ${cols.length}`;
+    const all = document.getElementById("btn-table-cols-all");
+    const none = document.getElementById("btn-table-cols-none");
+    if (all) all.onclick = () => save(new Set());
+    if (none) none.onclick = () => save(new Set(cols.map((c) => c.key)));
   }
 
   /** Columnas (magnitudes) disponibles para un objetivo dado */
@@ -781,6 +831,17 @@ export class DataTableManager {
             { key: "vrel", label: "v_rel (m/s)", align: "right" },
             { key: "f", label: "Fuerza F (N)", align: "right" },
             { key: "pw", label: "Potencia disipada (W)", align: "right" }
+          ];
+        } else if (conn.type === "spring2d") {
+          columns = [
+            { key: "t", label: "t (s)", align: "center" },
+            { key: "x", label: "x (m)", align: "right" },
+            { key: "y", label: "y (m)", align: "right" },
+            { key: "fx", label: "F_x (N)", align: "right" },
+            { key: "fy", label: "F_y (N)", align: "right" },
+            { key: "ep", label: "E_elástica (J)", align: "right" },
+            { key: "ek", label: "E_cinética (J)", align: "right" },
+            { key: "em", label: "E_mecánica (J)", align: "right" }
           ];
         } else if (conn.type === "spring") {
           columns = [
@@ -945,6 +1006,9 @@ export class DataTableManager {
           const other = (c.nodeA === node) ? c.nodeB : c.nodeA;
           const factor = other.isStatic ? 1.0 : 0.5;
           ep += factor * 0.5 * c.stiffness * dx * dx;
+        } else if (c.type === "spring2d" && (c.nodeA === node || c.nodeB === node)) {
+          const other = (c.nodeA === node) ? c.nodeB : c.nodeA;
+          ep += (other.isStatic ? 1.0 : 0.5) * c.energy(ppm);
         }
       }
       const em = ek + ep;
@@ -996,6 +1060,22 @@ export class DataTableManager {
           vrel: safeDec(conn.relSpeed, 3),
           f: safeDec(conn.currentForce, 3),
           pw: safeDec(conn.power, 3)
+        };
+      }
+      if (conn.type === "spring2d") {
+        const x = (conn.nodeB.position.x - conn.nodeA.position.x) / ppm;
+        const y = -(conn.nodeB.position.y - conn.nodeA.position.y) / ppm;
+        const ep = conn.energy(ppm);
+        let ek = 0;
+        for (const n of [conn.nodeA, conn.nodeB]) {
+          if (n.isStatic || !isFinite(n.mass)) continue;
+          const vN = n.velocity.mag() / ppm;
+          ek += 0.5 * n.mass * vN * vN;
+        }
+        return {
+          t: safeDec(simTime, 2), x: safeDec(x, 3), y: safeDec(y, 3),
+          fx: safeDec(-conn.kx * x, 3), fy: safeDec(-conn.ky * y, 3),
+          ep: safeDec(ep, 3), ek: safeDec(ek, 3), em: safeDec(ep + ek, 3)
         };
       }
       if (conn.type === "spring") {
@@ -1197,6 +1277,10 @@ export class DataTableManager {
             const deltaM = (dist - conn.restLength) / ppm;
             elasticEnergy += 0.5 * conn.stiffness * deltaM * deltaM;
           }
+        } else if (conn.type === "spring2d") {
+          const nA = frame.nodes.find(n => n.node === conn.nodeA);
+          const nB = frame.nodes.find(n => n.node === conn.nodeB);
+          if (nA && nB) elasticEnergy += 0.5 * conn.kx * ((nB.x - nA.x) / ppm) ** 2 + 0.5 * conn.ky * ((nB.y - nA.y) / ppm) ** 2;
         }
       }
 
@@ -1234,6 +1318,13 @@ export class DataTableManager {
             const otherIsStatic = (c.nodeA === nodeItem.node) ? c.nodeB.isStatic : c.nodeA.isStatic;
             const factor = otherIsStatic ? 1.0 : 0.5;
             ep += factor * 0.5 * c.stiffness * deltaM * deltaM;
+          }
+        } else if (c.type === "spring2d" && (c.nodeA === nodeItem.node || c.nodeB === nodeItem.node)) {
+          const nA = frame.nodes.find(n => n.node === c.nodeA);
+          const nB = frame.nodes.find(n => n.node === c.nodeB);
+          if (nA && nB) {
+            const otherIsStatic = (c.nodeA === nodeItem.node) ? c.nodeB.isStatic : c.nodeA.isStatic;
+            ep += (otherIsStatic ? 1.0 : 0.5) * (0.5 * c.kx * ((nB.x - nA.x) / ppm) ** 2 + 0.5 * c.ky * ((nB.y - nA.y) / ppm) ** 2);
           }
         }
       }
@@ -1293,6 +1384,22 @@ export class DataTableManager {
       if (nA && nB) {
         const dist = Math.hypot(nB.x - nA.x, nB.y - nA.y);
         const curL = dist / ppm;
+
+        if (conn.type === "spring2d") {
+          const x = (nB.x - nA.x) / ppm, y = -(nB.y - nA.y) / ppm;
+          const ep = 0.5 * conn.kx * x * x + 0.5 * conn.ky * y * y;
+          let ek = 0;
+          for (const it of [nA, nB]) {
+            if (!it.node || it.node.isStatic || !isFinite(it.node.mass)) continue;
+            const vN = Math.hypot(it.vx, it.vy) / ppm;
+            ek += 0.5 * it.node.mass * vN * vN;
+          }
+          return {
+            t: safeDec(displayTime, 2), x: safeDec(x, 3), y: safeDec(y, 3),
+            fx: safeDec(-conn.kx * x, 3), fy: safeDec(-conn.ky * y, 3),
+            ep: safeDec(ep, 3), ek: safeDec(ek, 3), em: safeDec(ep + ek, 3)
+          };
+        }
 
         if (conn.type === "damper") {
           const ux = dist > 0 ? (nB.x - nA.x) / dist : 0;

@@ -45,7 +45,7 @@ const PANEL_ICONS = {
   "reference-frame-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.5 13V2.5M3.5 13H14M2 4l1.5-1.5L5 4M12.5 11.5 14 13l-1.5 1.5\"/></svg>",
   "guide-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 3.5h4.5a1.5 1.5 0 0 1 1 .5 1.5 1.5 0 0 1 1-.5h4.5v9H9a1.5 1.5 0 0 0-1 .5 1.5 1.5 0 0 0-1-.5H2.5zM8 4v9\"/></svg>",
   "graph-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 2.5v11h11M4.5 11l3-4 2.5 2 3.5-5\"/></svg>",
-  "settings-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"8\" r=\"2.2\"/><path d=\"M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4\"/></svg>",
+  "settings-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linejoin=\"round\"><path d=\"M13.05 6.75 L14.93 7.01 L14.93 8.99 L13.05 9.25 L12.45 10.68 L13.60 12.20 L12.20 13.60 L10.68 12.45 L9.25 13.05 L8.99 14.93 L7.01 14.93 L6.75 13.05 L5.32 12.45 L3.80 13.60 L2.40 12.20 L3.55 10.68 L2.95 9.25 L1.07 8.99 L1.07 7.01 L2.95 6.75 L3.55 5.32 L2.40 3.80 L3.80 2.40 L5.32 3.55 L6.75 2.95 L7.01 1.07 L8.99 1.07 L9.25 2.95 L10.68 3.55 L12.20 2.40 L13.60 3.80 L12.45 5.32Z\"/><circle cx=\"8\" cy=\"8\" r=\"2.2\"/></svg>",
   "data-table-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 3.5h11v9h-11zM2.5 6.5h11M2.5 9.5h11M6.5 3.5v9\"/></svg>"
 };
 
@@ -142,7 +142,6 @@ class PhysicsSandboxApp {
         const anchor = new Anchor({ position: new Vector2D(350, 380), hatchAngle: Math.PI });
         const mass = new Body({ position: new Vector2D(650, 380), mass: 2.0 });
         const spring = new Spring(anchor, mass, { stiffness: 35, damping: 0, restLength: 210 });
-        spring.setLockY(true);
         this.engine.addNode(anchor);
         this.engine.addNode(mass);
         this.engine.addConnector(spring);
@@ -165,7 +164,6 @@ class PhysicsSandboxApp {
           const spring = this.engine.connectors.find((c) => c.type === "spring");
           if (spring) {
             this.input.selectEntity(spring);
-            spring.setLockY(true);
             this.openInspector(spring);
           }
         }
@@ -488,6 +486,7 @@ class PhysicsSandboxApp {
           capacitor: "Capacitor",
           spring: "Resorte",
           damper: "Amortiguador",
+          spring2d: "Oscilador de Lissajous",
           rod: "Varilla",
           rope: "Cuerda"
         };
@@ -683,7 +682,9 @@ class PhysicsSandboxApp {
         if (!ent) return;
         this.closeInspector();
         this.input.selectEntity(null);
-        if (this.engine.nodes.includes(ent)) {
+        if (ent.type === "spring2d") {
+          this.input.removeLissajous(ent);
+        } else if (this.engine.nodes.includes(ent)) {
           this.engine.removeNode(ent);
         } else if (this.engine.instruments.includes(ent)) {
           this.engine.removeInstrument(ent);
@@ -1292,6 +1293,46 @@ class PhysicsSandboxApp {
     this.setupDraggableWindow("reference-frame-panel", "reference-frame-header", "btn-minimize-ref-frame");
   }
 
+  /**
+   * Altura mínima de una ventana flotante: nunca por debajo de la barra de herramientas
+   * cuando se superpone con ella en horizontal (en el teléfono la barra ocupa todo el ancho).
+   * Las ventanas sí pueden superponerse entre ellas.
+   */
+  panelMinTop(left, width) {
+    const tb = document.querySelector(".toolbar");
+    if (!tb) return 10;
+    const r = tb.getBoundingClientRect();
+    if (r.width && left < r.right && left + width > r.left) return Math.round(r.bottom + 6);
+    return 10;
+  }
+
+  /** Mantiene una ventana entera en pantalla y con la cabecera bajo la barra de herramientas */
+  clampPanel(panel) {
+    if (!panel || panel.classList.contains("is-hidden")) return;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    let r = panel.getBoundingClientRect();
+    let left = Math.max(8, Math.min(W - 8 - r.width, r.left));
+    const minTop = this.panelMinTop(left, r.width);
+    // Si no cabe en alto, se limita su altura y su contenido se desplaza
+    const room = H - minTop - 8;
+    if (!panel.classList.contains("is-minimized") && r.height > room) {
+      panel.style.maxHeight = `${room}px`;
+      panel.style.overflowY = "auto";
+      r = panel.getBoundingClientRect();
+    } else if (panel.classList.contains("is-minimized")) {
+      panel.style.maxHeight = "";
+      panel.style.overflowY = "";
+    }
+    const top = Math.max(minTop, Math.min(H - 8 - r.height, r.top));
+    if (Math.round(top) !== Math.round(r.top) || Math.round(left) !== Math.round(r.left)) {
+      panel.style.left = `${Math.round(left)}px`;
+      panel.style.top = `${Math.round(top)}px`;
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+    }
+  }
+
   setupDraggableWindow(panelId, headerId, btnMinimizeId) {
     const panel = document.getElementById(panelId);
     const header = document.getElementById(headerId);
@@ -1331,22 +1372,12 @@ class PhysicsSandboxApp {
         btnMinimize.title = isMin ? "Restaurar ventana" : "Minimizar ventana";
         btnMinimize.setAttribute("aria-label", isMin ? "Restaurar ventana" : "Minimizar ventana");
       }
-      // La ventana restaurada se desplaza lo necesario para caber entera en la pantalla
-      if (!isMin) requestAnimationFrame(() => {
-        if (rightSide && panel.style.left) {
+      // Al minimizar o restaurar, la ventana queda entera en pantalla y bajo la barra de herramientas
+      requestAnimationFrame(() => {
+        if (!isMin && rightSide && panel.style.left) {
           panel.style.left = `${Math.round(r0.right - panel.getBoundingClientRect().width)}px`;
         }
-        const r = panel.getBoundingClientRect();
-        const H = window.innerHeight;
-        const W = window.innerWidth;
-        if (r.bottom > H - 8) {
-          panel.style.top = `${Math.max(8, H - 8 - r.height)}px`;
-          panel.style.bottom = "auto";
-        }
-        if (r.right > W - 8 || r.left < 8) {
-          panel.style.left = `${Math.max(8, Math.min(W - 8 - r.width, r.left))}px`;
-          panel.style.right = "auto";
-        }
+        this.clampPanel(panel);
       });
     };
 
@@ -1416,7 +1447,9 @@ class PhysicsSandboxApp {
       const maxTop = Math.max(10, window.innerHeight - panelHeight - 10);
 
       newLeft = Math.max(10, Math.min(maxLeft, newLeft));
-      newTop = Math.max(10, Math.min(maxTop, newTop));
+      // La cabecera nunca pasa por detrás de la barra de herramientas
+      const minTop = this.panelMinTop(newLeft, panelWidth);
+      newTop = Math.max(minTop, Math.min(Math.max(minTop, maxTop), newTop));
 
       panel.style.left = `${newLeft}px`;
       panel.style.top = `${newTop}px`;
@@ -1434,6 +1467,17 @@ class PhysicsSandboxApp {
     };
 
     header.addEventListener("pointerdown", onPointerDown);
+
+    // Al abrirse (o cambiar de tamaño la pantalla) también se mantiene bajo la barra de herramientas
+    if (typeof MutationObserver !== "undefined") {
+      let wasHidden = panel.classList.contains("is-hidden");
+      new MutationObserver(() => {
+        const hidden = panel.classList.contains("is-hidden");
+        if (wasHidden && !hidden) requestAnimationFrame(() => this.clampPanel(panel));
+        wasHidden = hidden;
+      }).observe(panel, { attributes: true, attributeFilter: ["class"] });
+    }
+    window.addEventListener("resize", () => requestAnimationFrame(() => this.clampPanel(panel)));
   }
 
 

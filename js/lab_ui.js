@@ -590,7 +590,7 @@ function initGuide(app) {
 /* ==========================================================================
    INSPECTOR DE LOS OBJETOS DEL LABORATORIO
    ========================================================================== */
-const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple", "inspector-sec-capacitor"];
+const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-spring2d", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple", "inspector-sec-capacitor"];
 
 /* ==========================================================================
    VALORES CON TECLADO: cada barra reguladora lleva un campo numérico al lado
@@ -717,6 +717,70 @@ function initLabInspector(app) {
 
   // ---- Amortiguador ----
   bindRange("slider-insp-damper-c", "damper", (d, v) => d.setCoefficient(v));
+
+  // ---- Resorte 2D (figuras de Lissajous): x = A·sen(ω_x t + δ), y = B·sen(ω_y t) ----
+  // Cualquier cambio de ω_x, ω_y, δ, A o B vuelve a empezar la figura desde t = 0 (y sigue corriendo si corría)
+  const releaseS2D = (c) => {
+    const m = c.nodeB, ppm = engine.pixelsPerMeter;
+    const A = c.ampX !== undefined ? c.ampX : 1.2;
+    const B = c.ampY !== undefined ? c.ampY : 1.2;
+    const d = c.phase || 0;
+    const wx = Math.sqrt(c.kx / m.mass), wy = Math.sqrt(c.ky / m.mass);
+    const wasRunning = !engine.isPaused;
+    app.pauseSimulation();
+    // t = 0: x = A·sen δ, v_x = A·ω_x·cos δ; y = 0, v_y = B·ω_y (eje Y hacia arriba)
+    m.position.set(c.nodeA.position.x + A * Math.sin(d) * ppm, c.nodeA.position.y);
+    if (m.prevPosition) m.prevPosition.copy(m.position);
+    const vx = A * wx * Math.cos(d), vy = B * wy;
+    const v = Math.hypot(vx, vy);
+    m.v0Speed = v < 1e-9 ? 0 : v;
+    m.v0Angle = Math.atan2(vy, vx) * 180 / Math.PI;
+    m.velocity.set(0, 0);
+    c.frame = Math.max(120, Math.round(Math.max(A, B) * ppm + 40));
+    engine.saveSnapshot();
+    if (engine.trails && engine.trails.clear) engine.trails.clear();
+    app.doResetState();
+    app.updateInspectorValues(c);
+    if (wasRunning) app.playForward();
+  };
+  const s2dRange = (id, fn) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("input", (ev) => {
+      const c = ent();
+      if (!c || c.type !== "spring2d") return;
+      fn(c, parseFloat(ev.target.value));
+      app.hasModifiedSetup = true;
+      releaseS2D(c);
+    });
+  };
+  s2dRange("slider-insp-s2d-wx", (c, w) => c.setKx(c.nodeB.mass * w * w));
+  s2dRange("slider-insp-s2d-wy", (c, w) => c.setKy(c.nodeB.mass * w * w));
+  s2dRange("slider-insp-s2d-delta", (c, v) => (c.phase = v * Math.PI));
+  s2dRange("slider-insp-s2d-ax", (c, v) => (c.ampX = v));
+  s2dRange("slider-insp-s2d-ay", (c, v) => (c.ampY = v));
+  document.querySelectorAll("#inspector-s2d-ratio .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = ent();
+      if (!c || c.type !== "spring2d") return;
+      const p = +btn.dataset.p, q = +btn.dataset.q;
+      c.setKy(c.kx * (q / p) * (q / p)); // ω_y = ω_x·q/p
+      releaseS2D(c);
+    });
+  });
+  document.querySelectorAll("#inspector-s2d-phase .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = ent();
+      if (!c || c.type !== "spring2d") return;
+      c.phase = parseFloat(btn.dataset.phi) * Math.PI;
+      releaseS2D(c);
+    });
+  });
+  const relBtn = $("btn-insp-s2d-release");
+  if (relBtn) relBtn.addEventListener("click", () => {
+    const c = ent();
+    if (c && c.type === "spring2d") releaseS2D(c);
+  });
 
   // ---- Carga fija ----
   bindRange("slider-insp-fcharge", "charge", (q, v) => (q.charge = v));
@@ -939,6 +1003,7 @@ function initLabInspector(app) {
     switch (entity.type) {
       case "pulley": show("inspector-sec-pulley", entity.isStatic ? "POLEA FIJA" : "POLEA MÓVIL", "POLEA"); break;
       case "damper": show("inspector-sec-damper", "AMORTIGUADOR", "VISCOSO"); break;
+      case "spring2d": show("inspector-sec-spring2d", "FIGURAS DE LISSAJOUS", "OSCILADOR 2D"); break;
       case "charge": show("inspector-sec-charge", "CARGA FIJA", "COULOMB"); break;
       case "attractor": show("inspector-sec-attractor", "ASTRO CENTRAL", "NEWTON"); break;
       case "launcher": show("inspector-sec-launcher", "LANZADOR", "PROYECTIL"); break;
@@ -1001,6 +1066,43 @@ function updateLabInspectorValues(app, e) {
       setText("val-insp-body-acc", `${(Math.hypot(e.aMeasX || 0, e.aMeasY || 0) / ppm).toFixed(2)} m/s²`);
       setText("val-insp-body-p", `${(e.mass * e.velocity.mag() / ppm).toFixed(2)} kg·m/s`);
       setText("val-insp-body-rho", `${e.getDensity ? e.getDensity(ppm).toFixed(0) : "—"} kg/m³`);
+      break;
+    }
+    case "spring2d": {
+      const m = e.nodeB.mass;
+      const wx = Math.sqrt(e.kx / m), wy = Math.sqrt(e.ky / m);
+      const A = e.ampX !== undefined ? e.ampX : 1.2, B = e.ampY !== undefined ? e.ampY : 1.2;
+      const d = e.phase || 0;
+      setVal("slider-insp-s2d-wx", wx);
+      setText("val-insp-s2d-wx", `${wx.toFixed(2)} rad/s`);
+      setVal("slider-insp-s2d-wy", wy);
+      setText("val-insp-s2d-wy", `${wy.toFixed(2)} rad/s`);
+      setVal("slider-insp-s2d-delta", d / Math.PI);
+      setVal("slider-insp-s2d-ax", A);
+      setText("val-insp-s2d-ax", `${A.toFixed(2)} m`);
+      setVal("slider-insp-s2d-ay", B);
+      setText("val-insp-s2d-ay", `${B.toFixed(2)} m`);
+      // δ en múltiplos de π (fracción si es exacta) y en grados
+      const u = d / Math.PI;
+      const named = { 0: "0", 0.25: "π/4", 0.5: "π/2", 0.75: "3π/4", 1: "π", 1.25: "5π/4", 1.5: "3π/2", 1.75: "7π/4", 2: "2π" }[Math.round(u * 1e6) / 1e6];
+      setText("val-insp-s2d-delta", `${named || u.toFixed(3) + "π"} (${(u * 180).toFixed(0)}°)`);
+      // Razón de frecuencias como fracción p : q (q ≤ 8) si es casi exacta
+      const r = wx / wy;
+      let frac = null;
+      for (let q = 1; q <= 8 && !frac; q++) {
+        const p = Math.round(r * q);
+        if (p >= 1 && Math.abs(p / q - r) < 0.004 * r) frac = [p, q];
+      }
+      if (frac) { const g = (a, b) => (b ? g(b, a % b) : a); const dd = g(frac[0], frac[1]); frac = [frac[0] / dd, frac[1] / dd]; }
+      setText("val-insp-s2d-ratio", frac ? `${frac[0]} : ${frac[1]}` : `${r.toFixed(3)} (irracional)`);
+      document.querySelectorAll("#inspector-s2d-ratio .preset-btn").forEach((b) => b.classList.toggle("active", !!frac && +b.dataset.p === frac[0] && +b.dataset.q === frac[1]));
+      document.querySelectorAll("#inspector-s2d-phase .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.phi) * Math.PI - d) < 1e-6));
+      setText("val-insp-s2d-fig", frac ? `cerrada (${frac[0]} : ${frac[1]})` : "abierta (no se repite)");
+      setText("val-insp-s2d-ba", A > 0 ? (B / A).toFixed(2) : "—");
+      setText("val-insp-s2d-kx", `${e.kx.toFixed(2)} N/m`);
+      setText("val-insp-s2d-ky", `${e.ky.toFixed(2)} N/m`);
+      setText("val-insp-s2d-pos", `${fx(e.dx)} m, ${fx(e.dy)} m`);
+      setText("val-insp-s2d-e", `${fx(e.energy(ppm))} J`);
       break;
     }
     case "damper":

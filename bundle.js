@@ -1081,7 +1081,94 @@ const I18N_EN = {
   "P = 1 N": "W = 1 N",
   "P = 1 mN": "W = 1 mN",
   "E = 1 N": "B = 1 N",
-  "E = 1 mN": "B = 1 mN"
+  "E = 1 mN": "B = 1 mN",
+  "Salto de tiempo Δt": "Time step Δt",
+  "Todas": "All",
+  "Ninguna": "None",
+  "Incluir todas las magnitudes": "Include all quantities",
+  "Quitar todas las magnitudes (queda el tiempo)": "Remove all quantities (time stays)",
+  "Figuras de Lissajous (oscilador 2D)": "Lissajous figures (2D oscillator)",
+  "Componer dos movimientos armónicos perpendiculares y relacionar la forma de la figura de Lissajous con la razón de frecuencias ω_x : ω_y y el desfase φ.": "Combine two perpendicular harmonic motions and relate the shape of the Lissajous figure to the frequency ratio ω_x : ω_y and the phase shift φ.",
+  "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x (k_x) y los verticales sólo en y (k_y). Cada eje es un oscilador armónico independiente, x(t) = A·cos(ω_x t) e y(t) = B·cos(ω_y t + φ), con ω = √(k/m). La trayectoria es una figura de Lissajous: si ω_x/ω_y = p/q es una fracción, la curva se cierra y se repite; la figura toca p veces cada borde lateral y q veces el superior y el inferior (con algunos desfases la curva se recorre de ida y vuelta y queda abierta). Con ω_x = ω_y sale una recta (φ = 0), una elipse o una circunferencia (φ = π/2 y A = B). La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.": "The mass is attached to two pairs of perpendicular springs whose ends slide along the frame's guides: the horizontal ones only push along x (k_x) and the vertical ones only along y (k_y). Each axis is an independent harmonic oscillator, x(t) = A·cos(ω_x t) and y(t) = B·cos(ω_y t + φ), with ω = √(k/m). The path is a Lissajous figure: if ω_x/ω_y = p/q is a fraction, the curve closes and repeats; it touches each side edge p times and the top and bottom edges q times (for some phase shifts the curve retraces itself and stays open). With ω_x = ω_y you get a straight line (φ = 0), an ellipse, or a circle (φ = π/2 and A = B). The energy ½k_x·x² + ½k_y·y² + ½m·v² is conserved.",
+  "ω_x = √(k_x/m), ω_y = √(k_y/m)": "ω_x = √(k_x/m), ω_y = √(k_y/m)",
+  "ω_x : ω_y = p : q ⇒ figura cerrada": "ω_x : ω_y = p : q ⇒ closed figure",
+  "Pulsa reproducir: con ω_x : ω_y = 2 : 3 y φ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.": "Press play: with ω_x : ω_y = 2 : 3 and φ = π/4 a closed figure appears that touches each side twice and the top and bottom three times.",
+  "Doble clic en el marco: elige otra relación (1:1, 1:2, 3:4…) y otro desfase φ; la masa se suelta de nuevo con esas condiciones.": "Double-click the frame: pick another ratio (1:1, 1:2, 3:4…) and another phase shift φ; the mass is released again with those conditions.",
+  "Con 1:1 compara φ = 0 (recta), π/4 (elipse inclinada) y π/2 (elipse con los ejes alineados; circunferencia si A = B).": "With 1:1 compare φ = 0 (straight line), π/4 (tilted ellipse) and π/2 (ellipse aligned with the axes; a circle if A = B).",
+  "Mueve k_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra.": "Nudge k_y slightly off the exact ratio: the figure slowly rotates and never closes.",
+  "Abre la gráfica con X = posición x e Y = posición y para obtener la figura como datos.": "Open the graph with X = position x and Y = position y to get the figure as data.",
+  "Periodo en x T_x = 2π/ω_x": "Period in x T_x = 2π/ω_x",
+  "Periodo en y T_y = 2π/ω_y": "Period in y T_y = 2π/ω_y",
+  "Razón ω_x / ω_y": "Ratio ω_x / ω_y",
+  "Energía mecánica (se conserva)": "Mechanical energy (conserved)",
+  "Resorte 2D": "2D Spring",
+  "Resorte 2D {$}": "2D spring {$}",
+  "Une un soporte (centro) con una masa: fuerzas independientes k_x y k_y en cada eje (figuras de Lissajous)": "Joins an anchor (center) to a mass: independent forces k_x and k_y on each axis (Lissajous figures)",
+  "RESORTE 2D": "2D SPRING",
+  "LISSAJOUS": "LISSAJOUS",
+  "Oscilador 2D (Lissajous)": "2D oscillator (Lissajous)",
+  "{$} resorte{$} 2D": "{$} 2D spring{$}",
+  "Rigidez horizontal (": "Horizontal stiffness (",
+  "Rigidez vertical (": "Vertical stiffness (",
+  "Relación ω": "Ratio ω",
+  "Ajusta k_y para ω_x : ω_y = 1 : 1": "Sets k_y for ω_x : ω_y = 1 : 1",
+  "Amplitud en x (": "Amplitude in x (",
+  "Amplitud en y (": "Amplitude in y (",
+  "Desfase inicial (": "Initial phase shift (",
+  "↺ Soltar con A, B y φ": "↺ Release with A, B and φ",
+  "Coloca la masa en x = A, y = B·cos φ con la velocidad que corresponde y reinicia": "Places the mass at x = A, y = B·cos φ with the matching velocity and restarts",
+  "ω_x = √(k_x/m):": "ω_x = √(k_x/m):",
+  "Figura:": "Figure:",
+  "Posición (x, y):": "Position (x, y):",
+  "Energía elástica:": "Elastic energy:",
+  "cerrada ({$} : {$})": "closed ({$} : {$})",
+  "abierta (no se repite)": "open (never repeats)",
+  "Desplazamiento horizontal desde el centro (positivo hacia la derecha).": "Horizontal displacement from the center (positive to the right).",
+  "Desplazamiento vertical desde el centro (positivo hacia arriba).": "Vertical displacement from the center (positive upward).",
+  "Fuerza horizontal F_x (N)": "Horizontal force F_x (N)",
+  "Fuerza de los resortes horizontales: F_x = −k_x·x, siempre hacia el centro.": "Force of the horizontal springs: F_x = −k_x·x, always toward the center.",
+  "Fuerza vertical F_y (N)": "Vertical force F_y (N)",
+  "Fuerza de los resortes verticales: F_y = −k_y·y, siempre hacia el centro.": "Force of the vertical springs: F_y = −k_y·y, always toward the center.",
+  "Fuerza horizontal F_x": "Horizontal force F_x",
+  "Fuerza vertical F_y": "Vertical force F_y",
+  "Generar cualquier figura de Lissajous x(t) = A·sen(ω_x t + δ), y(t) = B·sen(ω_y t) controlando sus cuatro parámetros esenciales: las frecuencias ω_x y ω_y, el desfase δ y las amplitudes A y B.": "Generate any Lissajous figure x(t) = A·sin(ω_x t + δ), y(t) = B·sin(ω_y t) by controlling its four essential parameters: the frequencies ω_x and ω_y, the phase shift δ and the amplitudes A and B.",
+  "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x y los verticales sólo en y, así que cada eje es un oscilador armónico independiente con ω = √(k/m). Frecuencias: la relación ω_x/ω_y determina la forma y el número de lóbulos; si es racional (p/q) la figura se cierra y se repite, y si es irracional nunca se cierra y va llenando el rectángulo. La figura toca p veces cada borde lateral y q veces el superior y el inferior. Desfase δ (entre 0 y 2π): controla la orientación y el aparente giro de la curva; con 1:1, δ = 0 da una recta, δ = π/2 una elipse con los ejes alineados (circunferencia si A = B) y valores intermedios elipses inclinadas. Con algunos desfases la curva se recorre de ida y vuelta y queda abierta (por ejemplo 2:3 con δ = π/2). Amplitudes: A y B fijan el ancho y el alto; basta su proporción B/A para cambiar la forma. La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.": "The mass is attached to two pairs of perpendicular springs whose ends slide along the frame's guides: the horizontal ones only push along x and the vertical ones only along y, so each axis is an independent harmonic oscillator with ω = √(k/m). Frequencies: the ratio ω_x/ω_y sets the shape and the number of lobes; if it is rational (p/q) the figure closes and repeats, and if it is irrational it never closes and gradually fills the rectangle. The figure touches each side edge p times and the top and bottom edges q times. Phase shift δ (between 0 and 2π): controls the orientation and the apparent rotation of the curve; with 1:1, δ = 0 gives a straight line, δ = π/2 an ellipse aligned with the axes (a circle if A = B), and values in between give tilted ellipses. For some phase shifts the curve retraces itself and stays open (for example 2:3 with δ = π/2). Amplitudes: A and B set the width and the height; changing just their ratio B/A changes the shape. The energy ½k_x·x² + ½k_y·y² + ½m·v² is conserved.",
+  "x(t) = A·sen(ω_x t + δ)": "x(t) = A·sin(ω_x t + δ)",
+  "y(t) = B·sen(ω_y t)": "y(t) = B·sin(ω_y t)",
+  "ω_x/ω_y = p/q racional ⇒ figura cerrada": "ω_x/ω_y = p/q rational ⇒ closed figure",
+  "ω = √(k/m)  ⇒  k = m·ω²": "ω = √(k/m)  ⇒  k = m·ω²",
+  "Pulsa reproducir: con ω_x : ω_y = 2 : 3 y δ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.": "Press play: with ω_x : ω_y = 2 : 3 and δ = π/4 a closed figure appears that touches each side twice and the top and bottom three times.",
+  "Doble clic en el marco: mueve ω_x, ω_y, δ, A o B; la figura vuelve a empezar al instante con los nuevos valores.": "Double-click the frame: move ω_x, ω_y, δ, A or B; the figure starts over instantly with the new values.",
+  "Con 1:1 recorre δ de 0 a 2π: recta, elipses inclinadas, circunferencia (A = B, δ = π/2) y de nuevo recta.": "With 1:1 sweep δ from 0 to 2π: straight line, tilted ellipses, circle (A = B, δ = π/2) and back to a straight line.",
+  "Mueve ω_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra (relación irracional).": "Nudge ω_y slightly off the exact ratio: the figure slowly rotates and never closes (irrational ratio).",
+  "Cambia sólo B/A: la figura se estira o se aplana sin cambiar sus lóbulos.": "Change only B/A: the figure stretches or flattens without changing its lobes.",
+  "Frecuencia ω_x": "Frequency ω_x",
+  "Frecuencia ω_y": "Frequency ω_y",
+  "Relación ω_x / ω_y": "Ratio ω_x / ω_y",
+  "Desfase δ (× π rad)": "Phase shift δ (× π rad)",
+  "Amplitud A (ancho)": "Amplitude A (width)",
+  "Amplitud B (alto)": "Amplitude B (height)",
+  "Frecuencia": "Frequency",
+  "Desfase": "Phase shift",
+  "Amplitud": "Amplitude",
+  "(ancho)": "(width)",
+  "(alto)": "(height)",
+  "Ajusta ω_y para ω_x : ω_y = 1 : 1": "Sets ω_y for ω_x : ω_y = 1 : 1",
+  "Desfase en múltiplos de π": "Phase shift in multiples of π",
+  "↺ Empezar la figura de nuevo": "↺ Start the figure again",
+  "Vuelve a empezar la figura desde t = 0 con estos parámetros": "Starts the figure again from t = 0 with these parameters",
+  "Proporción B/A:": "Ratio B/A:",
+  "k_x = m·ω_x²:": "k_x = m·ω_x²:",
+  "{$} (irracional)": "{$} (irrational)",
+  "x = A·sen(ω": "x = A·sin(ω",
+  "y = B·sen(ω": "y = B·sin(ω",
+  "FIGURAS DE LISSAJOUS": "LISSAJOUS FIGURES",
+  "Figuras de Lissajous": "Lissajous figures",
+  "OSCILADOR 2D": "2D OSCILLATOR",
+  "Oscilador de Lissajous": "Lissajous oscillator",
+  "Oscilador de Lissajous {$}": "Lissajous oscillator {$}",
+  "{$} oscilador{$} de Lissajous": "{$} Lissajous oscillator{$}",
+  "Une un soporte (centro) con una masa mediante resortes independientes en x y en y: dibuja figuras de Lissajous": "Joins an anchor (center) to a mass with independent springs in x and y: draws Lissajous figures"
 };
 
 
@@ -3490,6 +3577,78 @@ class Damper {
 }
 
 /**
+ * Resorte 2D (oscilador armónico bidimensional): une un centro fijo con una masa y la atrae con
+ * fuerzas independientes en cada eje, F_x = −k_x·Δx y F_y = −k_y·Δy. Equivale a dos pares de resortes
+ * perpendiculares cuyos extremos se deslizan sobre las guías de un marco, de modo que cada par sólo
+ * empuja en su eje. Con k_x ≠ k_y la masa dibuja figuras de Lissajous.
+ */
+class Spring2D {
+  constructor(nodeA, nodeB, options = {}) {
+    this.id = options.id || generateId("spring2d");
+    this.type = "spring2d";
+    this.nodeA = nodeA; // centro (posición de equilibrio)
+    this.nodeB = nodeB; // masa
+    this.kx = options.kx !== undefined ? options.kx : 20; // N/m
+    this.ky = options.ky !== undefined ? options.ky : 20; // N/m
+    // Semilado del marco (px): crece si la masa se aleja más que él
+    const d0 = Math.max(Math.abs(nodeB.position.x - nodeA.position.x), Math.abs(nodeB.position.y - nodeA.position.y));
+    this.frame = options.frame || Math.max(120, Math.round(d0 * 1.45));
+    this.dx = 0; // m (+ derecha)
+    this.dy = 0; // m (+ arriba)
+    this.fx = 0; // N
+    this.fy = 0; // N
+    // La masa guarda un rastro largo para que la figura de Lissajous se vea completa
+    if (!nodeB.trailSpan) nodeB.trailSpan = 24;
+    if (!nodeB.trailMax) nodeB.trailMax = 2400;
+    this.isHovered = false;
+  }
+
+  setKx(k) { this.kx = Math.max(0.1, k); }
+  setKy(k) { this.ky = Math.max(0.1, k); }
+
+  /** Energía elástica ½k_x·Δx² + ½k_y·Δy² (J) */
+  energy(ppm = 100) {
+    const dx = (this.nodeB.position.x - this.nodeA.position.x) / ppm;
+    const dy = (this.nodeB.position.y - this.nodeA.position.y) / ppm;
+    return 0.5 * this.kx * dx * dx + 0.5 * this.ky * dy * dy;
+  }
+
+  update(dt, ppm = 100) {
+    const dxPx = this.nodeB.position.x - this.nodeA.position.x;
+    const dyPx = this.nodeB.position.y - this.nodeA.position.y;
+    this.dx = dxPx / ppm;
+    this.dy = -dyPx / ppm;
+    this.fx = -this.kx * this.dx;
+    this.fy = -this.ky * this.dy;
+    // Fuerza en unidades de simulación (px): F_px = F_N · ppm; eje Y de pantalla hacia abajo
+    const f = new Vector2D(this.fx * ppm, -this.fy * ppm);
+    this.nodeB.applyForce(f);
+    this.nodeA.applyForce(Vector2D.mult(f, -1));
+    const need = Math.max(Math.abs(dxPx), Math.abs(dyPx)) + 30;
+    if (need > this.frame) this.frame = Math.ceil(need);
+  }
+
+  /** Puntos de anclaje de los cuatro resortes sobre las guías del marco */
+  framePoints() {
+    const c = this.nodeA.position, m = this.nodeB.position, S = this.frame;
+    return {
+      left: new Vector2D(c.x - S, m.y), right: new Vector2D(c.x + S, m.y),
+      top: new Vector2D(m.x, c.y - S), bottom: new Vector2D(m.x, c.y + S)
+    };
+  }
+
+  isPointNear(point, tolerance = 12) {
+    const m = this.nodeB.position;
+    const p = this.framePoints();
+    const c = this.nodeA.position, S = this.frame;
+    const segs = [[p.left, m], [p.right, m], [p.top, m], [p.bottom, m],
+      [{ x: c.x - S, y: c.y - S }, { x: c.x + S, y: c.y - S }], [{ x: c.x + S, y: c.y - S }, { x: c.x + S, y: c.y + S }],
+      [{ x: c.x + S, y: c.y + S }, { x: c.x - S, y: c.y + S }], [{ x: c.x - S, y: c.y + S }, { x: c.x - S, y: c.y - S }]];
+    return segs.some(([a, b]) => distPointToSegment(point, a, b) <= tolerance);
+  }
+}
+
+/**
  * Nodo estático genérico (masa infinita) reutilizado por la carga fija y el astro central
  */
 class StaticNodeBase {
@@ -5664,6 +5823,9 @@ function computeForceBreakdown(engine, node) {
       }
       const f = -c.stiffness * (len - c.restLength) / ppm; // + aleja del otro extremo
       springSum.add(Vector2D.mult(dir, f));
+    } else if (c.type === "spring2d") {
+      // Resorte 2D: fuerzas independientes por eje (en N, ejes de pantalla)
+      springSum.add(new Vector2D(-c.kx * (node.position.x - other.position.x) / ppm, -c.ky * (node.position.y - other.position.y) / ppm));
     } else if (c.type === "damper") {
       const d = Vector2D.sub(node.position, other.position);
       const len = d.mag();
@@ -6216,6 +6378,9 @@ class PhysicsEngine {
       connectors: this.connectors.map((c) => ({
         connector: c,
         stiffness: c.stiffness,
+        kx: c.kx,
+        ky: c.ky,
+        frame: c.frame,
         restLength: c.restLength !== undefined ? c.restLength : 0,
         length: c.length !== undefined ? c.length : 0,
         lockX: !!c.lockX,
@@ -6316,6 +6481,11 @@ class PhysicsEngine {
           item.connector.lockY = !!item.lockY;
           item.connector.lockedXVal = item.lockedXVal;
           item.connector.lockedYVal = item.lockedYVal;
+        }
+        if (item.connector.type === "spring2d") {
+          if (item.kx !== undefined) item.connector.kx = item.kx;
+          if (item.ky !== undefined) item.connector.ky = item.ky;
+          if (item.frame) item.connector.frame = item.frame;
         }
       }
     }
@@ -6897,7 +7067,7 @@ class PhysicsEngine {
         this.trails.set(node, pts);
       }
       pts.push({ x: node.position.x, y: node.position.y, t: this.simulationTime });
-      if (pts.length > this.maxTrailPoints) pts.shift();
+      while (pts.length > (node.trailMax || this.maxTrailPoints)) pts.shift();
     }
 
     // Hoja infinita: lo que se pierde en el vacío se elimina para que no siga interactuando
@@ -7277,7 +7447,7 @@ class PhysicsEngine {
     let bestD = Infinity;
     for (let i = this.connectors.length - 1; i >= 0; i--) {
       const conn = this.connectors[i];
-      const twoNode = conn.nodeA && conn.nodeB && !(conn.pulleyNodes && conn.pulleyNodes.length) && conn.type !== "pulley_rope";
+      const twoNode = conn.nodeA && conn.nodeB && !(conn.pulleyNodes && conn.pulleyNodes.length) && conn.type !== "pulley_rope" && conn.type !== "spring2d";
       let d;
       if (twoNode) {
         const a = conn.nodeA.position;
@@ -7342,6 +7512,8 @@ class PhysicsEngine {
       if (conn.type === "spring") {
         const elongM = (conn.currentLength - conn.restLength) / ppm;
         elasticEnergy += 0.5 * conn.stiffness * elongM * elongM;
+      } else if (conn.type === "spring2d") {
+        elasticEnergy += conn.energy(ppm);
       }
     }
 
@@ -9303,6 +9475,8 @@ class Renderer {
       this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 10, amplitude: 10 });
     } else if (type === "damper") {
       this.drawDamper(endpoints.p1, endpoints.p2, null, false, false);
+    } else if (type === "spring2d") {
+      this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 8, amplitude: 8 });
     } else if (type === "rod") {
       this.drawRod(endpoints.p1, endpoints.p2, { isDashed: true });
     } else if (type === "rope") {
@@ -9509,6 +9683,11 @@ class Renderer {
         const isHovered = inputState.hoveredConnector === conn;
         const isSelected = inputState.selectedEntity === conn;
 
+        if (conn.type === "spring2d") {
+          if (this.drawSpring2D) this.drawSpring2D(conn, isHovered || isSelected, isDeleteMode);
+          continue;
+        }
+
         if (conn.type === "damper") {
           let { p1, p2 } = this.getConnectionEndpoints(conn.nodeA, conn.nodeB);
           if (springPairs.has(pairKey(conn))) {
@@ -9624,7 +9803,12 @@ class Renderer {
         const isSelected = inputState.selectedNodeA === node || inputState.selectedPulleyNode === node || isInRopeChain || inputState.selectedEntity === node;
 
         if (node.type === "anchor") {
-          this.drawAnchor(node, isHovered, isSelected, isDeleteMode);
+          // El centro de un resorte 2D se dibuja como la marca del equilibrio, no como un soporte
+          if (engine.connectors.some((c) => c.type === "spring2d" && c.nodeA === node)) {
+            if (this.drawSpring2DCenter) this.drawSpring2DCenter(node, isHovered, isSelected, isDeleteMode);
+          } else {
+            this.drawAnchor(node, isHovered, isSelected, isDeleteMode);
+          }
         } else if (node.type === "body") {
           this.drawBody(node, isHovered, isSelected, isDeleteMode);
           if (node.charge) this.drawBodyCharge(node);
@@ -9758,6 +9942,83 @@ function fixed(v, d = 2) {
 }
 
 Object.assign(Renderer.prototype, {
+  /**
+   * Resorte 2D: marco con cuatro guías; en cada una se desliza el extremo de un resorte,
+   * de modo que los resortes horizontales sólo empujan en x (k_x) y los verticales en y (k_y)
+   */
+  drawSpring2D(conn, isHovered = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const c = conn.nodeA.position, S = conn.frame;
+    const col = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.save();
+    // Marco y guías
+    ctx.strokeStyle = col;
+    ctx.lineWidth = isHovered ? 2 : 1.4;
+    ctx.strokeRect(c.x - S, c.y - S, 2 * S, 2 * S);
+    ctx.lineWidth = 0.8;
+    ctx.globalAlpha = 0.55;
+    ctx.strokeRect(c.x - S + 5, c.y - S + 5, 2 * S - 10, 2 * S - 10);
+    ctx.globalAlpha = 1;
+    // Ejes de equilibrio
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = "#9a9a94";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(c.x - S, c.y); ctx.lineTo(c.x + S, c.y);
+    ctx.moveTo(c.x, c.y - S); ctx.lineTo(c.x, c.y + S);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    // Cuatro resortes desde las guías hasta la masa
+    const p = conn.framePoints();
+    const m = conn.nodeB.position;
+    const r = conn.nodeB.radius || 0;
+    const toward = (from) => {
+      const d = Vector2D.sub(m, from);
+      const L = d.mag();
+      return L > r + 2 ? Vector2D.add(from, Vector2D.mult(d, (L - r) / L)) : null;
+    };
+    for (const [key, k] of [["left", conn.kx], ["right", conn.kx], ["top", conn.ky], ["bottom", conn.ky]]) {
+      const a = p[key];
+      const b = toward(a);
+      const inner = Vector2D.add(a, new Vector2D(key === "left" ? 5 : key === "right" ? -5 : 0, key === "top" ? 5 : key === "bottom" ? -5 : 0));
+      if (b) this.drawSpring(inner, b, { coils: Math.max(7, Math.min(16, Math.round(6 + k / 5))), amplitude: 6, leadLength: 10 }, isHovered, isDeleteMode);
+      // Corredera sobre la guía
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.2;
+      const horiz = key === "top" || key === "bottom";
+      ctx.fillRect(inner.x - (horiz ? 6 : 3) - (key === "left" ? 2 : key === "right" ? -2 : 0), inner.y - (horiz ? 3 : 6) - (key === "top" ? 2 : key === "bottom" ? -2 : 0), horiz ? 12 : 6, horiz ? 6 : 12);
+      ctx.strokeRect(inner.x - (horiz ? 6 : 3) - (key === "left" ? 2 : key === "right" ? -2 : 0), inner.y - (horiz ? 3 : 6) - (key === "top" ? 2 : key === "bottom" ? -2 : 0), horiz ? 12 : 6, horiz ? 6 : 12);
+      ctx.restore();
+    }
+    if (isHovered) {
+      labelBox(ctx, c.x + S + 6, c.y - S, [`k_x = ${conn.kx.toFixed(1)} N/m`, `k_y = ${conn.ky.toFixed(1)} N/m`], { color: col });
+    }
+  },
+
+  /** Centro (equilibrio) de un resorte 2D */
+  drawSpring2DCenter(node, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const c = node.position;
+    ctx.save();
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.lineWidth = isHovered || isSelected ? 2 : 1.3;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 5, 0, Math.PI * 2);
+    ctx.moveTo(c.x - 9, c.y); ctx.lineTo(c.x + 9, c.y);
+    ctx.moveTo(c.x, c.y - 9); ctx.lineTo(c.x, c.y + 9);
+    ctx.stroke();
+    if (isSelected) {
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 12, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
   /**
    * Amortiguador viscoso (dashpot): cilindro con aceite y pistón
    */
@@ -10145,7 +10406,7 @@ Object.assign(Renderer.prototype, {
     if (gate.period !== null) parts.push(`T = ${fixed(gate.period, 3)} s`);
     else if (gate.crossings.length) parts.push(`t = ${fixed(gate.crossings[gate.crossings.length - 1].t, 3)} s`);
     const lines = [parts.length ? parts.join(" · ") : "—"];
-    labelBox(ctx, anchorPt.x + 4, anchorPt.y - 8, lines, { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#111111" });
+    labelBox(ctx, anchorPt.x + 4, anchorPt.y - 8, lines, { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#111111", fixed: true });
     ctx.restore();
   },
 
@@ -10193,7 +10454,7 @@ Object.assign(Renderer.prototype, {
     const dyM = -d.y / ppm;
     const mid = Vector2D.mult(Vector2D.add(ruler.p1, ruler.p2), 0.5);
     void dxM; void dyM;
-    labelBox(ctx, mid.x + 8, mid.y + 8, [`${(len / ppm).toFixed(3)} m`], { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#5d4600" });
+    labelBox(ctx, mid.x + 8, mid.y + 8, [`${(len / ppm).toFixed(3)} m`], { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#5d4600", fixed: true });
     ctx.restore();
   },
 
@@ -10406,7 +10667,8 @@ Object.assign(Renderer.prototype, {
       if (!engine.nodes.includes(node) || pts.length < 2) continue;
       if (!this.trailVisible(node, viz)) continue;
       ctx.lineWidth = 1.3;
-      const alphaOf = (t) => Math.max(0.08, 0.6 * (1 - Math.min(1, (tNow - t) / span)));
+      const sp = node.trailSpan || span; // figuras de Lissajous: rastro largo para ver la curva completa
+      const alphaOf = (t) => Math.max(0.08, 0.6 * (1 - Math.min(1, (tNow - t) / sp)));
       // Segmentos agrupados por tramos de opacidad (eficiente y con degradado temporal)
       const chunk = 12;
       for (let i = 1; i < pts.length; i += chunk) {
@@ -11677,6 +11939,8 @@ Object.assign(Renderer.prototype, {
       ...pol,
       priority: opts.priority !== undefined ? opts.priority : Math.max(3, pol.priority),
       maxShift: opts.maxShift || 420,
+      // Recuadros fijos (lecturas de la fotopuerta): no se desplazan al abrir menús ni ventanas
+      ...(opts.fixed ? { movable: false, droppable: false } : {}),
       seq: this._labels.length
     });
   },
@@ -12045,7 +12309,7 @@ Object.assign(Renderer.prototype, {
 /** Herramientas que crean un objeto con un solo clic */
 const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"];
 /** Herramientas que conectan dos nodos */
-const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper"];
+const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper", "spring2d"];
 
 class InputController {
   constructor(canvas, engine, onToolChangeCallback, renderer = null) {
@@ -12224,6 +12488,7 @@ class InputController {
       case "rod":
       case "rope":
       case "damper":
+      case "spring2d":
       case "pulley_rope":
         c.classList.add(this.hoveredNode ? "cursor-pointer" : "cursor-crosshair");
         break;
@@ -12361,6 +12626,31 @@ class InputController {
   /** Tras colocar o conectar: sigue la herramienta (colocación continua) o vuelve a la mano */
   afterPlacement() {
     if (!this.prefs.continuousPlacement) this.setTool("select");
+  }
+
+  /**
+   * Oscilador de Lissajous bajo el puntero: su masa, su centro o cualquier punto dentro del marco.
+   * Es un solo objeto: la masa y el centro no se editan ni se arrastran por separado.
+   */
+  lissajousAt(pos) {
+    const tol = 10 * (this.engine.hitScale || 1);
+    for (let i = this.engine.connectors.length - 1; i >= 0; i--) {
+      const c = this.engine.connectors[i];
+      if (c.type !== "spring2d") continue;
+      const p = c.nodeA.position, S = c.frame + tol;
+      if (Math.abs(pos.x - p.x) <= S && Math.abs(pos.y - p.y) <= S) return c;
+      if (c.nodeB.containsPoint && c.nodeB.containsPoint(pos)) return c;
+    }
+    return null;
+  }
+
+  /** Quita el oscilador de Lissajous completo (marco, masa y centro) */
+  removeLissajous(c) {
+    if (this.selectedEntity === c || this.selectedEntity === c.nodeA || this.selectedEntity === c.nodeB) this.selectEntity(null);
+    this.engine.removeConnector(c);
+    for (const n of [c.nodeB, c.nodeA]) {
+      if (this.engine.nodes.includes(n) && !this.engine.connectors.some((k) => k.nodeA === n || k.nodeB === n)) this.engine.removeNode(n);
+    }
   }
 
   /** Herramientas que colocan un objeto con un clic (se alinean al colocarlas) */
@@ -12504,9 +12794,17 @@ class InputController {
 
       const targetNode = this.engine.findNodeAt(pos);
       const targetConnector = !targetNode ? this.engine.findConnectorAt(pos) : null;
+      const lissajous = this.lissajousAt(pos);
 
       // 1. Herramienta: SELECT / SELECCIONAR, ARRASTRAR O PANEAR
       if (this.activeTool === "select") {
+        if (e.button === 0 && lissajous) {
+          // Un toque en cualquier parte del oscilador lo selecciona entero (sin arrastrar la masa ni el centro);
+          // como los demás objetos, sus parámetros se abren con doble clic / doble toque
+          this.selectEntity(lissajous);
+          this.updateCursor();
+          return;
+        }
         if (e.button === 0) {
           let target = targetNode;
           if (!target) {
@@ -12723,7 +13021,7 @@ class InputController {
       }
 
       // 4. Herramienta: CONECTAR RESORTE O VARILLA RÍGIDA (2 nodos)
-      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper") {
+      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper" || this.activeTool === "spring2d") {
         if (!this.selectedNodeA) {
           // Paso 1: Seleccionar nodo A
           if (targetNode) {
@@ -12758,9 +13056,7 @@ class InputController {
                 restLength: restLength
               });
 
-              if (isHorizontal) {
-                newConn.setLockY(true);
-              }
+              // Sin bloqueos de eje automáticos: sólo el usuario los activa en la ventana del resorte
 
               this.engine.addConnector(newConn);
             } else if (this.activeTool === "rod") {
@@ -12770,6 +13066,12 @@ class InputController {
             } else if (this.activeTool === "damper") {
               newConn = new Damper(this.selectedNodeA, targetNode, { coefficient: 4.0 });
               if (!this.engine.addConnector(newConn)) newConn = null;
+            } else if (this.activeTool === "spring2d") {
+              // Centro = el nodo fijo (si lo hay); la masa oscila alrededor de él
+              let center = this.selectedNodeA, mass = targetNode;
+              if (!center.isStatic && mass.isStatic) [center, mass] = [mass, center];
+              newConn = mass.isStatic ? null : new Spring2D(center, mass, { kx: 20, ky: 20 });
+              if (newConn && !this.engine.addConnector(newConn)) newConn = null;
             }
             this.triggerSceneModified();
             this.selectedNodeA = null;
@@ -12825,6 +13127,14 @@ class InputController {
 
       // 5. Herramienta: ELIMINAR ELEMENTO
       if (this.activeTool === "delete") {
+        if (lissajous) {
+          this.removeLissajous(lissajous);
+          this.hoveredNode = null;
+          this.hoveredConnector = null;
+          this.triggerSceneModified();
+          this.updateCursor();
+          return;
+        }
         const instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
         if (instHit) {
           if (this.selectedEntity === instHit.inst) this.selectEntity(null);
@@ -13126,8 +13436,9 @@ class InputController {
           this.alignGuides = [];
         }
         // Detección de hover en espacio del mundo
-        this.hoveredNode = this.engine.findNodeAt(pos);
-        this.hoveredConnector = !this.hoveredNode ? this.engine.findConnectorAt(pos) : null;
+        const lisHover = this.activeTool === "select" || this.activeTool === "delete" ? this.lissajousAt(pos) : null;
+        this.hoveredNode = lisHover ? null : this.engine.findNodeAt(pos);
+        this.hoveredConnector = lisHover || (!this.hoveredNode ? this.engine.findConnectorAt(pos) : null);
         const instHover = !this.hoveredNode && !this.hoveredConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
         this.hoveredInstrument = instHover ? instHover.inst : null;
         if (rf) {
@@ -13343,8 +13654,9 @@ class InputController {
         return;
       }
 
-      const targetNode = this.engine.findNodeAt(pos);
-      const targetConnector = !targetNode ? this.engine.findConnectorAt(pos) : null;
+      const lissajous = this.lissajousAt(pos);
+      const targetNode = lissajous ? null : this.engine.findNodeAt(pos);
+      const targetConnector = lissajous || (!targetNode ? this.engine.findConnectorAt(pos) : null);
       let instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
       // Objetos superpuestos (p. ej. placas E y región B del selector de velocidades): cada doble clic
       // en el mismo lugar pasa al siguiente
@@ -13389,7 +13701,16 @@ class InputController {
     };
     const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
 
+    // Sólo un gesto que empezó en el lienzo lo sigue fuera de él: mover ventanas o burbujas
+    // por encima de la hoja no debe mostrar guías de alineación ni resaltar objetos
+    let canvasGesture = false;
+    let foreignGesture = false; // arrastre que empezó fuera del lienzo (ventana, burbuja, barra)
+    window.addEventListener("pointerdown", (e) => { if (e.target !== c) foreignGesture = true; }, true);
+    const endForeign = () => { foreignGesture = false; };
+    window.addEventListener("pointerup", endForeign, true);
+    window.addEventListener("pointercancel", endForeign, true);
     const touchDown = (e) => {
+      canvasGesture = true;
       if (isTouchLike(e)) {
         tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
         cancelPress();
@@ -13422,6 +13743,15 @@ class InputController {
       onPointerDown(e);
     };
     const touchMove = (e) => {
+      if (!canvasGesture && (foreignGesture || e.target !== c)) {
+        if (this.alignGuides.length || this.hoveredNode || this.hoveredConnector) {
+          this.alignGuides = [];
+          this.hoveredNode = null;
+          this.hoveredConnector = null;
+          this.hoveredInstrument = null;
+        }
+        return;
+      }
       if (tapStart && isTouchLike(e) && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 10) {
         cancelPress();
         tapStart = null; // es un arrastre, no un toque
@@ -13443,7 +13773,10 @@ class InputController {
       onPointerMove(e);
     };
     const touchUp = (e) => {
+      const fromCanvas = canvasGesture || e.target === c;
+      canvasGesture = false;
       cancelPress();
+      if (!fromCanvas) return;
       if (isTouchLike(e) && tapStart && e.type === "pointerup") {
         const now = performance.now();
         const quick = now - tapStart.t < 350;
@@ -13542,6 +13875,22 @@ const COLUMN_NAMES = {
   "E_mec + E_dis (J)": [
     "Energía total (J)",
     "Mecánica + perdida: siempre constante (conservación de la energía)."
+  ],
+  "x (m)": [
+    "Posición x (m)",
+    "Desplazamiento horizontal desde el centro (positivo hacia la derecha)."
+  ],
+  "y (m)": [
+    "Posición y (m)",
+    "Desplazamiento vertical desde el centro (positivo hacia arriba)."
+  ],
+  "F_x (N)": [
+    "Fuerza horizontal F_x (N)",
+    "Fuerza de los resortes horizontales: F_x = −k_x·x, siempre hacia el centro."
+  ],
+  "F_y (N)": [
+    "Fuerza vertical F_y (N)",
+    "Fuerza de los resortes verticales: F_y = −k_y·y, siempre hacia el centro."
   ],
   "E_elástica (J)": [
     "Energía elástica (J)",
@@ -13942,7 +14291,9 @@ class DataTableManager {
     const springs = t("spring"), dampers = t("damper");
     const touchesFixed = g.conns.some((c) => [c.nodeA, c.nodeB].some((n) => n && n.isStatic));
     let kind;
-    if (pulleys) kind = bodies === 2 && pulleys === 1 ? "Máquina de Atwood" : "Sistema de poleas";
+    const s2d = t("spring2d");
+    if (s2d && !pulleys && !links && !springs) kind = "Oscilador de Lissajous";
+    else if (pulleys) kind = bodies === 2 && pulleys === 1 ? "Máquina de Atwood" : "Sistema de poleas";
     else if (springs && !links) kind = dampers ? "Masa–resorte amortiguado" : bodies === 1 ? "Masa–resorte" : "Masas y resortes";
     else if (links && !springs && touchesFixed) kind = bodies === 1 ? "Péndulo" : bodies === 2 ? "Péndulo doble" : `Péndulo de ${bodies} masas`;
     else kind = "Masas unidas";
@@ -13954,6 +14305,7 @@ class DataTableManager {
     if (rods) parts.push(`${rods} varilla${rods !== 1 ? "s" : ""}`);
     if (springs) parts.push(`${springs} resorte${springs !== 1 ? "s" : ""}`);
     if (dampers) parts.push(`${dampers} amortiguador${dampers !== 1 ? "es" : ""}`);
+    if (s2d) parts.push(`${s2d} oscilador${s2d !== 1 ? "es" : ""} de Lissajous`);
     if (pulleys) parts.push(`${pulleys} cuerda${pulleys !== 1 ? "s" : ""} con polea`);
     return `${kind} (${parts.join(", ")})`;
   }
@@ -14002,6 +14354,7 @@ class DataTableManager {
       const L = ((c.length || 0) / ppm).toFixed(2);
       if (c.type === "spring") { base = "Resorte"; info = `k = ${c.stiffness.toFixed(0)} N/m`; }
       else if (c.type === "damper") { base = "Amortiguador"; info = `c = ${c.coefficient.toFixed(1)} N·s/m`; }
+      else if (c.type === "spring2d") { base = "Oscilador de Lissajous"; info = `k_x = ${c.kx.toFixed(1)}, k_y = ${c.ky.toFixed(1)} N/m`; }
       else if (c.type === "pulley_rope" || (c.pulleyNodes && c.pulleyNodes.length)) { base = "Cuerda con polea"; info = `L = ${L} m`; }
       else if (c.type === "rod") { base = pend ? "Péndulo (varilla)" : "Varilla"; info = `L = ${L} m`; }
       else if (c.type === "rope") { base = pend ? "Péndulo (cuerda)" : "Cuerda"; info = `L = ${L} m`; }
@@ -14059,6 +14412,11 @@ class DataTableManager {
       nb++;
     }
     for (const c of g.conns) {
+      if (c.type === "spring2d") {
+        const a = stateOf(c.nodeA), b = stateOf(c.nodeB);
+        if (a && b) ep += 0.5 * c.kx * ((b.x - a.x) / ppm) ** 2 + 0.5 * c.ky * ((b.y - a.y) / ppm) ** 2;
+        continue;
+      }
       if (c.type !== "spring") continue;
       const a = stateOf(c.nodeA), b = stateOf(c.nodeB);
       if (!a || !b) continue;
@@ -14115,28 +14473,53 @@ class DataTableManager {
     if (this.rows && this.rows.length && this.renderFullTable) this.renderFullTable();
   }
 
-  /** Fichas para activar/desactivar cada magnitud de la tabla */
+  /** Casillas para activar/desactivar cada magnitud de la tabla */
   renderColumnPicker() {
     const box = document.getElementById("table-cols");
     if (!box) return;
     const hidden = new Set(this.hiddenCols[this.colKind] || []);
+    const cols = this.allColumns.filter((c) => c.key !== "t");
+    const save = (set) => {
+      this.hiddenCols[this.colKind] = [...set];
+      try { localStorage.setItem("lab.tableHiddenCols", JSON.stringify(this.hiddenCols)); } catch (e) { /* sin almacenamiento */ }
+      this.updateColumns();
+    };
     box.innerHTML = "";
-    for (const c of this.allColumns) {
-      if (c.key === "t") continue;
+    for (const c of cols) {
+      const on = !hidden.has(c.key);
+      const unit = (c.label.match(/\(([^()]*)\)\s*$/) || [])[1];
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "col-chip" + (hidden.has(c.key) ? "" : " active");
-      b.textContent = c.label.replace(/\s*\(.*\)\s*$/, "");
+      b.className = "col-opt" + (on ? " active" : "");
+      b.setAttribute("role", "checkbox");
+      b.setAttribute("aria-checked", on ? "true" : "false");
       b.title = c.desc ? `${c.label}: ${c.desc}` : c.label;
+      const box1 = document.createElement("span");
+      box1.className = "col-opt-box";
+      box1.setAttribute("aria-hidden", "true");
+      const name = document.createElement("span");
+      name.className = "col-opt-name";
+      name.textContent = c.label.replace(/\s*\(.*\)\s*$/, "");
+      b.append(box1, name);
+      if (unit) {
+        const u = document.createElement("span");
+        u.className = "col-opt-unit";
+        u.textContent = unit;
+        b.appendChild(u);
+      }
       b.addEventListener("click", () => {
         const set = new Set(this.hiddenCols[this.colKind] || []);
         if (set.has(c.key)) set.delete(c.key); else set.add(c.key);
-        this.hiddenCols[this.colKind] = [...set];
-        try { localStorage.setItem("lab.tableHiddenCols", JSON.stringify(this.hiddenCols)); } catch (e) { /* sin almacenamiento */ }
-        this.updateColumns();
+        save(set);
       });
       box.appendChild(b);
     }
+    const count = document.getElementById("table-cols-count");
+    if (count) count.textContent = `${cols.filter((c) => !hidden.has(c.key)).length} / ${cols.length}`;
+    const all = document.getElementById("btn-table-cols-all");
+    const none = document.getElementById("btn-table-cols-none");
+    if (all) all.onclick = () => save(new Set());
+    if (none) none.onclick = () => save(new Set(cols.map((c) => c.key)));
   }
 
   /** Columnas (magnitudes) disponibles para un objetivo dado */
@@ -14270,6 +14653,17 @@ class DataTableManager {
             { key: "vrel", label: "v_rel (m/s)", align: "right" },
             { key: "f", label: "Fuerza F (N)", align: "right" },
             { key: "pw", label: "Potencia disipada (W)", align: "right" }
+          ];
+        } else if (conn.type === "spring2d") {
+          columns = [
+            { key: "t", label: "t (s)", align: "center" },
+            { key: "x", label: "x (m)", align: "right" },
+            { key: "y", label: "y (m)", align: "right" },
+            { key: "fx", label: "F_x (N)", align: "right" },
+            { key: "fy", label: "F_y (N)", align: "right" },
+            { key: "ep", label: "E_elástica (J)", align: "right" },
+            { key: "ek", label: "E_cinética (J)", align: "right" },
+            { key: "em", label: "E_mecánica (J)", align: "right" }
           ];
         } else if (conn.type === "spring") {
           columns = [
@@ -14434,6 +14828,9 @@ class DataTableManager {
           const other = (c.nodeA === node) ? c.nodeB : c.nodeA;
           const factor = other.isStatic ? 1.0 : 0.5;
           ep += factor * 0.5 * c.stiffness * dx * dx;
+        } else if (c.type === "spring2d" && (c.nodeA === node || c.nodeB === node)) {
+          const other = (c.nodeA === node) ? c.nodeB : c.nodeA;
+          ep += (other.isStatic ? 1.0 : 0.5) * c.energy(ppm);
         }
       }
       const em = ek + ep;
@@ -14485,6 +14882,22 @@ class DataTableManager {
           vrel: safeDec(conn.relSpeed, 3),
           f: safeDec(conn.currentForce, 3),
           pw: safeDec(conn.power, 3)
+        };
+      }
+      if (conn.type === "spring2d") {
+        const x = (conn.nodeB.position.x - conn.nodeA.position.x) / ppm;
+        const y = -(conn.nodeB.position.y - conn.nodeA.position.y) / ppm;
+        const ep = conn.energy(ppm);
+        let ek = 0;
+        for (const n of [conn.nodeA, conn.nodeB]) {
+          if (n.isStatic || !isFinite(n.mass)) continue;
+          const vN = n.velocity.mag() / ppm;
+          ek += 0.5 * n.mass * vN * vN;
+        }
+        return {
+          t: safeDec(simTime, 2), x: safeDec(x, 3), y: safeDec(y, 3),
+          fx: safeDec(-conn.kx * x, 3), fy: safeDec(-conn.ky * y, 3),
+          ep: safeDec(ep, 3), ek: safeDec(ek, 3), em: safeDec(ep + ek, 3)
         };
       }
       if (conn.type === "spring") {
@@ -14686,6 +15099,10 @@ class DataTableManager {
             const deltaM = (dist - conn.restLength) / ppm;
             elasticEnergy += 0.5 * conn.stiffness * deltaM * deltaM;
           }
+        } else if (conn.type === "spring2d") {
+          const nA = frame.nodes.find(n => n.node === conn.nodeA);
+          const nB = frame.nodes.find(n => n.node === conn.nodeB);
+          if (nA && nB) elasticEnergy += 0.5 * conn.kx * ((nB.x - nA.x) / ppm) ** 2 + 0.5 * conn.ky * ((nB.y - nA.y) / ppm) ** 2;
         }
       }
 
@@ -14723,6 +15140,13 @@ class DataTableManager {
             const otherIsStatic = (c.nodeA === nodeItem.node) ? c.nodeB.isStatic : c.nodeA.isStatic;
             const factor = otherIsStatic ? 1.0 : 0.5;
             ep += factor * 0.5 * c.stiffness * deltaM * deltaM;
+          }
+        } else if (c.type === "spring2d" && (c.nodeA === nodeItem.node || c.nodeB === nodeItem.node)) {
+          const nA = frame.nodes.find(n => n.node === c.nodeA);
+          const nB = frame.nodes.find(n => n.node === c.nodeB);
+          if (nA && nB) {
+            const otherIsStatic = (c.nodeA === nodeItem.node) ? c.nodeB.isStatic : c.nodeA.isStatic;
+            ep += (otherIsStatic ? 1.0 : 0.5) * (0.5 * c.kx * ((nB.x - nA.x) / ppm) ** 2 + 0.5 * c.ky * ((nB.y - nA.y) / ppm) ** 2);
           }
         }
       }
@@ -14782,6 +15206,22 @@ class DataTableManager {
       if (nA && nB) {
         const dist = Math.hypot(nB.x - nA.x, nB.y - nA.y);
         const curL = dist / ppm;
+
+        if (conn.type === "spring2d") {
+          const x = (nB.x - nA.x) / ppm, y = -(nB.y - nA.y) / ppm;
+          const ep = 0.5 * conn.kx * x * x + 0.5 * conn.ky * y * y;
+          let ek = 0;
+          for (const it of [nA, nB]) {
+            if (!it.node || it.node.isStatic || !isFinite(it.node.mass)) continue;
+            const vN = Math.hypot(it.vx, it.vy) / ppm;
+            ek += 0.5 * it.node.mass * vN * vN;
+          }
+          return {
+            t: safeDec(displayTime, 2), x: safeDec(x, 3), y: safeDec(y, 3),
+            fx: safeDec(-conn.kx * x, 3), fy: safeDec(-conn.ky * y, 3),
+            ep: safeDec(ep, 3), ek: safeDec(ek, 3), em: safeDec(ep + ek, 3)
+          };
+        }
 
         if (conn.type === "damper") {
           const ux = dist > 0 ? (nB.x - nA.x) / dist : 0;
@@ -16037,7 +16477,6 @@ const EXPERIMENTS = [
       const anchor = new Anchor({ position: new Vector2D(ax, ay) });
       const mass = new Body({ position: new Vector2D(ax, eq + 60), mass: m, radius: 18 });
       const spring = new Spring(anchor, mass, { stiffness: k, restLength: L0 });
-      spring.setLockX(true);
       engine.addNode(anchor);
       engine.addNode(mass);
       engine.addConnector(spring);
@@ -16079,7 +16518,6 @@ const EXPERIMENTS = [
       const anchor = new Anchor({ position: new Vector2D(ax, ay) });
       const mass = new Body({ position: new Vector2D(ax, eq + 80), mass: m, radius: 18 });
       const spring = new Spring(anchor, mass, { stiffness: k, restLength: L0 });
-      spring.setLockX(true);
       const damper = new Damper(anchor, mass, { coefficient: 2.0 });
       engine.addNode(anchor);
       engine.addNode(mass);
@@ -16148,6 +16586,94 @@ const EXPERIMENTS = [
         return [
           { label: "Energía mecánica total", theo: "constante", meas: fmt(tel.totalEnergy, "J") },
           { label: "Energía cinética", theo: "—", meas: fmt(tel.kineticEnergy, "J") }
+        ];
+      }
+    }
+  },
+
+  {
+    id: "lissajous",
+    category: "Oscilaciones",
+    icon: "∾",
+    title: "Figuras de Lissajous (oscilador 2D)",
+    build(engine) {
+      // x(t) = A·sen(ω_x t + δ), y(t) = B·sen(ω_y t)
+      const cx = 700, cy = 440, m = 1.0, A = 1.2, B = 1.2, wx = 2, wy = 3, delta = Math.PI / 4;
+      prepare(engine, { g: 0, c: 0, e: 1.0, mu: 0, collisions: false, originX: cx, originY: cy, datumY: cy });
+      const center = new Anchor({ position: new Vector2D(cx, cy) });
+      // t = 0: x = A·sen δ, v_x = A·ω_x·cos δ; y = 0, v_y = B·ω_y
+      const vx0 = A * wx * Math.cos(delta), vy0 = B * wy;
+      const ball = new Body({
+        position: new Vector2D(cx + A * Math.sin(delta) * 100, cy),
+        mass: m, radius: 14, label: "m", showTrail: true,
+        v0Speed: Math.hypot(vx0, vy0), v0Angle: Math.atan2(vy0, vx0) * 180 / Math.PI
+      });
+      const spring = new Spring2D(center, ball, { kx: m * wx * wx, ky: m * wy * wy, frame: 160 });
+      spring.ampX = A; spring.ampY = B; spring.phase = delta;
+      engine.addNode(center);
+      engine.addNode(ball);
+      engine.addConnector(spring);
+      engine.applyInitialVelocities();
+      // Periodos (pasos por el equilibrio en sentido positivo, interpolados), amplitudes y desfase medidos
+      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        const ppm = eng.pixelsPerMeter;
+        const x = (ball.position.x - center.position.x) / ppm;
+        const y = -(ball.position.y - center.position.y) / ppm;
+        d.ax = Math.max(d.ax || 0, Math.abs(x));
+        d.ay = Math.max(d.ay || 0, Math.abs(y));
+        const cross = (key, v) => {
+          const prev = d[key + "Prev"];
+          const tp = d.tPrev;
+          if (prev !== undefined && prev < 0 && v >= 0 && t > tp) {
+            const tc = tp + (t - tp) * (-prev / (v - prev));
+            const list = d[key] || (d[key] = []);
+            list.push(tc);
+            if (list.length > 6) list.shift();
+            if (d[key + "First"] === undefined) d[key + "First"] = tc;
+          }
+          d[key + "Prev"] = v;
+        };
+        cross("tx", x);
+        cross("ty", y);
+        d.tPrev = t;
+      }));
+      return { center, ball, spring, monitor };
+    },
+    guide: {
+      objetivo: "Generar cualquier figura de Lissajous x(t) = A·sen(ω_x t + δ), y(t) = B·sen(ω_y t) controlando sus cuatro parámetros esenciales: las frecuencias ω_x y ω_y, el desfase δ y las amplitudes A y B.",
+      teoria: "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x y los verticales sólo en y, así que cada eje es un oscilador armónico independiente con ω = √(k/m). Frecuencias: la relación ω_x/ω_y determina la forma y el número de lóbulos; si es racional (p/q) la figura se cierra y se repite, y si es irracional nunca se cierra y va llenando el rectángulo. La figura toca p veces cada borde lateral y q veces el superior y el inferior. Desfase δ (entre 0 y 2π): controla la orientación y el aparente giro de la curva; con 1:1, δ = 0 da una recta, δ = π/2 una elipse con los ejes alineados (circunferencia si A = B) y valores intermedios elipses inclinadas. Con algunos desfases la curva se recorre de ida y vuelta y queda abierta (por ejemplo 2:3 con δ = π/2). Amplitudes: A y B fijan el ancho y el alto; basta su proporción B/A para cambiar la forma. La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.",
+      ecuaciones: ["x(t) = A·sen(ω_x t + δ)", "y(t) = B·sen(ω_y t)", "ω_x/ω_y = p/q racional ⇒ figura cerrada", "ω = √(k/m)  ⇒  k = m·ω²"],
+      pasos: [
+        "Pulsa reproducir: con ω_x : ω_y = 2 : 3 y δ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.",
+        "Doble clic en el marco: mueve ω_x, ω_y, δ, A o B; la figura vuelve a empezar al instante con los nuevos valores.",
+        "Con 1:1 recorre δ de 0 a 2π: recta, elipses inclinadas, circunferencia (A = B, δ = π/2) y de nuevo recta.",
+        "Mueve ω_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra (relación irracional).",
+        "Cambia sólo B/A: la figura se estira o se aplana sin cambiar sus lóbulos.",
+        "Abre la gráfica con X = posición x e Y = posición y para obtener la figura como datos."
+      ],
+      live(engine, ctx) {
+        const m = ctx.ball.mass, sp = ctx.spring, d = ctx.monitor.data;
+        const wx = Math.sqrt(sp.kx / m), wy = Math.sqrt(sp.ky / m);
+        const per = (list) => (list && list.length >= 2 ? (list[list.length - 1] - list[0]) / (list.length - 1) : null);
+        const Tx = per(d.tx), Ty = per(d.ty);
+        const wxM = Tx ? 2 * Math.PI / Tx : null, wyM = Ty ? 2 * Math.PI / Ty : null;
+        const TAU = 2 * Math.PI;
+        const dTheo = (((sp.phase || 0) % TAU) + TAU) % TAU;
+        let dMeas = null;
+        if (wxM !== null && d.txFirst !== undefined) {
+          dMeas = (((-wxM * d.txFirst) % TAU) + TAU) % TAU;
+          if (Math.abs(dMeas - dTheo) > Math.PI) dMeas += dMeas < dTheo ? TAU : -TAU; // 2π ≡ 0
+        }
+        const tel = engine.calculateTelemetry();
+        const wait = "midiendo…";
+        return [
+          { label: "Frecuencia ω_x", theo: fmt(wx, "rad/s", 3), meas: wxM !== null ? fmt(wxM, "rad/s", 3) : wait },
+          { label: "Frecuencia ω_y", theo: fmt(wy, "rad/s", 3), meas: wyM !== null ? fmt(wyM, "rad/s", 3) : wait },
+          { label: "Relación ω_x / ω_y", theo: fmt(wx / wy, "", 3), meas: wxM !== null && wyM !== null ? fmt(wxM / wyM, "", 3) : wait },
+          { label: "Desfase δ (× π rad)", theo: fmt(dTheo / Math.PI, "π", 3), meas: dMeas !== null ? fmt(dMeas / Math.PI, "π", 3) : wait },
+          { label: "Amplitud A (ancho)", theo: fmt(sp.ampX, "m", 3), meas: Tx !== null ? fmt(d.ax, "m", 3) : wait },
+          { label: "Amplitud B (alto)", theo: fmt(sp.ampY, "m", 3), meas: Ty !== null ? fmt(d.ay, "m", 3) : wait },
+          { label: "Energía mecánica (se conserva)", theo: "constante", meas: fmt(tel.totalEnergy, "J", 3) }
         ];
       }
     }
@@ -17564,7 +18090,7 @@ function initGuide(app) {
 /* ==========================================================================
    INSPECTOR DE LOS OBJETOS DEL LABORATORIO
    ========================================================================== */
-const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple", "inspector-sec-capacitor"];
+const LAB_SECTIONS = ["inspector-sec-damper", "inspector-sec-spring2d", "inspector-sec-charge", "inspector-sec-attractor", "inspector-sec-launcher", "inspector-sec-fluid", "inspector-sec-photogate", "inspector-sec-ruler", "inspector-sec-pulley", "inspector-sec-efield", "inspector-sec-bfield", "inspector-sec-string", "inspector-sec-ripple", "inspector-sec-capacitor"];
 
 /* ==========================================================================
    VALORES CON TECLADO: cada barra reguladora lleva un campo numérico al lado
@@ -17691,6 +18217,70 @@ function initLabInspector(app) {
 
   // ---- Amortiguador ----
   bindRange("slider-insp-damper-c", "damper", (d, v) => d.setCoefficient(v));
+
+  // ---- Resorte 2D (figuras de Lissajous): x = A·sen(ω_x t + δ), y = B·sen(ω_y t) ----
+  // Cualquier cambio de ω_x, ω_y, δ, A o B vuelve a empezar la figura desde t = 0 (y sigue corriendo si corría)
+  const releaseS2D = (c) => {
+    const m = c.nodeB, ppm = engine.pixelsPerMeter;
+    const A = c.ampX !== undefined ? c.ampX : 1.2;
+    const B = c.ampY !== undefined ? c.ampY : 1.2;
+    const d = c.phase || 0;
+    const wx = Math.sqrt(c.kx / m.mass), wy = Math.sqrt(c.ky / m.mass);
+    const wasRunning = !engine.isPaused;
+    app.pauseSimulation();
+    // t = 0: x = A·sen δ, v_x = A·ω_x·cos δ; y = 0, v_y = B·ω_y (eje Y hacia arriba)
+    m.position.set(c.nodeA.position.x + A * Math.sin(d) * ppm, c.nodeA.position.y);
+    if (m.prevPosition) m.prevPosition.copy(m.position);
+    const vx = A * wx * Math.cos(d), vy = B * wy;
+    const v = Math.hypot(vx, vy);
+    m.v0Speed = v < 1e-9 ? 0 : v;
+    m.v0Angle = Math.atan2(vy, vx) * 180 / Math.PI;
+    m.velocity.set(0, 0);
+    c.frame = Math.max(120, Math.round(Math.max(A, B) * ppm + 40));
+    engine.saveSnapshot();
+    if (engine.trails && engine.trails.clear) engine.trails.clear();
+    app.doResetState();
+    app.updateInspectorValues(c);
+    if (wasRunning) app.playForward();
+  };
+  const s2dRange = (id, fn) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("input", (ev) => {
+      const c = ent();
+      if (!c || c.type !== "spring2d") return;
+      fn(c, parseFloat(ev.target.value));
+      app.hasModifiedSetup = true;
+      releaseS2D(c);
+    });
+  };
+  s2dRange("slider-insp-s2d-wx", (c, w) => c.setKx(c.nodeB.mass * w * w));
+  s2dRange("slider-insp-s2d-wy", (c, w) => c.setKy(c.nodeB.mass * w * w));
+  s2dRange("slider-insp-s2d-delta", (c, v) => (c.phase = v * Math.PI));
+  s2dRange("slider-insp-s2d-ax", (c, v) => (c.ampX = v));
+  s2dRange("slider-insp-s2d-ay", (c, v) => (c.ampY = v));
+  document.querySelectorAll("#inspector-s2d-ratio .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = ent();
+      if (!c || c.type !== "spring2d") return;
+      const p = +btn.dataset.p, q = +btn.dataset.q;
+      c.setKy(c.kx * (q / p) * (q / p)); // ω_y = ω_x·q/p
+      releaseS2D(c);
+    });
+  });
+  document.querySelectorAll("#inspector-s2d-phase .preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = ent();
+      if (!c || c.type !== "spring2d") return;
+      c.phase = parseFloat(btn.dataset.phi) * Math.PI;
+      releaseS2D(c);
+    });
+  });
+  const relBtn = $("btn-insp-s2d-release");
+  if (relBtn) relBtn.addEventListener("click", () => {
+    const c = ent();
+    if (c && c.type === "spring2d") releaseS2D(c);
+  });
 
   // ---- Carga fija ----
   bindRange("slider-insp-fcharge", "charge", (q, v) => (q.charge = v));
@@ -17913,6 +18503,7 @@ function initLabInspector(app) {
     switch (entity.type) {
       case "pulley": show("inspector-sec-pulley", entity.isStatic ? "POLEA FIJA" : "POLEA MÓVIL", "POLEA"); break;
       case "damper": show("inspector-sec-damper", "AMORTIGUADOR", "VISCOSO"); break;
+      case "spring2d": show("inspector-sec-spring2d", "FIGURAS DE LISSAJOUS", "OSCILADOR 2D"); break;
       case "charge": show("inspector-sec-charge", "CARGA FIJA", "COULOMB"); break;
       case "attractor": show("inspector-sec-attractor", "ASTRO CENTRAL", "NEWTON"); break;
       case "launcher": show("inspector-sec-launcher", "LANZADOR", "PROYECTIL"); break;
@@ -17975,6 +18566,43 @@ function updateLabInspectorValues(app, e) {
       setText("val-insp-body-acc", `${(Math.hypot(e.aMeasX || 0, e.aMeasY || 0) / ppm).toFixed(2)} m/s²`);
       setText("val-insp-body-p", `${(e.mass * e.velocity.mag() / ppm).toFixed(2)} kg·m/s`);
       setText("val-insp-body-rho", `${e.getDensity ? e.getDensity(ppm).toFixed(0) : "—"} kg/m³`);
+      break;
+    }
+    case "spring2d": {
+      const m = e.nodeB.mass;
+      const wx = Math.sqrt(e.kx / m), wy = Math.sqrt(e.ky / m);
+      const A = e.ampX !== undefined ? e.ampX : 1.2, B = e.ampY !== undefined ? e.ampY : 1.2;
+      const d = e.phase || 0;
+      setVal("slider-insp-s2d-wx", wx);
+      setText("val-insp-s2d-wx", `${wx.toFixed(2)} rad/s`);
+      setVal("slider-insp-s2d-wy", wy);
+      setText("val-insp-s2d-wy", `${wy.toFixed(2)} rad/s`);
+      setVal("slider-insp-s2d-delta", d / Math.PI);
+      setVal("slider-insp-s2d-ax", A);
+      setText("val-insp-s2d-ax", `${A.toFixed(2)} m`);
+      setVal("slider-insp-s2d-ay", B);
+      setText("val-insp-s2d-ay", `${B.toFixed(2)} m`);
+      // δ en múltiplos de π (fracción si es exacta) y en grados
+      const u = d / Math.PI;
+      const named = { 0: "0", 0.25: "π/4", 0.5: "π/2", 0.75: "3π/4", 1: "π", 1.25: "5π/4", 1.5: "3π/2", 1.75: "7π/4", 2: "2π" }[Math.round(u * 1e6) / 1e6];
+      setText("val-insp-s2d-delta", `${named || u.toFixed(3) + "π"} (${(u * 180).toFixed(0)}°)`);
+      // Razón de frecuencias como fracción p : q (q ≤ 8) si es casi exacta
+      const r = wx / wy;
+      let frac = null;
+      for (let q = 1; q <= 8 && !frac; q++) {
+        const p = Math.round(r * q);
+        if (p >= 1 && Math.abs(p / q - r) < 0.004 * r) frac = [p, q];
+      }
+      if (frac) { const g = (a, b) => (b ? g(b, a % b) : a); const dd = g(frac[0], frac[1]); frac = [frac[0] / dd, frac[1] / dd]; }
+      setText("val-insp-s2d-ratio", frac ? `${frac[0]} : ${frac[1]}` : `${r.toFixed(3)} (irracional)`);
+      document.querySelectorAll("#inspector-s2d-ratio .preset-btn").forEach((b) => b.classList.toggle("active", !!frac && +b.dataset.p === frac[0] && +b.dataset.q === frac[1]));
+      document.querySelectorAll("#inspector-s2d-phase .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.phi) * Math.PI - d) < 1e-6));
+      setText("val-insp-s2d-fig", frac ? `cerrada (${frac[0]} : ${frac[1]})` : "abierta (no se repite)");
+      setText("val-insp-s2d-ba", A > 0 ? (B / A).toFixed(2) : "—");
+      setText("val-insp-s2d-kx", `${e.kx.toFixed(2)} N/m`);
+      setText("val-insp-s2d-ky", `${e.ky.toFixed(2)} N/m`);
+      setText("val-insp-s2d-pos", `${fx(e.dx)} m, ${fx(e.dy)} m`);
+      setText("val-insp-s2d-e", `${fx(e.energy(ppm))} J`);
       break;
     }
     case "damper":
@@ -18188,7 +18816,7 @@ const PANEL_ICONS = {
   "reference-frame-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.5 13V2.5M3.5 13H14M2 4l1.5-1.5L5 4M12.5 11.5 14 13l-1.5 1.5\"/></svg>",
   "guide-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 3.5h4.5a1.5 1.5 0 0 1 1 .5 1.5 1.5 0 0 1 1-.5h4.5v9H9a1.5 1.5 0 0 0-1 .5 1.5 1.5 0 0 0-1-.5H2.5zM8 4v9\"/></svg>",
   "graph-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 2.5v11h11M4.5 11l3-4 2.5 2 3.5-5\"/></svg>",
-  "settings-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"8\" r=\"2.2\"/><path d=\"M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4\"/></svg>",
+  "settings-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linejoin=\"round\"><path d=\"M13.05 6.75 L14.93 7.01 L14.93 8.99 L13.05 9.25 L12.45 10.68 L13.60 12.20 L12.20 13.60 L10.68 12.45 L9.25 13.05 L8.99 14.93 L7.01 14.93 L6.75 13.05 L5.32 12.45 L3.80 13.60 L2.40 12.20 L3.55 10.68 L2.95 9.25 L1.07 8.99 L1.07 7.01 L2.95 6.75 L3.55 5.32 L2.40 3.80 L3.80 2.40 L5.32 3.55 L6.75 2.95 L7.01 1.07 L8.99 1.07 L9.25 2.95 L10.68 3.55 L12.20 2.40 L13.60 3.80 L12.45 5.32Z\"/><circle cx=\"8\" cy=\"8\" r=\"2.2\"/></svg>",
   "data-table-panel": "<svg class=\"ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 3.5h11v9h-11zM2.5 6.5h11M2.5 9.5h11M6.5 3.5v9\"/></svg>"
 };
 
@@ -18285,7 +18913,6 @@ class PhysicsSandboxApp {
         const anchor = new Anchor({ position: new Vector2D(350, 380), hatchAngle: Math.PI });
         const mass = new Body({ position: new Vector2D(650, 380), mass: 2.0 });
         const spring = new Spring(anchor, mass, { stiffness: 35, damping: 0, restLength: 210 });
-        spring.setLockY(true);
         this.engine.addNode(anchor);
         this.engine.addNode(mass);
         this.engine.addConnector(spring);
@@ -18308,7 +18935,6 @@ class PhysicsSandboxApp {
           const spring = this.engine.connectors.find((c) => c.type === "spring");
           if (spring) {
             this.input.selectEntity(spring);
-            spring.setLockY(true);
             this.openInspector(spring);
           }
         }
@@ -18631,6 +19257,7 @@ class PhysicsSandboxApp {
           capacitor: "Capacitor",
           spring: "Resorte",
           damper: "Amortiguador",
+          spring2d: "Oscilador de Lissajous",
           rod: "Varilla",
           rope: "Cuerda"
         };
@@ -18826,7 +19453,9 @@ class PhysicsSandboxApp {
         if (!ent) return;
         this.closeInspector();
         this.input.selectEntity(null);
-        if (this.engine.nodes.includes(ent)) {
+        if (ent.type === "spring2d") {
+          this.input.removeLissajous(ent);
+        } else if (this.engine.nodes.includes(ent)) {
           this.engine.removeNode(ent);
         } else if (this.engine.instruments.includes(ent)) {
           this.engine.removeInstrument(ent);
@@ -19435,6 +20064,46 @@ class PhysicsSandboxApp {
     this.setupDraggableWindow("reference-frame-panel", "reference-frame-header", "btn-minimize-ref-frame");
   }
 
+  /**
+   * Altura mínima de una ventana flotante: nunca por debajo de la barra de herramientas
+   * cuando se superpone con ella en horizontal (en el teléfono la barra ocupa todo el ancho).
+   * Las ventanas sí pueden superponerse entre ellas.
+   */
+  panelMinTop(left, width) {
+    const tb = document.querySelector(".toolbar");
+    if (!tb) return 10;
+    const r = tb.getBoundingClientRect();
+    if (r.width && left < r.right && left + width > r.left) return Math.round(r.bottom + 6);
+    return 10;
+  }
+
+  /** Mantiene una ventana entera en pantalla y con la cabecera bajo la barra de herramientas */
+  clampPanel(panel) {
+    if (!panel || panel.classList.contains("is-hidden")) return;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    let r = panel.getBoundingClientRect();
+    let left = Math.max(8, Math.min(W - 8 - r.width, r.left));
+    const minTop = this.panelMinTop(left, r.width);
+    // Si no cabe en alto, se limita su altura y su contenido se desplaza
+    const room = H - minTop - 8;
+    if (!panel.classList.contains("is-minimized") && r.height > room) {
+      panel.style.maxHeight = `${room}px`;
+      panel.style.overflowY = "auto";
+      r = panel.getBoundingClientRect();
+    } else if (panel.classList.contains("is-minimized")) {
+      panel.style.maxHeight = "";
+      panel.style.overflowY = "";
+    }
+    const top = Math.max(minTop, Math.min(H - 8 - r.height, r.top));
+    if (Math.round(top) !== Math.round(r.top) || Math.round(left) !== Math.round(r.left)) {
+      panel.style.left = `${Math.round(left)}px`;
+      panel.style.top = `${Math.round(top)}px`;
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+    }
+  }
+
   setupDraggableWindow(panelId, headerId, btnMinimizeId) {
     const panel = document.getElementById(panelId);
     const header = document.getElementById(headerId);
@@ -19474,22 +20143,12 @@ class PhysicsSandboxApp {
         btnMinimize.title = isMin ? "Restaurar ventana" : "Minimizar ventana";
         btnMinimize.setAttribute("aria-label", isMin ? "Restaurar ventana" : "Minimizar ventana");
       }
-      // La ventana restaurada se desplaza lo necesario para caber entera en la pantalla
-      if (!isMin) requestAnimationFrame(() => {
-        if (rightSide && panel.style.left) {
+      // Al minimizar o restaurar, la ventana queda entera en pantalla y bajo la barra de herramientas
+      requestAnimationFrame(() => {
+        if (!isMin && rightSide && panel.style.left) {
           panel.style.left = `${Math.round(r0.right - panel.getBoundingClientRect().width)}px`;
         }
-        const r = panel.getBoundingClientRect();
-        const H = window.innerHeight;
-        const W = window.innerWidth;
-        if (r.bottom > H - 8) {
-          panel.style.top = `${Math.max(8, H - 8 - r.height)}px`;
-          panel.style.bottom = "auto";
-        }
-        if (r.right > W - 8 || r.left < 8) {
-          panel.style.left = `${Math.max(8, Math.min(W - 8 - r.width, r.left))}px`;
-          panel.style.right = "auto";
-        }
+        this.clampPanel(panel);
       });
     };
 
@@ -19559,7 +20218,9 @@ class PhysicsSandboxApp {
       const maxTop = Math.max(10, window.innerHeight - panelHeight - 10);
 
       newLeft = Math.max(10, Math.min(maxLeft, newLeft));
-      newTop = Math.max(10, Math.min(maxTop, newTop));
+      // La cabecera nunca pasa por detrás de la barra de herramientas
+      const minTop = this.panelMinTop(newLeft, panelWidth);
+      newTop = Math.max(minTop, Math.min(Math.max(minTop, maxTop), newTop));
 
       panel.style.left = `${newLeft}px`;
       panel.style.top = `${newTop}px`;
@@ -19577,6 +20238,17 @@ class PhysicsSandboxApp {
     };
 
     header.addEventListener("pointerdown", onPointerDown);
+
+    // Al abrirse (o cambiar de tamaño la pantalla) también se mantiene bajo la barra de herramientas
+    if (typeof MutationObserver !== "undefined") {
+      let wasHidden = panel.classList.contains("is-hidden");
+      new MutationObserver(() => {
+        const hidden = panel.classList.contains("is-hidden");
+        if (wasHidden && !hidden) requestAnimationFrame(() => this.clampPanel(panel));
+        wasHidden = hidden;
+      }).observe(panel, { attributes: true, attributeFilter: ["class"] });
+    }
+    window.addEventListener("resize", () => requestAnimationFrame(() => this.clampPanel(panel)));
   }
 
 

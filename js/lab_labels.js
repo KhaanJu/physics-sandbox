@@ -156,6 +156,8 @@ Object.assign(Renderer.prototype, {
       ...pol,
       priority: opts.priority !== undefined ? opts.priority : Math.max(3, pol.priority),
       maxShift: opts.maxShift || 420,
+      // Recuadros fijos (lecturas de la fotopuerta): no se desplazan al abrir menús ni ventanas
+      ...(opts.fixed ? { movable: false, droppable: false } : {}),
       seq: this._labels.length
     });
   },

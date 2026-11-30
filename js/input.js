@@ -6,14 +6,14 @@
 
 import { Vector2D } from "./vector.js";
 import { Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider, Pulley, PulleyRope } from "./entities.js";
-import { Damper, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler, UniformEField, UniformBField } from "./lab_entities.js";
+import { Damper, Spring2D, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler, UniformEField, UniformBField } from "./lab_entities.js";
 import { WaveString, RippleTank } from "./lab_waves.js";
 import { ParallelPlateCapacitor } from "./lab_capacitor.js";
 
 /** Herramientas que crean un objeto con un solo clic */
 export const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"];
 /** Herramientas que conectan dos nodos */
-export const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper"];
+export const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper", "spring2d"];
 
 export class InputController {
   constructor(canvas, engine, onToolChangeCallback, renderer = null) {
@@ -192,6 +192,7 @@ export class InputController {
       case "rod":
       case "rope":
       case "damper":
+      case "spring2d":
       case "pulley_rope":
         c.classList.add(this.hoveredNode ? "cursor-pointer" : "cursor-crosshair");
         break;
@@ -329,6 +330,31 @@ export class InputController {
   /** Tras colocar o conectar: sigue la herramienta (colocación continua) o vuelve a la mano */
   afterPlacement() {
     if (!this.prefs.continuousPlacement) this.setTool("select");
+  }
+
+  /**
+   * Oscilador de Lissajous bajo el puntero: su masa, su centro o cualquier punto dentro del marco.
+   * Es un solo objeto: la masa y el centro no se editan ni se arrastran por separado.
+   */
+  lissajousAt(pos) {
+    const tol = 10 * (this.engine.hitScale || 1);
+    for (let i = this.engine.connectors.length - 1; i >= 0; i--) {
+      const c = this.engine.connectors[i];
+      if (c.type !== "spring2d") continue;
+      const p = c.nodeA.position, S = c.frame + tol;
+      if (Math.abs(pos.x - p.x) <= S && Math.abs(pos.y - p.y) <= S) return c;
+      if (c.nodeB.containsPoint && c.nodeB.containsPoint(pos)) return c;
+    }
+    return null;
+  }
+
+  /** Quita el oscilador de Lissajous completo (marco, masa y centro) */
+  removeLissajous(c) {
+    if (this.selectedEntity === c || this.selectedEntity === c.nodeA || this.selectedEntity === c.nodeB) this.selectEntity(null);
+    this.engine.removeConnector(c);
+    for (const n of [c.nodeB, c.nodeA]) {
+      if (this.engine.nodes.includes(n) && !this.engine.connectors.some((k) => k.nodeA === n || k.nodeB === n)) this.engine.removeNode(n);
+    }
   }
 
   /** Herramientas que colocan un objeto con un clic (se alinean al colocarlas) */
@@ -472,9 +498,17 @@ export class InputController {
 
       const targetNode = this.engine.findNodeAt(pos);
       const targetConnector = !targetNode ? this.engine.findConnectorAt(pos) : null;
+      const lissajous = this.lissajousAt(pos);
 
       // 1. Herramienta: SELECT / SELECCIONAR, ARRASTRAR O PANEAR
       if (this.activeTool === "select") {
+        if (e.button === 0 && lissajous) {
+          // Un toque en cualquier parte del oscilador lo selecciona entero (sin arrastrar la masa ni el centro);
+          // como los demás objetos, sus parámetros se abren con doble clic / doble toque
+          this.selectEntity(lissajous);
+          this.updateCursor();
+          return;
+        }
         if (e.button === 0) {
           let target = targetNode;
           if (!target) {
@@ -691,7 +725,7 @@ export class InputController {
       }
 
       // 4. Herramienta: CONECTAR RESORTE O VARILLA RÍGIDA (2 nodos)
-      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper") {
+      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper" || this.activeTool === "spring2d") {
         if (!this.selectedNodeA) {
           // Paso 1: Seleccionar nodo A
           if (targetNode) {
@@ -726,9 +760,7 @@ export class InputController {
                 restLength: restLength
               });
 
-              if (isHorizontal) {
-                newConn.setLockY(true);
-              }
+              // Sin bloqueos de eje automáticos: sólo el usuario los activa en la ventana del resorte
 
               this.engine.addConnector(newConn);
             } else if (this.activeTool === "rod") {
@@ -738,6 +770,12 @@ export class InputController {
             } else if (this.activeTool === "damper") {
               newConn = new Damper(this.selectedNodeA, targetNode, { coefficient: 4.0 });
               if (!this.engine.addConnector(newConn)) newConn = null;
+            } else if (this.activeTool === "spring2d") {
+              // Centro = el nodo fijo (si lo hay); la masa oscila alrededor de él
+              let center = this.selectedNodeA, mass = targetNode;
+              if (!center.isStatic && mass.isStatic) [center, mass] = [mass, center];
+              newConn = mass.isStatic ? null : new Spring2D(center, mass, { kx: 20, ky: 20 });
+              if (newConn && !this.engine.addConnector(newConn)) newConn = null;
             }
             this.triggerSceneModified();
             this.selectedNodeA = null;
@@ -793,6 +831,14 @@ export class InputController {
 
       // 5. Herramienta: ELIMINAR ELEMENTO
       if (this.activeTool === "delete") {
+        if (lissajous) {
+          this.removeLissajous(lissajous);
+          this.hoveredNode = null;
+          this.hoveredConnector = null;
+          this.triggerSceneModified();
+          this.updateCursor();
+          return;
+        }
         const instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
         if (instHit) {
           if (this.selectedEntity === instHit.inst) this.selectEntity(null);
@@ -1094,8 +1140,9 @@ export class InputController {
           this.alignGuides = [];
         }
         // Detección de hover en espacio del mundo
-        this.hoveredNode = this.engine.findNodeAt(pos);
-        this.hoveredConnector = !this.hoveredNode ? this.engine.findConnectorAt(pos) : null;
+        const lisHover = this.activeTool === "select" || this.activeTool === "delete" ? this.lissajousAt(pos) : null;
+        this.hoveredNode = lisHover ? null : this.engine.findNodeAt(pos);
+        this.hoveredConnector = lisHover || (!this.hoveredNode ? this.engine.findConnectorAt(pos) : null);
         const instHover = !this.hoveredNode && !this.hoveredConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
         this.hoveredInstrument = instHover ? instHover.inst : null;
         if (rf) {
@@ -1311,8 +1358,9 @@ export class InputController {
         return;
       }
 
-      const targetNode = this.engine.findNodeAt(pos);
-      const targetConnector = !targetNode ? this.engine.findConnectorAt(pos) : null;
+      const lissajous = this.lissajousAt(pos);
+      const targetNode = lissajous ? null : this.engine.findNodeAt(pos);
+      const targetConnector = lissajous || (!targetNode ? this.engine.findConnectorAt(pos) : null);
       let instHit = !targetNode && !targetConnector && this.engine.findInstrumentAt ? this.engine.findInstrumentAt(pos) : null;
       // Objetos superpuestos (p. ej. placas E y región B del selector de velocidades): cada doble clic
       // en el mismo lugar pasa al siguiente
@@ -1357,7 +1405,16 @@ export class InputController {
     };
     const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
 
+    // Sólo un gesto que empezó en el lienzo lo sigue fuera de él: mover ventanas o burbujas
+    // por encima de la hoja no debe mostrar guías de alineación ni resaltar objetos
+    let canvasGesture = false;
+    let foreignGesture = false; // arrastre que empezó fuera del lienzo (ventana, burbuja, barra)
+    window.addEventListener("pointerdown", (e) => { if (e.target !== c) foreignGesture = true; }, true);
+    const endForeign = () => { foreignGesture = false; };
+    window.addEventListener("pointerup", endForeign, true);
+    window.addEventListener("pointercancel", endForeign, true);
     const touchDown = (e) => {
+      canvasGesture = true;
       if (isTouchLike(e)) {
         tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
         cancelPress();
@@ -1390,6 +1447,15 @@ export class InputController {
       onPointerDown(e);
     };
     const touchMove = (e) => {
+      if (!canvasGesture && (foreignGesture || e.target !== c)) {
+        if (this.alignGuides.length || this.hoveredNode || this.hoveredConnector) {
+          this.alignGuides = [];
+          this.hoveredNode = null;
+          this.hoveredConnector = null;
+          this.hoveredInstrument = null;
+        }
+        return;
+      }
       if (tapStart && isTouchLike(e) && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 10) {
         cancelPress();
         tapStart = null; // es un arrastre, no un toque
@@ -1411,7 +1477,10 @@ export class InputController {
       onPointerMove(e);
     };
     const touchUp = (e) => {
+      const fromCanvas = canvasGesture || e.target === c;
+      canvasGesture = false;
       cancelPress();
+      if (!fromCanvas) return;
       if (isTouchLike(e) && tapStart && e.type === "pointerup") {
         const now = performance.now();
         const quick = now - tapStart.t < 350;

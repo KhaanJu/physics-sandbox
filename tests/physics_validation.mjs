@@ -13,7 +13,7 @@
 import { PhysicsEngine } from "../js/physics.js";
 import { Vector2D } from "../js/vector.js";
 import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope, Pulley } from "../js/entities.js";
-import { Damper, PointCharge, Attractor, Launcher, Photogate, Ruler, UniformEField, UniformBField, K_COULOMB, G_NEWTON } from "../js/lab_entities.js";
+import { Damper, Spring2D, PointCharge, Attractor, Launcher, Photogate, Ruler, UniformEField, UniformBField, K_COULOMB, G_NEWTON } from "../js/lab_entities.js";
 import { WaveString, RippleTank } from "../js/lab_waves.js";
 import { ParallelPlateCapacitor, METER_RANGES, EPS0, DIELECTRICS } from "../js/lab_capacitor.js";
 
@@ -631,6 +631,37 @@ for (const [T, mu] of [[20, 0.05], [5, 0.2]]) {
   const s = new ParallelPlateCapacitor();
   const within = DIELECTRICS.every((d) => { s.dielectric = d.key; return Math.abs(s.kappa / d.k - 1) <= 0.0401; });
   checkTrue("Capacitor", "κ de la muestra dentro de ±4 % de la tabla", "materiales reales", within, "fuera de margen");
+}
+
+/* ===================== RESORTE 2D: FIGURAS DE LISSAJOUS ===================== */
+{
+  // x(t) = A·sen(ω_x t + δ), y(t) = B·sen(ω_y t)
+  const G = "Resorte 2D (Lissajous)";
+  const e = engineWith({ g: 0, e: 1, mu: 0, collisions: false });
+  const m = 1.0, kx = 9, ky = 16, A = 1.4, B = 0.7, delta = 0.6 * Math.PI;
+  const wx = Math.sqrt(kx / m), wy = Math.sqrt(ky / m);
+  const c0 = new Anchor({ position: new Vector2D(700, 450) });
+  const vx0 = A * wx * Math.cos(delta), vy0 = B * wy;
+  const b = new Body({ position: new Vector2D(700 + A * Math.sin(delta) * PPM, 450), mass: m, radius: 12, v0Speed: Math.hypot(vx0, vy0), v0Angle: Math.atan2(vy0, vx0) * 180 / Math.PI });
+  e.addNode(c0); e.addNode(b);
+  const s2 = new Spring2D(c0, b, { kx, ky });
+  e.addConnector(s2);
+  e.saveSnapshot();
+  const E0 = e.calculateTelemetry().totalEnergy;
+  let maxErr = 0, maxDE = 0;
+  run(e, 12, (eng) => {
+    const t = eng.simulationTime;
+    const x = (b.position.x - 700) / PPM, y = -(b.position.y - 450) / PPM;
+    maxErr = Math.max(maxErr, Math.abs(x - A * Math.sin(wx * t + delta)), Math.abs(y - B * Math.sin(wy * t)));
+    maxDE = Math.max(maxDE, Math.abs(eng.calculateTelemetry().totalEnergy - E0));
+  });
+  check(G, "Trayectoria x(t), y(t) durante 12 s", "x = A·sen(ω_x t + δ), y = B·sen(ω_y t)", 0, maxErr, 0.002, "abs");
+  check(G, "Energía ½k_x x² + ½k_y y² + ½mv²", "se conserva", E0, E0 + maxDE, 0.001);
+  // La fuerza es independiente por eje: desplazar sólo en x no produce fuerza en y
+  b.position.set(700 + 0.9 * PPM, 450);
+  s2.update(DT, PPM);
+  check(G, "F_y con la masa desplazada sólo en x", "F_y = −k_y·y = 0", 0, Math.abs(s2.fy), 1e-9, "abs");
+  check(G, "F_x con x = 0.9 m", "F_x = −k_x·x", -kx * 0.9, s2.fx, 1e-9);
 }
 
 /* ================================ INFORME ================================ */

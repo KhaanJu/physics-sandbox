@@ -352,6 +352,9 @@ export function computeForceBreakdown(engine, node) {
       }
       const f = -c.stiffness * (len - c.restLength) / ppm; // + aleja del otro extremo
       springSum.add(Vector2D.mult(dir, f));
+    } else if (c.type === "spring2d") {
+      // Resorte 2D: fuerzas independientes por eje (en N, ejes de pantalla)
+      springSum.add(new Vector2D(-c.kx * (node.position.x - other.position.x) / ppm, -c.ky * (node.position.y - other.position.y) / ppm));
     } else if (c.type === "damper") {
       const d = Vector2D.sub(node.position, other.position);
       const len = d.mag();

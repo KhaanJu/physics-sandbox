@@ -61,6 +61,78 @@ export class Damper {
 }
 
 /**
+ * Resorte 2D (oscilador armónico bidimensional): une un centro fijo con una masa y la atrae con
+ * fuerzas independientes en cada eje, F_x = −k_x·Δx y F_y = −k_y·Δy. Equivale a dos pares de resortes
+ * perpendiculares cuyos extremos se deslizan sobre las guías de un marco, de modo que cada par sólo
+ * empuja en su eje. Con k_x ≠ k_y la masa dibuja figuras de Lissajous.
+ */
+export class Spring2D {
+  constructor(nodeA, nodeB, options = {}) {
+    this.id = options.id || generateId("spring2d");
+    this.type = "spring2d";
+    this.nodeA = nodeA; // centro (posición de equilibrio)
+    this.nodeB = nodeB; // masa
+    this.kx = options.kx !== undefined ? options.kx : 20; // N/m
+    this.ky = options.ky !== undefined ? options.ky : 20; // N/m
+    // Semilado del marco (px): crece si la masa se aleja más que él
+    const d0 = Math.max(Math.abs(nodeB.position.x - nodeA.position.x), Math.abs(nodeB.position.y - nodeA.position.y));
+    this.frame = options.frame || Math.max(120, Math.round(d0 * 1.45));
+    this.dx = 0; // m (+ derecha)
+    this.dy = 0; // m (+ arriba)
+    this.fx = 0; // N
+    this.fy = 0; // N
+    // La masa guarda un rastro largo para que la figura de Lissajous se vea completa
+    if (!nodeB.trailSpan) nodeB.trailSpan = 24;
+    if (!nodeB.trailMax) nodeB.trailMax = 2400;
+    this.isHovered = false;
+  }
+
+  setKx(k) { this.kx = Math.max(0.1, k); }
+  setKy(k) { this.ky = Math.max(0.1, k); }
+
+  /** Energía elástica ½k_x·Δx² + ½k_y·Δy² (J) */
+  energy(ppm = 100) {
+    const dx = (this.nodeB.position.x - this.nodeA.position.x) / ppm;
+    const dy = (this.nodeB.position.y - this.nodeA.position.y) / ppm;
+    return 0.5 * this.kx * dx * dx + 0.5 * this.ky * dy * dy;
+  }
+
+  update(dt, ppm = 100) {
+    const dxPx = this.nodeB.position.x - this.nodeA.position.x;
+    const dyPx = this.nodeB.position.y - this.nodeA.position.y;
+    this.dx = dxPx / ppm;
+    this.dy = -dyPx / ppm;
+    this.fx = -this.kx * this.dx;
+    this.fy = -this.ky * this.dy;
+    // Fuerza en unidades de simulación (px): F_px = F_N · ppm; eje Y de pantalla hacia abajo
+    const f = new Vector2D(this.fx * ppm, -this.fy * ppm);
+    this.nodeB.applyForce(f);
+    this.nodeA.applyForce(Vector2D.mult(f, -1));
+    const need = Math.max(Math.abs(dxPx), Math.abs(dyPx)) + 30;
+    if (need > this.frame) this.frame = Math.ceil(need);
+  }
+
+  /** Puntos de anclaje de los cuatro resortes sobre las guías del marco */
+  framePoints() {
+    const c = this.nodeA.position, m = this.nodeB.position, S = this.frame;
+    return {
+      left: new Vector2D(c.x - S, m.y), right: new Vector2D(c.x + S, m.y),
+      top: new Vector2D(m.x, c.y - S), bottom: new Vector2D(m.x, c.y + S)
+    };
+  }
+
+  isPointNear(point, tolerance = 12) {
+    const m = this.nodeB.position;
+    const p = this.framePoints();
+    const c = this.nodeA.position, S = this.frame;
+    const segs = [[p.left, m], [p.right, m], [p.top, m], [p.bottom, m],
+      [{ x: c.x - S, y: c.y - S }, { x: c.x + S, y: c.y - S }], [{ x: c.x + S, y: c.y - S }, { x: c.x + S, y: c.y + S }],
+      [{ x: c.x + S, y: c.y + S }, { x: c.x - S, y: c.y + S }], [{ x: c.x - S, y: c.y + S }, { x: c.x - S, y: c.y - S }]];
+    return segs.some(([a, b]) => distPointToSegment(point, a, b) <= tolerance);
+  }
+}
+
+/**
  * Nodo estático genérico (masa infinita) reutilizado por la carga fija y el astro central
  */
 class StaticNodeBase {

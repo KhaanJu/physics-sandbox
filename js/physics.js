@@ -319,6 +319,9 @@ export class PhysicsEngine {
       connectors: this.connectors.map((c) => ({
         connector: c,
         stiffness: c.stiffness,
+        kx: c.kx,
+        ky: c.ky,
+        frame: c.frame,
         restLength: c.restLength !== undefined ? c.restLength : 0,
         length: c.length !== undefined ? c.length : 0,
         lockX: !!c.lockX,
@@ -419,6 +422,11 @@ export class PhysicsEngine {
           item.connector.lockY = !!item.lockY;
           item.connector.lockedXVal = item.lockedXVal;
           item.connector.lockedYVal = item.lockedYVal;
+        }
+        if (item.connector.type === "spring2d") {
+          if (item.kx !== undefined) item.connector.kx = item.kx;
+          if (item.ky !== undefined) item.connector.ky = item.ky;
+          if (item.frame) item.connector.frame = item.frame;
         }
       }
     }
@@ -1000,7 +1008,7 @@ export class PhysicsEngine {
         this.trails.set(node, pts);
       }
       pts.push({ x: node.position.x, y: node.position.y, t: this.simulationTime });
-      if (pts.length > this.maxTrailPoints) pts.shift();
+      while (pts.length > (node.trailMax || this.maxTrailPoints)) pts.shift();
     }
 
     // Hoja infinita: lo que se pierde en el vacío se elimina para que no siga interactuando
@@ -1380,7 +1388,7 @@ export class PhysicsEngine {
     let bestD = Infinity;
     for (let i = this.connectors.length - 1; i >= 0; i--) {
       const conn = this.connectors[i];
-      const twoNode = conn.nodeA && conn.nodeB && !(conn.pulleyNodes && conn.pulleyNodes.length) && conn.type !== "pulley_rope";
+      const twoNode = conn.nodeA && conn.nodeB && !(conn.pulleyNodes && conn.pulleyNodes.length) && conn.type !== "pulley_rope" && conn.type !== "spring2d";
       let d;
       if (twoNode) {
         const a = conn.nodeA.position;
@@ -1445,6 +1453,8 @@ export class PhysicsEngine {
       if (conn.type === "spring") {
         const elongM = (conn.currentLength - conn.restLength) / ppm;
         elasticEnergy += 0.5 * conn.stiffness * elongM * elongM;
+      } else if (conn.type === "spring2d") {
+        elasticEnergy += conn.energy(ppm);
       }
     }
 

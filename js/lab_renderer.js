@@ -78,6 +78,83 @@ function fixed(v, d = 2) {
 
 Object.assign(Renderer.prototype, {
   /**
+   * Resorte 2D: marco con cuatro guías; en cada una se desliza el extremo de un resorte,
+   * de modo que los resortes horizontales sólo empujan en x (k_x) y los verticales en y (k_y)
+   */
+  drawSpring2D(conn, isHovered = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const c = conn.nodeA.position, S = conn.frame;
+    const col = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.save();
+    // Marco y guías
+    ctx.strokeStyle = col;
+    ctx.lineWidth = isHovered ? 2 : 1.4;
+    ctx.strokeRect(c.x - S, c.y - S, 2 * S, 2 * S);
+    ctx.lineWidth = 0.8;
+    ctx.globalAlpha = 0.55;
+    ctx.strokeRect(c.x - S + 5, c.y - S + 5, 2 * S - 10, 2 * S - 10);
+    ctx.globalAlpha = 1;
+    // Ejes de equilibrio
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = "#9a9a94";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(c.x - S, c.y); ctx.lineTo(c.x + S, c.y);
+    ctx.moveTo(c.x, c.y - S); ctx.lineTo(c.x, c.y + S);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    // Cuatro resortes desde las guías hasta la masa
+    const p = conn.framePoints();
+    const m = conn.nodeB.position;
+    const r = conn.nodeB.radius || 0;
+    const toward = (from) => {
+      const d = Vector2D.sub(m, from);
+      const L = d.mag();
+      return L > r + 2 ? Vector2D.add(from, Vector2D.mult(d, (L - r) / L)) : null;
+    };
+    for (const [key, k] of [["left", conn.kx], ["right", conn.kx], ["top", conn.ky], ["bottom", conn.ky]]) {
+      const a = p[key];
+      const b = toward(a);
+      const inner = Vector2D.add(a, new Vector2D(key === "left" ? 5 : key === "right" ? -5 : 0, key === "top" ? 5 : key === "bottom" ? -5 : 0));
+      if (b) this.drawSpring(inner, b, { coils: Math.max(7, Math.min(16, Math.round(6 + k / 5))), amplitude: 6, leadLength: 10 }, isHovered, isDeleteMode);
+      // Corredera sobre la guía
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.2;
+      const horiz = key === "top" || key === "bottom";
+      ctx.fillRect(inner.x - (horiz ? 6 : 3) - (key === "left" ? 2 : key === "right" ? -2 : 0), inner.y - (horiz ? 3 : 6) - (key === "top" ? 2 : key === "bottom" ? -2 : 0), horiz ? 12 : 6, horiz ? 6 : 12);
+      ctx.strokeRect(inner.x - (horiz ? 6 : 3) - (key === "left" ? 2 : key === "right" ? -2 : 0), inner.y - (horiz ? 3 : 6) - (key === "top" ? 2 : key === "bottom" ? -2 : 0), horiz ? 12 : 6, horiz ? 6 : 12);
+      ctx.restore();
+    }
+    if (isHovered) {
+      labelBox(ctx, c.x + S + 6, c.y - S, [`k_x = ${conn.kx.toFixed(1)} N/m`, `k_y = ${conn.ky.toFixed(1)} N/m`], { color: col });
+    }
+  },
+
+  /** Centro (equilibrio) de un resorte 2D */
+  drawSpring2DCenter(node, isHovered = false, isSelected = false, isDeleteMode = false) {
+    const ctx = this.ctx;
+    const c = node.position;
+    ctx.save();
+    ctx.strokeStyle = isDeleteMode && isHovered ? this.accentDeleteColor : this.strokeColor;
+    ctx.lineWidth = isHovered || isSelected ? 2 : 1.3;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 5, 0, Math.PI * 2);
+    ctx.moveTo(c.x - 9, c.y); ctx.lineTo(c.x + 9, c.y);
+    ctx.moveTo(c.x, c.y - 9); ctx.lineTo(c.x, c.y + 9);
+    ctx.stroke();
+    if (isSelected) {
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 12, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  /**
    * Amortiguador viscoso (dashpot): cilindro con aceite y pistón
    */
   drawDamper(p1, p2, damper, isHovered = false, isDeleteMode = false) {
@@ -464,7 +541,7 @@ Object.assign(Renderer.prototype, {
     if (gate.period !== null) parts.push(`T = ${fixed(gate.period, 3)} s`);
     else if (gate.crossings.length) parts.push(`t = ${fixed(gate.crossings[gate.crossings.length - 1].t, 3)} s`);
     const lines = [parts.length ? parts.join(" · ") : "—"];
-    labelBox(ctx, anchorPt.x + 4, anchorPt.y - 8, lines, { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#111111" });
+    labelBox(ctx, anchorPt.x + 4, anchorPt.y - 8, lines, { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#111111", fixed: true });
     ctx.restore();
   },
 
@@ -512,7 +589,7 @@ Object.assign(Renderer.prototype, {
     const dyM = -d.y / ppm;
     const mid = Vector2D.mult(Vector2D.add(ruler.p1, ruler.p2), 0.5);
     void dxM; void dyM;
-    labelBox(ctx, mid.x + 8, mid.y + 8, [`${(len / ppm).toFixed(3)} m`], { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#5d4600" });
+    labelBox(ctx, mid.x + 8, mid.y + 8, [`${(len / ppm).toFixed(3)} m`], { color: isDeleteMode && isHovered ? this.accentDeleteColor : "#5d4600", fixed: true });
     ctx.restore();
   },
 
@@ -725,7 +802,8 @@ Object.assign(Renderer.prototype, {
       if (!engine.nodes.includes(node) || pts.length < 2) continue;
       if (!this.trailVisible(node, viz)) continue;
       ctx.lineWidth = 1.3;
-      const alphaOf = (t) => Math.max(0.08, 0.6 * (1 - Math.min(1, (tNow - t) / span)));
+      const sp = node.trailSpan || span; // figuras de Lissajous: rastro largo para ver la curva completa
+      const alphaOf = (t) => Math.max(0.08, 0.6 * (1 - Math.min(1, (tNow - t) / sp)));
       // Segmentos agrupados por tramos de opacidad (eficiente y con degradado temporal)
       const chunk = 12;
       for (let i = 1; i < pts.length; i += chunk) {
