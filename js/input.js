@@ -6,14 +6,14 @@
 
 import { Vector2D } from "./vector.js";
 import { Body, Anchor, Spring, Rod, Rope, Slider, MotorizedSlider, Pulley, PulleyRope } from "./entities.js";
-import { Damper, Spring2D, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler, UniformEField, UniformBField } from "./lab_entities.js";
+import { Damper, PointCharge, Attractor, Launcher, FluidTank, Photogate, Ruler, UniformEField, UniformBField } from "./lab_entities.js";
 import { WaveString, RippleTank } from "./lab_waves.js";
 import { ParallelPlateCapacitor } from "./lab_capacitor.js";
 
 /** Herramientas que crean un objeto con un solo clic */
 export const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"];
 /** Herramientas que conectan dos nodos */
-export const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper", "spring2d"];
+export const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper"];
 
 export class InputController {
   constructor(canvas, engine, onToolChangeCallback, renderer = null) {
@@ -192,7 +192,6 @@ export class InputController {
       case "rod":
       case "rope":
       case "damper":
-      case "spring2d":
       case "pulley_rope":
         c.classList.add(this.hoveredNode ? "cursor-pointer" : "cursor-crosshair");
         break;
@@ -725,7 +724,7 @@ export class InputController {
       }
 
       // 4. Herramienta: CONECTAR RESORTE O VARILLA RÍGIDA (2 nodos)
-      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper" || this.activeTool === "spring2d") {
+      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper") {
         if (!this.selectedNodeA) {
           // Paso 1: Seleccionar nodo A
           if (targetNode) {
@@ -770,12 +769,6 @@ export class InputController {
             } else if (this.activeTool === "damper") {
               newConn = new Damper(this.selectedNodeA, targetNode, { coefficient: 4.0 });
               if (!this.engine.addConnector(newConn)) newConn = null;
-            } else if (this.activeTool === "spring2d") {
-              // Centro = el nodo fijo (si lo hay); la masa oscila alrededor de él
-              let center = this.selectedNodeA, mass = targetNode;
-              if (!center.isStatic && mass.isStatic) [center, mass] = [mass, center];
-              newConn = mass.isStatic ? null : new Spring2D(center, mass, { kx: 20, ky: 20 });
-              if (newConn && !this.engine.addConnector(newConn)) newConn = null;
             }
             this.triggerSceneModified();
             this.selectedNodeA = null;

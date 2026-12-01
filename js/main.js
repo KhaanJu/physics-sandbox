@@ -486,7 +486,6 @@ class PhysicsSandboxApp {
           capacitor: "Capacitor",
           spring: "Resorte",
           damper: "Amortiguador",
-          spring2d: "Oscilador de Lissajous",
           rod: "Varilla",
           rope: "Cuerda"
         };

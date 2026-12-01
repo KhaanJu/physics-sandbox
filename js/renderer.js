@@ -1653,8 +1653,6 @@ export class Renderer {
       this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 10, amplitude: 10 });
     } else if (type === "damper") {
       this.drawDamper(endpoints.p1, endpoints.p2, null, false, false);
-    } else if (type === "spring2d") {
-      this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 8, amplitude: 8 });
     } else if (type === "rod") {
       this.drawRod(endpoints.p1, endpoints.p2, { isDashed: true });
     } else if (type === "rope") {

@@ -7,7 +7,7 @@
  */
 
 import { EXPERIMENTS, WELCOME_GUIDE, AREAS } from "./experiments.js";
-import { FLUID_PRESETS, K_COULOMB, G_NEWTON } from "./lab_entities.js";
+import { FLUID_PRESETS, K_COULOMB, G_NEWTON, LISSAJOUS_FNS } from "./lab_entities.js";
 import { GraphPanel } from "./graph.js";
 import { FEATURES } from "./features.js";
 import { METER_RANGES } from "./lab_capacitor.js";
@@ -718,69 +718,127 @@ function initLabInspector(app) {
   // ---- Amortiguador ----
   bindRange("slider-insp-damper-c", "damper", (d, v) => d.setCoefficient(v));
 
-  // ---- Resorte 2D (figuras de Lissajous): x = A·sen(ω_x t + δ), y = B·sen(ω_y t) ----
-  // Cualquier cambio de ω_x, ω_y, δ, A o B vuelve a empezar la figura desde t = 0 (y sigue corriendo si corría)
+  // ---- Oscilador de Lissajous: x = A·fx(ω_x t + δ), y = B·fy(ω_y t) ----
+  // Cualquier cambio vuelve a empezar la figura desde t = 0 (y sigue corriendo si corría)
   const releaseS2D = (c) => {
     const m = c.nodeB, ppm = engine.pixelsPerMeter;
     const A = c.ampX !== undefined ? c.ampX : 1.2;
     const B = c.ampY !== undefined ? c.ampY : 1.2;
-    const d = c.phase || 0;
-    const wx = Math.sqrt(c.kx / m.mass), wy = Math.sqrt(c.ky / m.mass);
     const wasRunning = !engine.isPaused;
     app.pauseSimulation();
-    // t = 0: x = A·sen δ, v_x = A·ω_x·cos δ; y = 0, v_y = B·ω_y (eje Y hacia arriba)
-    m.position.set(c.nodeA.position.x + A * Math.sin(d) * ppm, c.nodeA.position.y);
+    c.frame = Math.max(120, Math.round(Math.max(A, B) * ppm + 40));
+    // cos u = sen(u + π/2): en forma seno, φ_x = δ (+ π/2 si fx = cos) y φ_y = 0 (+ π/2 si fy = cos)
+    const wx = Math.sqrt(c.kx / m.mass), wy = Math.sqrt(c.ky / m.mass);
+    const px = (c.phase || 0) + LISSAJOUS_FNS[c.fnX].shift;
+    const py = LISSAJOUS_FNS[c.fnY].shift;
+    m.position.set(c.nodeA.position.x + A * Math.sin(px) * ppm, c.nodeA.position.y - B * Math.sin(py) * ppm);
     if (m.prevPosition) m.prevPosition.copy(m.position);
-    const vx = A * wx * Math.cos(d), vy = B * wy;
+    const vx = A * wx * Math.cos(px), vy = B * wy * Math.cos(py);
     const v = Math.hypot(vx, vy);
     m.v0Speed = v < 1e-9 ? 0 : v;
     m.v0Angle = Math.atan2(vy, vx) * 180 / Math.PI;
     m.velocity.set(0, 0);
-    c.frame = Math.max(120, Math.round(Math.max(A, B) * ppm + 40));
     engine.saveSnapshot();
     if (engine.trails && engine.trails.clear) engine.trails.clear();
     app.doResetState();
     app.updateInspectorValues(c);
     if (wasRunning) app.playForward();
   };
+  const s2d = () => { const c = ent(); return c && c.type === "spring2d" ? c : null; };
+  const s2dChange = (fn) => { const c = s2d(); if (!c) return; fn(c); app.hasModifiedSetup = true; releaseS2D(c); };
   const s2dRange = (id, fn) => {
     const el = $(id);
-    if (!el) return;
-    el.addEventListener("input", (ev) => {
-      const c = ent();
-      if (!c || c.type !== "spring2d") return;
-      fn(c, parseFloat(ev.target.value));
-      app.hasModifiedSetup = true;
-      releaseS2D(c);
-    });
+    if (el) el.addEventListener("input", (ev) => s2dChange((c) => fn(c, parseFloat(ev.target.value))));
   };
+  const setW = (c, wx, wy) => { c.setKx(c.nodeB.mass * wx * wx); c.setKy(c.nodeB.mass * wy * wy); };
+  const wOf = (c) => [Math.sqrt(c.kx / c.nodeB.mass), Math.sqrt(c.ky / c.nodeB.mass)];
   s2dRange("slider-insp-s2d-wx", (c, w) => c.setKx(c.nodeB.mass * w * w));
   s2dRange("slider-insp-s2d-wy", (c, w) => c.setKy(c.nodeB.mass * w * w));
   s2dRange("slider-insp-s2d-delta", (c, v) => (c.phase = v * Math.PI));
   s2dRange("slider-insp-s2d-ax", (c, v) => (c.ampX = v));
   s2dRange("slider-insp-s2d-ay", (c, v) => (c.ampY = v));
-  document.querySelectorAll("#inspector-s2d-ratio .preset-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const c = ent();
-      if (!c || c.type !== "spring2d") return;
-      const p = +btn.dataset.p, q = +btn.dataset.q;
-      c.setKy(c.kx * (q / p) * (q / p)); // ω_y = ω_x·q/p
-      releaseS2D(c);
+  // Función de cada eje: sen o cos (las armónicas)
+  for (const [id, key] of [["inspector-s2d-fx", "fnX"], ["inspector-s2d-fy", "fnY"]]) {
+    document.querySelectorAll(`#${id} .preset-btn`).forEach((btn) => {
+      btn.addEventListener("click", () => s2dChange((c) => (c[key] = btn.dataset.fn)));
     });
+  }
+  // Relación p : q con botones −/+: ω_y = ω_x·q/p (si se sale del rango, se ajusta ω_x)
+  document.querySelectorAll(".s2d-step-btn").forEach((btn) => {
+    btn.addEventListener("click", () => s2dChange((c) => {
+      const [wx, wy] = wOf(c);
+      let [p, q] = s2dRatioOf(c) || [Math.max(1, Math.round(wx)), Math.max(1, Math.round(wy))];
+      if (btn.dataset.k === "p") p = Math.min(9, Math.max(1, p + +btn.dataset.d));
+      else q = Math.min(9, Math.max(1, q + +btn.dataset.d));
+      let nx = wx, ny = wx * q / p;
+      if (ny > 8) { ny = 8; nx = 8 * p / q; }
+      if (ny < 0.5) { ny = 0.5; nx = 0.5 * p / q; }
+      nx = Math.min(8, Math.max(0.5, nx));
+      ny = nx * q / p;
+      setW(c, nx, ny);
+      c.ratio = [p, q]; // se muestran los números elegidos (3 : 3 no salta a 1 : 1)
+    }));
   });
-  document.querySelectorAll("#inspector-s2d-phase .preset-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const c = ent();
-      if (!c || c.type !== "spring2d") return;
-      c.phase = parseFloat(btn.dataset.phi) * Math.PI;
-      releaseS2D(c);
+  // Dial del desfase: marcas cada π/12, rótulos cada π/4 (un toque los elige), arrastre con pasos de π/24
+  const ticks = $("s2d-dial-ticks");
+  if (ticks && !ticks.childElementCount) {
+    const NS = "http://www.w3.org/2000/svg";
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12, major = i % 3 === 0;
+      const l = document.createElementNS(NS, "line");
+      const r1 = major ? 37 : 40;
+      l.setAttribute("x1", (70 + r1 * Math.cos(a)).toFixed(2)); l.setAttribute("y1", (70 - r1 * Math.sin(a)).toFixed(2));
+      l.setAttribute("x2", (70 + 44 * Math.cos(a)).toFixed(2)); l.setAttribute("y2", (70 - 44 * Math.sin(a)).toFixed(2));
+      l.setAttribute("class", "s2d-dial-tick" + (major ? " major" : ""));
+      ticks.appendChild(l);
+      if (major) {
+        const u = i / 12;
+        const t = document.createElementNS(NS, "text");
+        t.setAttribute("x", (70 + 58 * Math.cos(a)).toFixed(2)); t.setAttribute("y", (70 - 58 * Math.sin(a)).toFixed(2));
+        t.setAttribute("class", "s2d-dial-label");
+        t.dataset.u = String(u);
+        t.textContent = s2dPiText(u * Math.PI);
+        t.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); s2dChange((c) => (c.phase = u * Math.PI)); });
+        ticks.appendChild(t);
+      }
+    }
+  }
+  const dial = $("s2d-dial");
+  if (dial) {
+    const angleAt = (ev) => {
+      const r = dial.getBoundingClientRect();
+      const x = ev.clientX - (r.left + r.width / 2), y = ev.clientY - (r.top + r.height / 2);
+      let a = Math.atan2(-y, x);
+      if (a < 0) a += S2D_TAU;
+      const step = Math.PI / 24;
+      return (Math.round(a / step) * step) % S2D_TAU;
+    };
+    let dragging = false;
+    const apply = (ev) => {
+      const a = angleAt(ev);
+      const c = s2d();
+      if (c && Math.abs((c.phase || 0) - a) > 1e-9) s2dChange((cc) => (cc.phase = a));
+    };
+    dial.addEventListener("pointerdown", (ev) => { dragging = true; dial.setPointerCapture(ev.pointerId); apply(ev); });
+    dial.addEventListener("pointermove", (ev) => { if (dragging) apply(ev); });
+    const stop = () => { dragging = false; };
+    dial.addEventListener("pointerup", stop);
+    dial.addEventListener("pointercancel", stop);
+    dial.addEventListener("keydown", (ev) => {
+      const step = ev.shiftKey ? Math.PI / 4 : Math.PI / 24;
+      let d = 0;
+      if (ev.key === "ArrowRight" || ev.key === "ArrowUp") d = step;
+      else if (ev.key === "ArrowLeft" || ev.key === "ArrowDown") d = -step;
+      if (!d) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      s2dChange((c) => (c.phase = (((c.phase || 0) + d) % S2D_TAU + S2D_TAU) % S2D_TAU));
     });
-  });
+  }
   const relBtn = $("btn-insp-s2d-release");
-  if (relBtn) relBtn.addEventListener("click", () => {
-    const c = ent();
-    if (c && c.type === "spring2d") releaseS2D(c);
-  });
+  if (relBtn) relBtn.addEventListener("click", () => { const c = s2d(); if (c) releaseS2D(c); });
+  // Al cambiar de idioma se rehacen las ecuaciones (sen ↔ sin)
+  if (typeof I18N !== "undefined" && I18N.onChange) I18N.onChange(() => { const c = s2d(); if (c) app.updateInspectorValues(c); });
 
   // ---- Carga fija ----
   bindRange("slider-insp-fcharge", "charge", (q, v) => (q.charge = v));
@@ -1041,6 +1099,99 @@ function setVal(id, v) {
   if (el && document.activeElement !== el) el.value = v;
 }
 
+/* ---------- Oscilador de Lissajous: textos, relación, dial y vista previa ---------- */
+const S2D_TAU = 2 * Math.PI;
+const s2dFnName = (k) => (k === "sin" && typeof I18N !== "undefined" && I18N.lang === "en" ? "sin" : LISSAJOUS_FNS[k].label);
+/** δ en múltiplos de π: fracción exacta (π/4, 3π/2…) o decimal */
+function s2dPiText(d) {
+  const u = Math.round((d / Math.PI) * 1e6) / 1e6;
+  if (Math.abs(u) < 1e-9) return "0";
+  for (const den of [1, 2, 3, 4, 6, 8, 12, 24]) {
+    const num = u * den;
+    if (Math.abs(num - Math.round(num)) < 1e-6) {
+      const n = Math.round(num);
+      const g = (a, b) => (b ? g(b, a % b) : a);
+      const k = g(Math.abs(n), den), N = n / k, D = den / k;
+      return `${N === 1 ? "" : N}π${D === 1 ? "" : "/" + D}`;
+    }
+  }
+  return `${u.toFixed(3)}π`;
+}
+/** Relación ω_x : ω_y como fracción p : q (q ≤ 9) si es casi exacta */
+function s2dFraction(r) {
+  for (let q = 1; q <= 9; q++) {
+    const p = Math.round(r * q);
+    if (p >= 1 && p <= 9 && Math.abs(p / q - r) < 0.004 * r) {
+      const g = (a, b) => (b ? g(b, a % b) : a);
+      const d = g(p, q);
+      return [p / d, q / d];
+    }
+  }
+  return null;
+}
+/** p : q que se muestra: el elegido con los botones si sigue valiendo, o la fracción reducida */
+function s2dRatioOf(c) {
+  const r = Math.sqrt(c.kx / c.ky);
+  if (c.ratio && Math.abs(c.ratio[0] / c.ratio[1] - r) < 0.004 * r) return c.ratio;
+  return s2dFraction(r);
+}
+/** Periodo de la figura completa (s) o null si la relación es irracional */
+function s2dFigurePeriod(c) {
+  const m = c.nodeB.mass;
+  const wx = Math.sqrt(c.kx / m), wy = Math.sqrt(c.ky / m);
+  const Tx = LISSAJOUS_FNS[c.fnX].period / wx, Ty = LISSAJOUS_FNS[c.fnY].period / wy;
+  const fr = s2dFraction(Ty / Tx); // T = a·Tx = b·Ty
+  return fr ? fr[0] * Tx : null;
+}
+/** Dibuja la curva teórica completa en la vista previa del inspector, con la posición actual */
+function drawS2DPreview(c) {
+  const cv = document.getElementById("s2d-preview");
+  if (!cv || !cv.offsetParent) return;
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, pad = 16;
+  ctx.clearRect(0, 0, W, H);
+  const { lx, ly } = c.limits();
+  const sx = (W - 2 * pad) / (2 * Math.max(lx, 1e-6)), sy = (H - 2 * pad) / (2 * Math.max(ly, 1e-6));
+  const sc = Math.min(sx, sy);
+  const X = (x) => W / 2 + x * sc, Y = (y) => H / 2 - y * sc;
+  // Rectángulo ±límites y ejes
+  ctx.strokeStyle = "#d6d6d0"; ctx.lineWidth = 1;
+  ctx.strokeRect(X(-lx), Y(ly), 2 * lx * sc, 2 * ly * sc);
+  ctx.setLineDash([3, 4]);
+  ctx.beginPath(); ctx.moveTo(X(-lx), H / 2); ctx.lineTo(X(lx), H / 2); ctx.moveTo(W / 2, Y(ly)); ctx.lineTo(W / 2, Y(-ly)); ctx.stroke();
+  ctx.setLineDash([]);
+  // Curva teórica: una figura completa (o varias vueltas si es abierta)
+  const m = c.nodeB.mass;
+  const wx = Math.sqrt(c.kx / m), wy = Math.sqrt(c.ky / m);
+  const Tfig = s2dFigurePeriod(c) || 8 * Math.max(LISSAJOUS_FNS[c.fnX].period / wx, LISSAJOUS_FNS[c.fnY].period / wy);
+  const N = 2400;
+  ctx.strokeStyle = "#1565c0"; ctx.lineWidth = 2;
+  ctx.beginPath();
+  let pen = false;
+  for (let i = 0; i <= N; i++) {
+    const p = c.theoretical((Tfig * i) / N);
+    const ok = isFinite(p.x) && isFinite(p.y);
+    if (!ok) { pen = false; continue; }
+    if (pen) ctx.lineTo(X(p.x), Y(p.y)); else ctx.moveTo(X(p.x), Y(p.y));
+    pen = true;
+  }
+  ctx.stroke();
+  // Posición actual de la masa
+  ctx.fillStyle = "#111111";
+  ctx.beginPath(); ctx.arc(X(c.dx || 0), Y(c.dy || 0), 5, 0, S2D_TAU); ctx.fill();
+}
+/** Coloca la aguja del dial en el ángulo δ (0 a la derecha, sentido antihorario) */
+function setS2DDial(d) {
+  const hand = document.getElementById("s2d-dial-hand"), knob = document.getElementById("s2d-dial-knob");
+  if (!hand || !knob) return;
+  const x = 70 + 44 * Math.cos(d), y = 70 - 44 * Math.sin(d);
+  hand.setAttribute("x2", x.toFixed(2)); hand.setAttribute("y2", y.toFixed(2));
+  knob.setAttribute("cx", x.toFixed(2)); knob.setAttribute("cy", y.toFixed(2));
+  const t = document.getElementById("s2d-dial-text");
+  if (t) t.textContent = s2dPiText(d);
+  document.querySelectorAll(".s2d-dial-label").forEach((l) => l.classList.toggle("active", Math.abs(parseFloat(l.dataset.u) * Math.PI - d) < 1e-6));
+}
+
 function fx(v, d = 2) {
   return v === null || v === undefined || !isFinite(v) ? "—" : v.toFixed(d);
 }
@@ -1078,31 +1229,36 @@ function updateLabInspectorValues(app, e) {
       setVal("slider-insp-s2d-wy", wy);
       setText("val-insp-s2d-wy", `${wy.toFixed(2)} rad/s`);
       setVal("slider-insp-s2d-delta", d / Math.PI);
+      setText("val-insp-s2d-delta", `${s2dPiText(d)} (${((d * 180) / Math.PI).toFixed(1)}°)`);
+      setS2DDial(d);
       setVal("slider-insp-s2d-ax", A);
       setText("val-insp-s2d-ax", `${A.toFixed(2)} m`);
       setVal("slider-insp-s2d-ay", B);
       setText("val-insp-s2d-ay", `${B.toFixed(2)} m`);
-      // δ en múltiplos de π (fracción si es exacta) y en grados
-      const u = d / Math.PI;
-      const named = { 0: "0", 0.25: "π/4", 0.5: "π/2", 0.75: "3π/4", 1: "π", 1.25: "5π/4", 1.5: "3π/2", 1.75: "7π/4", 2: "2π" }[Math.round(u * 1e6) / 1e6];
-      setText("val-insp-s2d-delta", `${named || u.toFixed(3) + "π"} (${(u * 180).toFixed(0)}°)`);
-      // Razón de frecuencias como fracción p : q (q ≤ 8) si es casi exacta
-      const r = wx / wy;
-      let frac = null;
-      for (let q = 1; q <= 8 && !frac; q++) {
-        const p = Math.round(r * q);
-        if (p >= 1 && Math.abs(p / q - r) < 0.004 * r) frac = [p, q];
-      }
-      if (frac) { const g = (a, b) => (b ? g(b, a % b) : a); const dd = g(frac[0], frac[1]); frac = [frac[0] / dd, frac[1] / dd]; }
-      setText("val-insp-s2d-ratio", frac ? `${frac[0]} : ${frac[1]}` : `${r.toFixed(3)} (irracional)`);
-      document.querySelectorAll("#inspector-s2d-ratio .preset-btn").forEach((b) => b.classList.toggle("active", !!frac && +b.dataset.p === frac[0] && +b.dataset.q === frac[1]));
-      document.querySelectorAll("#inspector-s2d-phase .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.phi) * Math.PI - d) < 1e-6));
-      setText("val-insp-s2d-fig", frac ? `cerrada (${frac[0]} : ${frac[1]})` : "abierta (no se repite)");
+      // Ecuaciones con los valores actuales
+      const ph = d ? ` + ${s2dPiText(d)}` : "";
+      setText("s2d-eq-x", `x = ${A.toFixed(2)}·${s2dFnName(e.fnX)}(${wx.toFixed(2)}t${ph})`);
+      setText("s2d-eq-y", `y = ${B.toFixed(2)}·${s2dFnName(e.fnY)}(${wy.toFixed(2)}t)`);
+      document.querySelectorAll("#inspector-s2d-fx .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.fn === e.fnX));
+      document.querySelectorAll("#inspector-s2d-fy .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.fn === e.fnY));
+      // Relación de frecuencias p : q y figura
+      const frac = s2dRatioOf(e);
+      setText("s2d-p", frac ? String(frac[0]) : "—");
+      setText("s2d-q", frac ? String(frac[1]) : "—");
+      setText("val-insp-s2d-ratio", frac ? "cerrada" : `${(wx / wy).toFixed(3)} · abierta`);
+      document.querySelectorAll(".s2d-step-btn").forEach((b) => {
+        const v = frac ? frac[b.dataset.k === "p" ? 0 : 1] : 1;
+        b.disabled = !!frac && ((+b.dataset.d < 0 && v <= 1) || (+b.dataset.d > 0 && v >= 9));
+      });
+      const Tf = s2dFigurePeriod(e);
+      const red = s2dFraction(wx / wy);
+      setText("val-insp-s2d-fig", red ? `cerrada (${red[0]} : ${red[1]})` : "abierta (no se repite)");
+      setText("val-insp-s2d-T", Tf ? `${Tf.toFixed(3)} s` : "—");
       setText("val-insp-s2d-ba", A > 0 ? (B / A).toFixed(2) : "—");
       setText("val-insp-s2d-kx", `${e.kx.toFixed(2)} N/m`);
       setText("val-insp-s2d-ky", `${e.ky.toFixed(2)} N/m`);
       setText("val-insp-s2d-pos", `${fx(e.dx)} m, ${fx(e.dy)} m`);
-      setText("val-insp-s2d-e", `${fx(e.energy(ppm))} J`);
+      drawS2DPreview(e);
       break;
     }
     case "damper":

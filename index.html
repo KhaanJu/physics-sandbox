@@ -15,7 +15,7 @@
   <meta property="og:locale" content="es_ES">
   <meta name="twitter:card" content="summary">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=lab45">
+  <link rel="stylesheet" href="style.css?v=lab48">
 </head>
 <body>
 
@@ -341,48 +341,73 @@
         </div>
       </div>
 
-      <!-- 7b. Editor del oscilador de Lissajous (figuras de Lissajous): x = A·sen(ω_x t + δ), y = B·sen(ω_y t) -->
+      <!-- 7b. Editor del oscilador de Lissajous: x = A·fx(ω_x t + δ), y = B·fy(ω_y t), con fx, fy ∈ {sen, cos} -->
       <div class="inspector-props is-hidden" id="inspector-sec-spring2d">
-        <div class="s2d-eq"><span>x = A·sen(ω<sub>x</sub>t + δ)</span><span>y = B·sen(ω<sub>y</sub>t)</span></div>
+        <div class="s2d-eq" aria-live="polite"><span id="s2d-eq-x">x = A·sen(ω<sub>x</sub>t + δ)</span><span id="s2d-eq-y">y = B·sen(ω<sub>y</sub>t)</span></div>
+        <canvas id="s2d-preview" class="s2d-preview" width="480" height="260" aria-label="Vista previa de la figura"></canvas>
+
+        <div class="control-group">
+          <div class="control-label"><span>Función de x</span></div>
+          <div class="rf-seg rf-seg-2 s2d-fn" id="inspector-s2d-fx" role="group">
+            <button type="button" class="preset-btn" data-fn="sin">sen</button>
+            <button type="button" class="preset-btn" data-fn="cos">cos</button>
+          </div>
+          <div class="control-label s2d-gap"><span>Función de y</span></div>
+          <div class="rf-seg rf-seg-2 s2d-fn" id="inspector-s2d-fy" role="group">
+            <button type="button" class="preset-btn" data-fn="sin">sen</button>
+            <button type="button" class="preset-btn" data-fn="cos">cos</button>
+          </div>
+        </div>
+
         <div class="control-group">
           <div class="control-label">
             <span>Frecuencia <span class="param-sym">ω<sub>x</sub></span></span>
             <span class="param-val" id="val-insp-s2d-wx">2.00 rad/s</span>
           </div>
-          <input type="range" id="slider-insp-s2d-wx" min="0.5" max="8" step="0.05" value="2">
+          <input type="range" id="slider-insp-s2d-wx" min="0.5" max="8" step="any" value="2">
         </div>
         <div class="control-group">
           <div class="control-label">
             <span>Frecuencia <span class="param-sym">ω<sub>y</sub></span></span>
             <span class="param-val" id="val-insp-s2d-wy">3.00 rad/s</span>
           </div>
-          <input type="range" id="slider-insp-s2d-wy" min="0.5" max="8" step="0.05" value="3">
+          <input type="range" id="slider-insp-s2d-wy" min="0.5" max="8" step="any" value="3">
         </div>
         <div class="control-group">
-          <div class="control-label"><span>Relación ω<sub>x</sub> : ω<sub>y</sub></span><span class="param-val" id="val-insp-s2d-ratio">2 : 3</span></div>
-          <div class="timescale-presets s2d-presets" id="inspector-s2d-ratio">
-            <button type="button" class="preset-btn" data-p="1" data-q="1" title="Ajusta ω_y para ω_x : ω_y = 1 : 1">1:1</button>
-            <button type="button" class="preset-btn" data-p="1" data-q="2" title="Ajusta ω_y para ω_x : ω_y = 1 : 2">1:2</button>
-            <button type="button" class="preset-btn" data-p="2" data-q="3" title="Ajusta ω_y para ω_x : ω_y = 2 : 3">2:3</button>
-            <button type="button" class="preset-btn" data-p="3" data-q="4" title="Ajusta ω_y para ω_x : ω_y = 3 : 4">3:4</button>
-            <button type="button" class="preset-btn" data-p="3" data-q="5" title="Ajusta ω_y para ω_x : ω_y = 3 : 5">3:5</button>
+          <div class="control-label"><span>Relación ω<sub>x</sub> : ω<sub>y</sub></span><span class="param-val" id="val-insp-s2d-ratio">cerrada</span></div>
+          <div class="s2d-ratio" role="group" aria-label="Relación de frecuencias">
+            <div class="s2d-step">
+              <button type="button" class="s2d-step-btn" data-k="p" data-d="-1" aria-label="Restar 1 a p">−</button>
+              <span class="s2d-step-val" id="s2d-p">2</span>
+              <button type="button" class="s2d-step-btn" data-k="p" data-d="1" aria-label="Sumar 1 a p">+</button>
+            </div>
+            <span class="s2d-colon">:</span>
+            <div class="s2d-step">
+              <button type="button" class="s2d-step-btn" data-k="q" data-d="-1" aria-label="Restar 1 a q">−</button>
+              <span class="s2d-step-val" id="s2d-q">3</span>
+              <button type="button" class="s2d-step-btn" data-k="q" data-d="1" aria-label="Sumar 1 a q">+</button>
+            </div>
           </div>
+          <div class="s2d-hint">Ajusta ω<sub>y</sub> = ω<sub>x</sub>·q/p. Con las barras de ω se obtienen relaciones irracionales (figura abierta).</div>
         </div>
+
         <div class="control-group">
           <div class="control-label">
             <span>Desfase <span class="param-sym">δ</span></span>
             <span class="param-val" id="val-insp-s2d-delta">π/4</span>
           </div>
-          <input type="range" id="slider-insp-s2d-delta" min="0" max="2" step="0.0125" value="0.25" aria-label="Desfase en múltiplos de π">
-          <div class="timescale-presets s2d-presets s2d-presets-6" id="inspector-s2d-phase">
-            <button type="button" class="preset-btn" data-phi="0">0</button>
-            <button type="button" class="preset-btn" data-phi="0.25">π/4</button>
-            <button type="button" class="preset-btn" data-phi="0.5">π/2</button>
-            <button type="button" class="preset-btn" data-phi="0.75">3π/4</button>
-            <button type="button" class="preset-btn" data-phi="1">π</button>
-            <button type="button" class="preset-btn" data-phi="1.5">3π/2</button>
+          <div class="s2d-dial-wrap">
+            <svg class="s2d-dial" id="s2d-dial" viewBox="0 0 140 140" role="slider" aria-label="Desfase δ" tabindex="0">
+              <circle cx="70" cy="70" r="44" class="s2d-dial-ring"/>
+              <g id="s2d-dial-ticks"></g>
+              <line id="s2d-dial-hand" x1="70" y1="70" x2="114" y2="70" class="s2d-dial-hand"/>
+              <circle id="s2d-dial-knob" cx="114" cy="70" r="6" class="s2d-dial-knob"/>
+              <text x="70" y="74" class="s2d-dial-center" id="s2d-dial-text">π/4</text>
+            </svg>
           </div>
+          <input type="range" id="slider-insp-s2d-delta" min="0" max="2" step="0.0125" value="0.25" aria-label="Desfase en múltiplos de π">
         </div>
+
         <div class="control-group">
           <div class="control-label">
             <span>Amplitud <span class="param-sym">A</span> (ancho)</span>
@@ -400,11 +425,11 @@
         <button type="button" class="schematic-btn btn-clear-full" id="btn-insp-s2d-release" title="Vuelve a empezar la figura desde t = 0 con estos parámetros">↺ Empezar la figura de nuevo</button>
         <div class="inspector-telemetry-mini">
           <div class="mini-row"><span>Figura:</span> <span id="val-insp-s2d-fig">—</span></div>
+          <div class="mini-row"><span>Periodo de la figura:</span> <span id="val-insp-s2d-T">—</span></div>
           <div class="mini-row"><span>Proporción B/A:</span> <span id="val-insp-s2d-ba">—</span></div>
           <div class="mini-row"><span>k_x = m·ω_x²:</span> <span id="val-insp-s2d-kx">—</span></div>
           <div class="mini-row"><span>k_y = m·ω_y²:</span> <span id="val-insp-s2d-ky">—</span></div>
           <div class="mini-row"><span>Posición (x, y):</span> <span id="val-insp-s2d-pos">—</span></div>
-          <div class="mini-row"><span>Energía elástica:</span> <span id="val-insp-s2d-e">—</span></div>
         </div>
       </div>
 
@@ -829,9 +854,6 @@
           </button>
           <button class="dropdown-item" data-tool="damper" type="button" title="Une dos nodos: amortiguador viscoso">
             <span class="item-icon">⫴</span><span class="item-text">Amortiguador</span>
-          </button>
-          <button class="dropdown-item" data-tool="spring2d" type="button" title="Une un soporte (centro) con una masa mediante resortes independientes en x y en y: dibuja figuras de Lissajous">
-            <span class="item-icon">⌗</span><span class="item-text">Oscilador de Lissajous</span>
           </button>
           <button class="dropdown-item" data-tool="rod" type="button" title="Une dos nodos a distancia fija">
             <span class="item-icon">━</span><span class="item-text">Varilla Rígida</span>
@@ -1407,6 +1429,6 @@
     <span class="coord-tag">Y:</span> <span id="cursor-coord-y">+0.00 m</span>
   </div>
 
-  <script src="bundle.js?v=lab45"></script>
+  <script src="bundle.js?v=lab48"></script>
 </body>
 </html>

@@ -322,6 +322,8 @@ export class PhysicsEngine {
         kx: c.kx,
         ky: c.ky,
         frame: c.frame,
+        fnX: c.fnX,
+        fnY: c.fnY,
         restLength: c.restLength !== undefined ? c.restLength : 0,
         length: c.length !== undefined ? c.length : 0,
         lockX: !!c.lockX,
@@ -427,6 +429,8 @@ export class PhysicsEngine {
           if (item.kx !== undefined) item.connector.kx = item.kx;
           if (item.ky !== undefined) item.connector.ky = item.ky;
           if (item.frame) item.connector.frame = item.frame;
+          if (item.fnX) item.connector.fnX = item.fnX;
+          if (item.fnY) item.connector.fnY = item.fnY;
         }
       }
     }

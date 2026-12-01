@@ -664,6 +664,49 @@ for (const [T, mu] of [[20, 0.05], [5, 0.2]]) {
   check(G, "F_x con x = 0.9 m", "F_x = −k_x·x", -kx * 0.9, s2.fx, 1e-9);
 }
 
+/* ========== LISSAJOUS: cos (armónico) y tan (trayectoria impuesta) ========== */
+{
+  const G = "Lissajous: funciones de cada eje";
+  // x = A·cos(ω_x t + δ) es un movimiento real de los resortes (forma seno con fase δ + π/2)
+  {
+    const e = engineWith({ g: 0, e: 1, mu: 0, collisions: false });
+    const m = 1, kx = 4, ky = 16, A = 1.0, B = 0.8, delta = Math.PI / 3;
+    const wx = Math.sqrt(kx / m), wy = Math.sqrt(ky / m), px = delta + Math.PI / 2;
+    const c0 = new Anchor({ position: new Vector2D(700, 450) });
+    const vx0 = A * wx * Math.cos(px), vy0 = B * wy;
+    const b = new Body({ position: new Vector2D(700 + A * Math.sin(px) * PPM, 450), mass: m, radius: 12, v0Speed: Math.hypot(vx0, vy0), v0Angle: Math.atan2(vy0, vx0) * 180 / Math.PI });
+    e.addNode(c0); e.addNode(b);
+    const s2 = new Spring2D(c0, b, { kx, ky, fnX: "cos", fnY: "sin" });
+    s2.ampX = A; s2.ampY = B; s2.phase = delta;
+    e.addConnector(s2); e.saveSnapshot();
+    let maxErr = 0;
+    run(e, 8, (eng) => {
+      const th = s2.theoretical(eng.simulationTime);
+      maxErr = Math.max(maxErr, Math.abs((b.position.x - 700) / PPM - th.x), Math.abs(-(b.position.y - 450) / PPM - th.y));
+    });
+    check(G, "x = A·cos(ω_x t + δ), y = B·sen(ω_y t) durante 8 s", "cos u = sen(u + π/2)", 0, maxErr, 0.002, "abs");
+  }
+  // Con fx = sen y fy = cos la masa también sigue la fórmula (la función se elige en cada eje)
+  {
+    const e = engineWith({ g: 0, e: 1, mu: 0, collisions: false });
+    const m = 1, kx = 9, ky = 4, A = 0.9, B = 1.1;
+    const wx = Math.sqrt(kx / m), wy = Math.sqrt(ky / m), py = Math.PI / 2;
+    const c0 = new Anchor({ position: new Vector2D(700, 450) });
+    const vx0 = A * wx, vy0 = B * wy * Math.cos(py);
+    const b = new Body({ position: new Vector2D(700, 450 - B * Math.sin(py) * PPM), mass: m, radius: 12, v0Speed: Math.hypot(vx0, vy0), v0Angle: Math.atan2(vy0, vx0) * 180 / Math.PI });
+    e.addNode(c0); e.addNode(b);
+    const s2 = new Spring2D(c0, b, { kx, ky, fnX: "sin", fnY: "cos" });
+    s2.ampX = A; s2.ampY = B; s2.phase = 0;
+    e.addConnector(s2); e.saveSnapshot();
+    let maxErr = 0;
+    run(e, 8, (eng) => {
+      const th = s2.theoretical(eng.simulationTime);
+      maxErr = Math.max(maxErr, Math.abs((b.position.x - 700) / PPM - th.x), Math.abs(-(b.position.y - 450) / PPM - th.y));
+    });
+    check(G, "x = A·sen(ω_x t), y = B·cos(ω_y t) durante 8 s", "cos u = sen(u + π/2)", 0, maxErr, 0.002, "abs");
+  }
+}
+
 /* ================================ INFORME ================================ */
 const groups = [...new Set(results.map((r) => r.group))];
 let fails = 0;

@@ -1168,7 +1168,33 @@ const I18N_EN = {
   "Oscilador de Lissajous": "Lissajous oscillator",
   "Oscilador de Lissajous {$}": "Lissajous oscillator {$}",
   "{$} oscilador{$} de Lissajous": "{$} Lissajous oscillator{$}",
-  "Une un soporte (centro) con una masa mediante resortes independientes en x y en y: dibuja figuras de Lissajous": "Joins an anchor (center) to a mass with independent springs in x and y: draws Lissajous figures"
+  "Une un soporte (centro) con una masa mediante resortes independientes en x y en y: dibuja figuras de Lissajous": "Joins an anchor (center) to a mass with independent springs in x and y: draws Lissajous figures",
+  "cos u = sen(u + π/2)": "cos u = sin(u + π/2)",
+  "Función de x": "Function of x",
+  "Función de y": "Function of y",
+  "sen": "sin",
+  "cerrada": "closed",
+  "{$} · abierta": "{$} · open",
+  "Ajusta ω": "Sets ω",
+  "·q/p. Con las barras de ω se obtienen relaciones irracionales (figura abierta).": "·q/p. Use the ω sliders for irrational ratios (open figure).",
+  "Periodo de la figura:": "Figure period:",
+  "Vista previa de la figura": "Figure preview",
+  "Relación de frecuencias": "Frequency ratio",
+  "Restar 1 a p": "Subtract 1 from p",
+  "Sumar 1 a p": "Add 1 to p",
+  "Restar 1 a q": "Subtract 1 from q",
+  "Sumar 1 a q": "Add 1 to q",
+  "Desfase δ": "Phase shift δ",
+  "constante": "constant",
+  "Generar figuras de Lissajous x(t) = A·f(ω_x t + δ), y(t) = B·g(ω_y t) eligiendo seno o coseno en cada eje y controlando las frecuencias ω_x y ω_y, el desfase δ y las amplitudes A y B.": "Generate Lissajous figures x(t) = A·f(ω_x t + δ), y(t) = B·g(ω_y t) by choosing sine or cosine on each axis and controlling the frequencies ω_x and ω_y, the phase shift δ and the amplitudes A and B.",
+  "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x y los verticales sólo en y, así que cada eje es un oscilador armónico independiente con ω = √(k/m). Su movimiento sólo puede ser una función armónica: seno o coseno, que son el mismo movimiento desfasado un cuarto de vuelta (cos u = sen(u + π/2)); por eso elegir coseno en x equivale a sumar π/2 al desfase. Frecuencias: la relación ω_x/ω_y determina la forma y el número de lóbulos; si es racional (p/q) la figura se cierra y se repite, y si es irracional nunca se cierra y va llenando el rectángulo. La figura toca p veces cada borde lateral y q veces el superior y el inferior (ω_x : ω_y = p : q). Desfase δ (entre 0 y 2π): controla la orientación y el aparente giro de la curva; con 1:1 y seno en ambos ejes, δ = 0 da una recta, δ = π/2 una elipse con los ejes alineados (circunferencia si A = B) y valores intermedios elipses inclinadas. Con algunos desfases la curva se recorre de ida y vuelta y queda abierta (por ejemplo 2:3 con δ = π/2). Amplitudes: A y B fijan el ancho y el alto; basta su proporción B/A para cambiar la forma. La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.": "The mass is attached to two pairs of perpendicular springs whose ends slide along the frame's guides: the horizontal ones only push along x and the vertical ones only along y, so each axis is an independent harmonic oscillator with ω = √(k/m). Its motion can only be a harmonic function: sine or cosine, which are the same motion shifted by a quarter turn (cos u = sin(u + π/2)); that is why choosing cosine on x is the same as adding π/2 to the phase shift. Frequencies: the ratio ω_x/ω_y sets the shape and the number of lobes; if it is rational (p/q) the figure closes and repeats, and if it is irrational it never closes and gradually fills the rectangle. The figure touches each side edge p times and the top and bottom edges q times (ω_x : ω_y = p : q). Phase shift δ (between 0 and 2π): controls the orientation and the apparent rotation of the curve; with 1:1 and sine on both axes, δ = 0 gives a straight line, δ = π/2 an ellipse aligned with the axes (a circle if A = B), and values in between give tilted ellipses. For some phase shifts the curve retraces itself and stays open (for example 2:3 with δ = π/2). Amplitudes: A and B set the width and the height; changing just their ratio B/A changes the shape. The energy ½k_x·x² + ½k_y·y² + ½m·v² is conserved.",
+  "x(t) = A·f(ω_x t + δ),  f ∈ {sen, cos}": "x(t) = A·f(ω_x t + δ),  f ∈ {sin, cos}",
+  "y(t) = B·g(ω_y t),  g ∈ {sen, cos}": "y(t) = B·g(ω_y t),  g ∈ {sin, cos}",
+  "Pulsa reproducir: con seno en ambos ejes, ω_x : ω_y = 2 : 3 y δ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.": "Press play: with sine on both axes, ω_x : ω_y = 2 : 3 and δ = π/4 a closed figure appears that touches each side twice and the top and bottom three times.",
+  "Doble clic en el marco: elige seno o coseno en cada eje y mueve ω_x, ω_y, δ, A o B; la vista previa y la figura cambian al instante.": "Double-click the frame: choose sine or cosine on each axis and move ω_x, ω_y, δ, A or B; the preview and the figure change instantly.",
+  "Con 1:1 gira el dial de δ de 0 a 2π: recta, elipses inclinadas, circunferencia (A = B, δ = π/2) y de nuevo recta.": "With 1:1 turn the δ dial from 0 to 2π: straight line, tilted ellipses, circle (A = B, δ = π/2) and back to a straight line.",
+  "Cambia seno por coseno en x: es la misma figura que con δ aumentado en π/2.": "Swap sine for cosine on x: you get the same figure as with δ increased by π/2.",
+  "Mueve ω_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra.": "Nudge ω_y slightly off the exact ratio: the figure slowly rotates and never closes."
 };
 
 
@@ -3582,6 +3608,12 @@ class Damper {
  * perpendiculares cuyos extremos se deslizan sobre las guías de un marco, de modo que cada par sólo
  * empuja en su eje. Con k_x ≠ k_y la masa dibuja figuras de Lissajous.
  */
+/** Funciones de cada eje de la figura de Lissajous: sólo las armónicas (las que producen los resortes) */
+const LISSAJOUS_FNS = {
+  sin: { f: Math.sin, d: (u) => Math.cos(u), period: 2 * Math.PI, label: "sen", shift: 0 },
+  cos: { f: Math.cos, d: (u) => -Math.sin(u), period: 2 * Math.PI, label: "cos", shift: Math.PI / 2 } // cos u = sen(u + π/2)
+};
+
 class Spring2D {
   constructor(nodeA, nodeB, options = {}) {
     this.id = options.id || generateId("spring2d");
@@ -3593,6 +3625,9 @@ class Spring2D {
     // Semilado del marco (px): crece si la masa se aleja más que él
     const d0 = Math.max(Math.abs(nodeB.position.x - nodeA.position.x), Math.abs(nodeB.position.y - nodeA.position.y));
     this.frame = options.frame || Math.max(120, Math.round(d0 * 1.45));
+    // Función de cada eje: x = A·fx(ω_x t + δ), y = B·fy(ω_y t), con fx, fy ∈ {sen, cos}
+    this.fnX = options.fnX === "cos" ? "cos" : "sin";
+    this.fnY = options.fnY === "cos" ? "cos" : "sin";
     this.dx = 0; // m (+ derecha)
     this.dy = 0; // m (+ arriba)
     this.fx = 0; // N
@@ -3601,6 +3636,21 @@ class Spring2D {
     if (!nodeB.trailSpan) nodeB.trailSpan = 24;
     if (!nodeB.trailMax) nodeB.trailMax = 2400;
     this.isHovered = false;
+  }
+
+  /** Semiancho y semialto de la figura (m): las amplitudes A y B */
+  limits() {
+    return { lx: this.ampX !== undefined ? this.ampX : 1.2, ly: this.ampY !== undefined ? this.ampY : 1.2 };
+  }
+
+  /** Coordenadas teóricas (m, eje Y hacia arriba) y velocidad en el instante t */
+  theoretical(t) {
+    const m = this.nodeB.mass;
+    const wx = Math.sqrt(this.kx / m), wy = Math.sqrt(this.ky / m);
+    const A = this.ampX !== undefined ? this.ampX : 1.2, B = this.ampY !== undefined ? this.ampY : 1.2;
+    const FX = LISSAJOUS_FNS[this.fnX], FY = LISSAJOUS_FNS[this.fnY];
+    const ux = wx * t + (this.phase || 0), uy = wy * t;
+    return { x: A * FX.f(ux), y: B * FY.f(uy), vx: A * wx * FX.d(ux), vy: B * wy * FY.d(uy) };
   }
 
   setKx(k) { this.kx = Math.max(0.1, k); }
@@ -3624,7 +3674,7 @@ class Spring2D {
     const f = new Vector2D(this.fx * ppm, -this.fy * ppm);
     this.nodeB.applyForce(f);
     this.nodeA.applyForce(Vector2D.mult(f, -1));
-    const need = Math.max(Math.abs(dxPx), Math.abs(dyPx)) + 30;
+    const need = Math.max(Math.abs(dxPx), Math.abs(dyPx)) + 30; // el marco crece si la masa se sale
     if (need > this.frame) this.frame = Math.ceil(need);
   }
 
@@ -6381,6 +6431,8 @@ class PhysicsEngine {
         kx: c.kx,
         ky: c.ky,
         frame: c.frame,
+        fnX: c.fnX,
+        fnY: c.fnY,
         restLength: c.restLength !== undefined ? c.restLength : 0,
         length: c.length !== undefined ? c.length : 0,
         lockX: !!c.lockX,
@@ -6486,6 +6538,8 @@ class PhysicsEngine {
           if (item.kx !== undefined) item.connector.kx = item.kx;
           if (item.ky !== undefined) item.connector.ky = item.ky;
           if (item.frame) item.connector.frame = item.frame;
+          if (item.fnX) item.connector.fnX = item.fnX;
+          if (item.fnY) item.connector.fnY = item.fnY;
         }
       }
     }
@@ -9475,8 +9529,6 @@ class Renderer {
       this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 10, amplitude: 10 });
     } else if (type === "damper") {
       this.drawDamper(endpoints.p1, endpoints.p2, null, false, false);
-    } else if (type === "spring2d") {
-      this.drawSpring(endpoints.p1, endpoints.p2, { isDashed: true, coils: 8, amplitude: 8 });
     } else if (type === "rod") {
       this.drawRod(endpoints.p1, endpoints.p2, { isDashed: true });
     } else if (type === "rope") {
@@ -12309,7 +12361,7 @@ Object.assign(Renderer.prototype, {
 /** Herramientas que crean un objeto con un solo clic */
 const PLACEMENT_TOOLS = ["anchor", "mass", "slider", "motorized_slider", "pulley", "mobile_pulley", "charged_mass", "particle", "fixed_charge", "attractor", "fluid", "efield", "bfield", "string", "ripple", "launcher", "photogate", "ruler", "capacitor"];
 /** Herramientas que conectan dos nodos */
-const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper", "spring2d"];
+const CONNECTOR_TOOLS = ["spring", "rod", "rope", "damper"];
 
 class InputController {
   constructor(canvas, engine, onToolChangeCallback, renderer = null) {
@@ -12488,7 +12540,6 @@ class InputController {
       case "rod":
       case "rope":
       case "damper":
-      case "spring2d":
       case "pulley_rope":
         c.classList.add(this.hoveredNode ? "cursor-pointer" : "cursor-crosshair");
         break;
@@ -13021,7 +13072,7 @@ class InputController {
       }
 
       // 4. Herramienta: CONECTAR RESORTE O VARILLA RÍGIDA (2 nodos)
-      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper" || this.activeTool === "spring2d") {
+      if (this.activeTool === "spring" || this.activeTool === "rod" || this.activeTool === "damper") {
         if (!this.selectedNodeA) {
           // Paso 1: Seleccionar nodo A
           if (targetNode) {
@@ -13066,12 +13117,6 @@ class InputController {
             } else if (this.activeTool === "damper") {
               newConn = new Damper(this.selectedNodeA, targetNode, { coefficient: 4.0 });
               if (!this.engine.addConnector(newConn)) newConn = null;
-            } else if (this.activeTool === "spring2d") {
-              // Centro = el nodo fijo (si lo hay); la masa oscila alrededor de él
-              let center = this.selectedNodeA, mass = targetNode;
-              if (!center.isStatic && mass.isStatic) [center, mass] = [mass, center];
-              newConn = mass.isStatic ? null : new Spring2D(center, mass, { kx: 20, ky: 20 });
-              if (newConn && !this.engine.addConnector(newConn)) newConn = null;
             }
             this.triggerSceneModified();
             this.selectedNodeA = null;
@@ -16608,7 +16653,7 @@ const EXPERIMENTS = [
         mass: m, radius: 14, label: "m", showTrail: true,
         v0Speed: Math.hypot(vx0, vy0), v0Angle: Math.atan2(vy0, vx0) * 180 / Math.PI
       });
-      const spring = new Spring2D(center, ball, { kx: m * wx * wx, ky: m * wy * wy, frame: 160 });
+      const spring = new Spring2D(center, ball, { kx: m * wx * wx, ky: m * wy * wy, frame: 160, fnX: "sin", fnY: "sin" });
       spring.ampX = A; spring.ampY = B; spring.phase = delta;
       engine.addNode(center);
       engine.addNode(ball);
@@ -16640,39 +16685,42 @@ const EXPERIMENTS = [
       return { center, ball, spring, monitor };
     },
     guide: {
-      objetivo: "Generar cualquier figura de Lissajous x(t) = A·sen(ω_x t + δ), y(t) = B·sen(ω_y t) controlando sus cuatro parámetros esenciales: las frecuencias ω_x y ω_y, el desfase δ y las amplitudes A y B.",
-      teoria: "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x y los verticales sólo en y, así que cada eje es un oscilador armónico independiente con ω = √(k/m). Frecuencias: la relación ω_x/ω_y determina la forma y el número de lóbulos; si es racional (p/q) la figura se cierra y se repite, y si es irracional nunca se cierra y va llenando el rectángulo. La figura toca p veces cada borde lateral y q veces el superior y el inferior. Desfase δ (entre 0 y 2π): controla la orientación y el aparente giro de la curva; con 1:1, δ = 0 da una recta, δ = π/2 una elipse con los ejes alineados (circunferencia si A = B) y valores intermedios elipses inclinadas. Con algunos desfases la curva se recorre de ida y vuelta y queda abierta (por ejemplo 2:3 con δ = π/2). Amplitudes: A y B fijan el ancho y el alto; basta su proporción B/A para cambiar la forma. La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.",
-      ecuaciones: ["x(t) = A·sen(ω_x t + δ)", "y(t) = B·sen(ω_y t)", "ω_x/ω_y = p/q racional ⇒ figura cerrada", "ω = √(k/m)  ⇒  k = m·ω²"],
+      objetivo: "Generar figuras de Lissajous x(t) = A·f(ω_x t + δ), y(t) = B·g(ω_y t) eligiendo seno o coseno en cada eje y controlando las frecuencias ω_x y ω_y, el desfase δ y las amplitudes A y B.",
+      teoria: "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x y los verticales sólo en y, así que cada eje es un oscilador armónico independiente con ω = √(k/m). Su movimiento sólo puede ser una función armónica: seno o coseno, que son el mismo movimiento desfasado un cuarto de vuelta (cos u = sen(u + π/2)); por eso elegir coseno en x equivale a sumar π/2 al desfase. Frecuencias: la relación ω_x/ω_y determina la forma y el número de lóbulos; si es racional (p/q) la figura se cierra y se repite, y si es irracional nunca se cierra y va llenando el rectángulo. La figura toca p veces cada borde lateral y q veces el superior y el inferior (ω_x : ω_y = p : q). Desfase δ (entre 0 y 2π): controla la orientación y el aparente giro de la curva; con 1:1 y seno en ambos ejes, δ = 0 da una recta, δ = π/2 una elipse con los ejes alineados (circunferencia si A = B) y valores intermedios elipses inclinadas. Con algunos desfases la curva se recorre de ida y vuelta y queda abierta (por ejemplo 2:3 con δ = π/2). Amplitudes: A y B fijan el ancho y el alto; basta su proporción B/A para cambiar la forma. La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.",
+      ecuaciones: ["x(t) = A·f(ω_x t + δ),  f ∈ {sen, cos}", "y(t) = B·g(ω_y t),  g ∈ {sen, cos}", "cos u = sen(u + π/2)", "ω_x/ω_y = p/q racional ⇒ figura cerrada", "ω = √(k/m)  ⇒  k = m·ω²"],
       pasos: [
-        "Pulsa reproducir: con ω_x : ω_y = 2 : 3 y δ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.",
-        "Doble clic en el marco: mueve ω_x, ω_y, δ, A o B; la figura vuelve a empezar al instante con los nuevos valores.",
-        "Con 1:1 recorre δ de 0 a 2π: recta, elipses inclinadas, circunferencia (A = B, δ = π/2) y de nuevo recta.",
-        "Mueve ω_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra (relación irracional).",
-        "Cambia sólo B/A: la figura se estira o se aplana sin cambiar sus lóbulos.",
+        "Pulsa reproducir: con seno en ambos ejes, ω_x : ω_y = 2 : 3 y δ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.",
+        "Doble clic en el marco: elige seno o coseno en cada eje y mueve ω_x, ω_y, δ, A o B; la vista previa y la figura cambian al instante.",
+        "Con 1:1 gira el dial de δ de 0 a 2π: recta, elipses inclinadas, circunferencia (A = B, δ = π/2) y de nuevo recta.",
+        "Cambia seno por coseno en x: es la misma figura que con δ aumentado en π/2.",
+        "Mueve ω_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra.",
         "Abre la gráfica con X = posición x e Y = posición y para obtener la figura como datos."
       ],
       live(engine, ctx) {
         const m = ctx.ball.mass, sp = ctx.spring, d = ctx.monitor.data;
         const wx = Math.sqrt(sp.kx / m), wy = Math.sqrt(sp.ky / m);
+        const wait = "midiendo…";
         const per = (list) => (list && list.length >= 2 ? (list[list.length - 1] - list[0]) / (list.length - 1) : null);
-        const Tx = per(d.tx), Ty = per(d.ty);
-        const wxM = Tx ? 2 * Math.PI / Tx : null, wyM = Ty ? 2 * Math.PI / Ty : null;
+        const TxM = per(d.tx), TyM = per(d.ty);
+        const wxM = TxM ? 2 * Math.PI / TxM : null, wyM = TyM ? 2 * Math.PI / TyM : null;
         const TAU = 2 * Math.PI;
-        const dTheo = (((sp.phase || 0) % TAU) + TAU) % TAU;
+        const wrap = (v) => ((v % TAU) + TAU) % TAU;
+        const dTheo = wrap(sp.phase || 0);
         let dMeas = null;
-        if (wxM !== null && d.txFirst !== undefined) {
-          dMeas = (((-wxM * d.txFirst) % TAU) + TAU) % TAU;
+        if (wxM !== null && wyM !== null && d.txFirst !== undefined && d.tyFirst !== undefined) {
+          // Fase de cada eje en forma seno (paso ascendente por cero): φ = −ω·t₀; δ = (φ_x − φ_fx) − (φ_y − φ_fy)
+          const offX = LISSAJOUS_FNS[sp.fnX].shift, offY = LISSAJOUS_FNS[sp.fnY].shift;
+          dMeas = wrap((-wxM * d.txFirst - offX) - (-wyM * d.tyFirst - offY));
           if (Math.abs(dMeas - dTheo) > Math.PI) dMeas += dMeas < dTheo ? TAU : -TAU; // 2π ≡ 0
         }
         const tel = engine.calculateTelemetry();
-        const wait = "midiendo…";
         return [
           { label: "Frecuencia ω_x", theo: fmt(wx, "rad/s", 3), meas: wxM !== null ? fmt(wxM, "rad/s", 3) : wait },
           { label: "Frecuencia ω_y", theo: fmt(wy, "rad/s", 3), meas: wyM !== null ? fmt(wyM, "rad/s", 3) : wait },
           { label: "Relación ω_x / ω_y", theo: fmt(wx / wy, "", 3), meas: wxM !== null && wyM !== null ? fmt(wxM / wyM, "", 3) : wait },
           { label: "Desfase δ (× π rad)", theo: fmt(dTheo / Math.PI, "π", 3), meas: dMeas !== null ? fmt(dMeas / Math.PI, "π", 3) : wait },
-          { label: "Amplitud A (ancho)", theo: fmt(sp.ampX, "m", 3), meas: Tx !== null ? fmt(d.ax, "m", 3) : wait },
-          { label: "Amplitud B (alto)", theo: fmt(sp.ampY, "m", 3), meas: Ty !== null ? fmt(d.ay, "m", 3) : wait },
+          { label: "Amplitud A (ancho)", theo: fmt(sp.ampX, "m", 3), meas: TxM !== null ? fmt(d.ax, "m", 3) : wait },
+          { label: "Amplitud B (alto)", theo: fmt(sp.ampY, "m", 3), meas: TyM !== null ? fmt(d.ay, "m", 3) : wait },
           { label: "Energía mecánica (se conserva)", theo: "constante", meas: fmt(tel.totalEnergy, "J", 3) }
         ];
       }
@@ -18218,69 +18266,127 @@ function initLabInspector(app) {
   // ---- Amortiguador ----
   bindRange("slider-insp-damper-c", "damper", (d, v) => d.setCoefficient(v));
 
-  // ---- Resorte 2D (figuras de Lissajous): x = A·sen(ω_x t + δ), y = B·sen(ω_y t) ----
-  // Cualquier cambio de ω_x, ω_y, δ, A o B vuelve a empezar la figura desde t = 0 (y sigue corriendo si corría)
+  // ---- Oscilador de Lissajous: x = A·fx(ω_x t + δ), y = B·fy(ω_y t) ----
+  // Cualquier cambio vuelve a empezar la figura desde t = 0 (y sigue corriendo si corría)
   const releaseS2D = (c) => {
     const m = c.nodeB, ppm = engine.pixelsPerMeter;
     const A = c.ampX !== undefined ? c.ampX : 1.2;
     const B = c.ampY !== undefined ? c.ampY : 1.2;
-    const d = c.phase || 0;
-    const wx = Math.sqrt(c.kx / m.mass), wy = Math.sqrt(c.ky / m.mass);
     const wasRunning = !engine.isPaused;
     app.pauseSimulation();
-    // t = 0: x = A·sen δ, v_x = A·ω_x·cos δ; y = 0, v_y = B·ω_y (eje Y hacia arriba)
-    m.position.set(c.nodeA.position.x + A * Math.sin(d) * ppm, c.nodeA.position.y);
+    c.frame = Math.max(120, Math.round(Math.max(A, B) * ppm + 40));
+    // cos u = sen(u + π/2): en forma seno, φ_x = δ (+ π/2 si fx = cos) y φ_y = 0 (+ π/2 si fy = cos)
+    const wx = Math.sqrt(c.kx / m.mass), wy = Math.sqrt(c.ky / m.mass);
+    const px = (c.phase || 0) + LISSAJOUS_FNS[c.fnX].shift;
+    const py = LISSAJOUS_FNS[c.fnY].shift;
+    m.position.set(c.nodeA.position.x + A * Math.sin(px) * ppm, c.nodeA.position.y - B * Math.sin(py) * ppm);
     if (m.prevPosition) m.prevPosition.copy(m.position);
-    const vx = A * wx * Math.cos(d), vy = B * wy;
+    const vx = A * wx * Math.cos(px), vy = B * wy * Math.cos(py);
     const v = Math.hypot(vx, vy);
     m.v0Speed = v < 1e-9 ? 0 : v;
     m.v0Angle = Math.atan2(vy, vx) * 180 / Math.PI;
     m.velocity.set(0, 0);
-    c.frame = Math.max(120, Math.round(Math.max(A, B) * ppm + 40));
     engine.saveSnapshot();
     if (engine.trails && engine.trails.clear) engine.trails.clear();
     app.doResetState();
     app.updateInspectorValues(c);
     if (wasRunning) app.playForward();
   };
+  const s2d = () => { const c = ent(); return c && c.type === "spring2d" ? c : null; };
+  const s2dChange = (fn) => { const c = s2d(); if (!c) return; fn(c); app.hasModifiedSetup = true; releaseS2D(c); };
   const s2dRange = (id, fn) => {
     const el = $(id);
-    if (!el) return;
-    el.addEventListener("input", (ev) => {
-      const c = ent();
-      if (!c || c.type !== "spring2d") return;
-      fn(c, parseFloat(ev.target.value));
-      app.hasModifiedSetup = true;
-      releaseS2D(c);
-    });
+    if (el) el.addEventListener("input", (ev) => s2dChange((c) => fn(c, parseFloat(ev.target.value))));
   };
+  const setW = (c, wx, wy) => { c.setKx(c.nodeB.mass * wx * wx); c.setKy(c.nodeB.mass * wy * wy); };
+  const wOf = (c) => [Math.sqrt(c.kx / c.nodeB.mass), Math.sqrt(c.ky / c.nodeB.mass)];
   s2dRange("slider-insp-s2d-wx", (c, w) => c.setKx(c.nodeB.mass * w * w));
   s2dRange("slider-insp-s2d-wy", (c, w) => c.setKy(c.nodeB.mass * w * w));
   s2dRange("slider-insp-s2d-delta", (c, v) => (c.phase = v * Math.PI));
   s2dRange("slider-insp-s2d-ax", (c, v) => (c.ampX = v));
   s2dRange("slider-insp-s2d-ay", (c, v) => (c.ampY = v));
-  document.querySelectorAll("#inspector-s2d-ratio .preset-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const c = ent();
-      if (!c || c.type !== "spring2d") return;
-      const p = +btn.dataset.p, q = +btn.dataset.q;
-      c.setKy(c.kx * (q / p) * (q / p)); // ω_y = ω_x·q/p
-      releaseS2D(c);
+  // Función de cada eje: sen o cos (las armónicas)
+  for (const [id, key] of [["inspector-s2d-fx", "fnX"], ["inspector-s2d-fy", "fnY"]]) {
+    document.querySelectorAll(`#${id} .preset-btn`).forEach((btn) => {
+      btn.addEventListener("click", () => s2dChange((c) => (c[key] = btn.dataset.fn)));
     });
+  }
+  // Relación p : q con botones −/+: ω_y = ω_x·q/p (si se sale del rango, se ajusta ω_x)
+  document.querySelectorAll(".s2d-step-btn").forEach((btn) => {
+    btn.addEventListener("click", () => s2dChange((c) => {
+      const [wx, wy] = wOf(c);
+      let [p, q] = s2dRatioOf(c) || [Math.max(1, Math.round(wx)), Math.max(1, Math.round(wy))];
+      if (btn.dataset.k === "p") p = Math.min(9, Math.max(1, p + +btn.dataset.d));
+      else q = Math.min(9, Math.max(1, q + +btn.dataset.d));
+      let nx = wx, ny = wx * q / p;
+      if (ny > 8) { ny = 8; nx = 8 * p / q; }
+      if (ny < 0.5) { ny = 0.5; nx = 0.5 * p / q; }
+      nx = Math.min(8, Math.max(0.5, nx));
+      ny = nx * q / p;
+      setW(c, nx, ny);
+      c.ratio = [p, q]; // se muestran los números elegidos (3 : 3 no salta a 1 : 1)
+    }));
   });
-  document.querySelectorAll("#inspector-s2d-phase .preset-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const c = ent();
-      if (!c || c.type !== "spring2d") return;
-      c.phase = parseFloat(btn.dataset.phi) * Math.PI;
-      releaseS2D(c);
+  // Dial del desfase: marcas cada π/12, rótulos cada π/4 (un toque los elige), arrastre con pasos de π/24
+  const ticks = $("s2d-dial-ticks");
+  if (ticks && !ticks.childElementCount) {
+    const NS = "http://www.w3.org/2000/svg";
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12, major = i % 3 === 0;
+      const l = document.createElementNS(NS, "line");
+      const r1 = major ? 37 : 40;
+      l.setAttribute("x1", (70 + r1 * Math.cos(a)).toFixed(2)); l.setAttribute("y1", (70 - r1 * Math.sin(a)).toFixed(2));
+      l.setAttribute("x2", (70 + 44 * Math.cos(a)).toFixed(2)); l.setAttribute("y2", (70 - 44 * Math.sin(a)).toFixed(2));
+      l.setAttribute("class", "s2d-dial-tick" + (major ? " major" : ""));
+      ticks.appendChild(l);
+      if (major) {
+        const u = i / 12;
+        const t = document.createElementNS(NS, "text");
+        t.setAttribute("x", (70 + 58 * Math.cos(a)).toFixed(2)); t.setAttribute("y", (70 - 58 * Math.sin(a)).toFixed(2));
+        t.setAttribute("class", "s2d-dial-label");
+        t.dataset.u = String(u);
+        t.textContent = s2dPiText(u * Math.PI);
+        t.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); s2dChange((c) => (c.phase = u * Math.PI)); });
+        ticks.appendChild(t);
+      }
+    }
+  }
+  const dial = $("s2d-dial");
+  if (dial) {
+    const angleAt = (ev) => {
+      const r = dial.getBoundingClientRect();
+      const x = ev.clientX - (r.left + r.width / 2), y = ev.clientY - (r.top + r.height / 2);
+      let a = Math.atan2(-y, x);
+      if (a < 0) a += S2D_TAU;
+      const step = Math.PI / 24;
+      return (Math.round(a / step) * step) % S2D_TAU;
+    };
+    let dragging = false;
+    const apply = (ev) => {
+      const a = angleAt(ev);
+      const c = s2d();
+      if (c && Math.abs((c.phase || 0) - a) > 1e-9) s2dChange((cc) => (cc.phase = a));
+    };
+    dial.addEventListener("pointerdown", (ev) => { dragging = true; dial.setPointerCapture(ev.pointerId); apply(ev); });
+    dial.addEventListener("pointermove", (ev) => { if (dragging) apply(ev); });
+    const stop = () => { dragging = false; };
+    dial.addEventListener("pointerup", stop);
+    dial.addEventListener("pointercancel", stop);
+    dial.addEventListener("keydown", (ev) => {
+      const step = ev.shiftKey ? Math.PI / 4 : Math.PI / 24;
+      let d = 0;
+      if (ev.key === "ArrowRight" || ev.key === "ArrowUp") d = step;
+      else if (ev.key === "ArrowLeft" || ev.key === "ArrowDown") d = -step;
+      if (!d) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      s2dChange((c) => (c.phase = (((c.phase || 0) + d) % S2D_TAU + S2D_TAU) % S2D_TAU));
     });
-  });
+  }
   const relBtn = $("btn-insp-s2d-release");
-  if (relBtn) relBtn.addEventListener("click", () => {
-    const c = ent();
-    if (c && c.type === "spring2d") releaseS2D(c);
-  });
+  if (relBtn) relBtn.addEventListener("click", () => { const c = s2d(); if (c) releaseS2D(c); });
+  // Al cambiar de idioma se rehacen las ecuaciones (sen ↔ sin)
+  if (typeof I18N !== "undefined" && I18N.onChange) I18N.onChange(() => { const c = s2d(); if (c) app.updateInspectorValues(c); });
 
   // ---- Carga fija ----
   bindRange("slider-insp-fcharge", "charge", (q, v) => (q.charge = v));
@@ -18541,6 +18647,99 @@ function setVal(id, v) {
   if (el && document.activeElement !== el) el.value = v;
 }
 
+/* ---------- Oscilador de Lissajous: textos, relación, dial y vista previa ---------- */
+const S2D_TAU = 2 * Math.PI;
+const s2dFnName = (k) => (k === "sin" && typeof I18N !== "undefined" && I18N.lang === "en" ? "sin" : LISSAJOUS_FNS[k].label);
+/** δ en múltiplos de π: fracción exacta (π/4, 3π/2…) o decimal */
+function s2dPiText(d) {
+  const u = Math.round((d / Math.PI) * 1e6) / 1e6;
+  if (Math.abs(u) < 1e-9) return "0";
+  for (const den of [1, 2, 3, 4, 6, 8, 12, 24]) {
+    const num = u * den;
+    if (Math.abs(num - Math.round(num)) < 1e-6) {
+      const n = Math.round(num);
+      const g = (a, b) => (b ? g(b, a % b) : a);
+      const k = g(Math.abs(n), den), N = n / k, D = den / k;
+      return `${N === 1 ? "" : N}π${D === 1 ? "" : "/" + D}`;
+    }
+  }
+  return `${u.toFixed(3)}π`;
+}
+/** Relación ω_x : ω_y como fracción p : q (q ≤ 9) si es casi exacta */
+function s2dFraction(r) {
+  for (let q = 1; q <= 9; q++) {
+    const p = Math.round(r * q);
+    if (p >= 1 && p <= 9 && Math.abs(p / q - r) < 0.004 * r) {
+      const g = (a, b) => (b ? g(b, a % b) : a);
+      const d = g(p, q);
+      return [p / d, q / d];
+    }
+  }
+  return null;
+}
+/** p : q que se muestra: el elegido con los botones si sigue valiendo, o la fracción reducida */
+function s2dRatioOf(c) {
+  const r = Math.sqrt(c.kx / c.ky);
+  if (c.ratio && Math.abs(c.ratio[0] / c.ratio[1] - r) < 0.004 * r) return c.ratio;
+  return s2dFraction(r);
+}
+/** Periodo de la figura completa (s) o null si la relación es irracional */
+function s2dFigurePeriod(c) {
+  const m = c.nodeB.mass;
+  const wx = Math.sqrt(c.kx / m), wy = Math.sqrt(c.ky / m);
+  const Tx = LISSAJOUS_FNS[c.fnX].period / wx, Ty = LISSAJOUS_FNS[c.fnY].period / wy;
+  const fr = s2dFraction(Ty / Tx); // T = a·Tx = b·Ty
+  return fr ? fr[0] * Tx : null;
+}
+/** Dibuja la curva teórica completa en la vista previa del inspector, con la posición actual */
+function drawS2DPreview(c) {
+  const cv = document.getElementById("s2d-preview");
+  if (!cv || !cv.offsetParent) return;
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, pad = 16;
+  ctx.clearRect(0, 0, W, H);
+  const { lx, ly } = c.limits();
+  const sx = (W - 2 * pad) / (2 * Math.max(lx, 1e-6)), sy = (H - 2 * pad) / (2 * Math.max(ly, 1e-6));
+  const sc = Math.min(sx, sy);
+  const X = (x) => W / 2 + x * sc, Y = (y) => H / 2 - y * sc;
+  // Rectángulo ±límites y ejes
+  ctx.strokeStyle = "#d6d6d0"; ctx.lineWidth = 1;
+  ctx.strokeRect(X(-lx), Y(ly), 2 * lx * sc, 2 * ly * sc);
+  ctx.setLineDash([3, 4]);
+  ctx.beginPath(); ctx.moveTo(X(-lx), H / 2); ctx.lineTo(X(lx), H / 2); ctx.moveTo(W / 2, Y(ly)); ctx.lineTo(W / 2, Y(-ly)); ctx.stroke();
+  ctx.setLineDash([]);
+  // Curva teórica: una figura completa (o varias vueltas si es abierta)
+  const m = c.nodeB.mass;
+  const wx = Math.sqrt(c.kx / m), wy = Math.sqrt(c.ky / m);
+  const Tfig = s2dFigurePeriod(c) || 8 * Math.max(LISSAJOUS_FNS[c.fnX].period / wx, LISSAJOUS_FNS[c.fnY].period / wy);
+  const N = 2400;
+  ctx.strokeStyle = "#1565c0"; ctx.lineWidth = 2;
+  ctx.beginPath();
+  let pen = false;
+  for (let i = 0; i <= N; i++) {
+    const p = c.theoretical((Tfig * i) / N);
+    const ok = isFinite(p.x) && isFinite(p.y);
+    if (!ok) { pen = false; continue; }
+    if (pen) ctx.lineTo(X(p.x), Y(p.y)); else ctx.moveTo(X(p.x), Y(p.y));
+    pen = true;
+  }
+  ctx.stroke();
+  // Posición actual de la masa
+  ctx.fillStyle = "#111111";
+  ctx.beginPath(); ctx.arc(X(c.dx || 0), Y(c.dy || 0), 5, 0, S2D_TAU); ctx.fill();
+}
+/** Coloca la aguja del dial en el ángulo δ (0 a la derecha, sentido antihorario) */
+function setS2DDial(d) {
+  const hand = document.getElementById("s2d-dial-hand"), knob = document.getElementById("s2d-dial-knob");
+  if (!hand || !knob) return;
+  const x = 70 + 44 * Math.cos(d), y = 70 - 44 * Math.sin(d);
+  hand.setAttribute("x2", x.toFixed(2)); hand.setAttribute("y2", y.toFixed(2));
+  knob.setAttribute("cx", x.toFixed(2)); knob.setAttribute("cy", y.toFixed(2));
+  const t = document.getElementById("s2d-dial-text");
+  if (t) t.textContent = s2dPiText(d);
+  document.querySelectorAll(".s2d-dial-label").forEach((l) => l.classList.toggle("active", Math.abs(parseFloat(l.dataset.u) * Math.PI - d) < 1e-6));
+}
+
 function fx(v, d = 2) {
   return v === null || v === undefined || !isFinite(v) ? "—" : v.toFixed(d);
 }
@@ -18578,31 +18777,36 @@ function updateLabInspectorValues(app, e) {
       setVal("slider-insp-s2d-wy", wy);
       setText("val-insp-s2d-wy", `${wy.toFixed(2)} rad/s`);
       setVal("slider-insp-s2d-delta", d / Math.PI);
+      setText("val-insp-s2d-delta", `${s2dPiText(d)} (${((d * 180) / Math.PI).toFixed(1)}°)`);
+      setS2DDial(d);
       setVal("slider-insp-s2d-ax", A);
       setText("val-insp-s2d-ax", `${A.toFixed(2)} m`);
       setVal("slider-insp-s2d-ay", B);
       setText("val-insp-s2d-ay", `${B.toFixed(2)} m`);
-      // δ en múltiplos de π (fracción si es exacta) y en grados
-      const u = d / Math.PI;
-      const named = { 0: "0", 0.25: "π/4", 0.5: "π/2", 0.75: "3π/4", 1: "π", 1.25: "5π/4", 1.5: "3π/2", 1.75: "7π/4", 2: "2π" }[Math.round(u * 1e6) / 1e6];
-      setText("val-insp-s2d-delta", `${named || u.toFixed(3) + "π"} (${(u * 180).toFixed(0)}°)`);
-      // Razón de frecuencias como fracción p : q (q ≤ 8) si es casi exacta
-      const r = wx / wy;
-      let frac = null;
-      for (let q = 1; q <= 8 && !frac; q++) {
-        const p = Math.round(r * q);
-        if (p >= 1 && Math.abs(p / q - r) < 0.004 * r) frac = [p, q];
-      }
-      if (frac) { const g = (a, b) => (b ? g(b, a % b) : a); const dd = g(frac[0], frac[1]); frac = [frac[0] / dd, frac[1] / dd]; }
-      setText("val-insp-s2d-ratio", frac ? `${frac[0]} : ${frac[1]}` : `${r.toFixed(3)} (irracional)`);
-      document.querySelectorAll("#inspector-s2d-ratio .preset-btn").forEach((b) => b.classList.toggle("active", !!frac && +b.dataset.p === frac[0] && +b.dataset.q === frac[1]));
-      document.querySelectorAll("#inspector-s2d-phase .preset-btn").forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.phi) * Math.PI - d) < 1e-6));
-      setText("val-insp-s2d-fig", frac ? `cerrada (${frac[0]} : ${frac[1]})` : "abierta (no se repite)");
+      // Ecuaciones con los valores actuales
+      const ph = d ? ` + ${s2dPiText(d)}` : "";
+      setText("s2d-eq-x", `x = ${A.toFixed(2)}·${s2dFnName(e.fnX)}(${wx.toFixed(2)}t${ph})`);
+      setText("s2d-eq-y", `y = ${B.toFixed(2)}·${s2dFnName(e.fnY)}(${wy.toFixed(2)}t)`);
+      document.querySelectorAll("#inspector-s2d-fx .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.fn === e.fnX));
+      document.querySelectorAll("#inspector-s2d-fy .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.fn === e.fnY));
+      // Relación de frecuencias p : q y figura
+      const frac = s2dRatioOf(e);
+      setText("s2d-p", frac ? String(frac[0]) : "—");
+      setText("s2d-q", frac ? String(frac[1]) : "—");
+      setText("val-insp-s2d-ratio", frac ? "cerrada" : `${(wx / wy).toFixed(3)} · abierta`);
+      document.querySelectorAll(".s2d-step-btn").forEach((b) => {
+        const v = frac ? frac[b.dataset.k === "p" ? 0 : 1] : 1;
+        b.disabled = !!frac && ((+b.dataset.d < 0 && v <= 1) || (+b.dataset.d > 0 && v >= 9));
+      });
+      const Tf = s2dFigurePeriod(e);
+      const red = s2dFraction(wx / wy);
+      setText("val-insp-s2d-fig", red ? `cerrada (${red[0]} : ${red[1]})` : "abierta (no se repite)");
+      setText("val-insp-s2d-T", Tf ? `${Tf.toFixed(3)} s` : "—");
       setText("val-insp-s2d-ba", A > 0 ? (B / A).toFixed(2) : "—");
       setText("val-insp-s2d-kx", `${e.kx.toFixed(2)} N/m`);
       setText("val-insp-s2d-ky", `${e.ky.toFixed(2)} N/m`);
       setText("val-insp-s2d-pos", `${fx(e.dx)} m, ${fx(e.dy)} m`);
-      setText("val-insp-s2d-e", `${fx(e.energy(ppm))} J`);
+      drawS2DPreview(e);
       break;
     }
     case "damper":
@@ -19257,7 +19461,6 @@ class PhysicsSandboxApp {
           capacitor: "Capacitor",
           spring: "Resorte",
           damper: "Amortiguador",
-          spring2d: "Oscilador de Lissajous",
           rod: "Varilla",
           rope: "Cuerda"
         };

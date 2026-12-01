@@ -2119,3 +2119,28 @@ html, body {
 #btn-insp-s2d-release { margin-top: 8px; }
 .s2d-presets-6 { grid-template-columns: repeat(6, 1fr); }
 .s2d-eq { display: flex; justify-content: space-around; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; padding: 6px 8px; border: 1px dashed #c9c9c4; font-size: 10px; color: var(--line-color); }
+
+/* ---------- Oscilador de Lissajous: funciones, relación, dial y vista previa ---------- */
+.s2d-preview { display: block; width: 100%; height: auto; aspect-ratio: 480 / 260; margin: 0 0 10px; border: 1px solid #d6d6d0; background: #fbfbf9; }
+.s2d-fn { margin-top: 4px; }
+.s2d-fn .preset-btn { padding: 5px 0; font-size: 10px; }
+.s2d-gap { margin-top: 8px; }
+.s2d-ratio { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 0 4px; }
+.s2d-step { display: flex; align-items: stretch; border: 1px solid var(--line-color); }
+.s2d-step-btn { width: 30px; border: none; background: #fff; font-family: var(--font-mono); font-size: 14px; cursor: pointer; }
+.s2d-step-btn:hover { background: #f2f2ee; }
+.s2d-step-btn:disabled { color: #c4c4be; cursor: default; background: #fff; }
+.s2d-step-val { min-width: 30px; padding: 5px 0; border-left: 1px solid var(--line-color); border-right: 1px solid var(--line-color); text-align: center; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.s2d-colon { font-size: 16px; font-weight: 700; }
+.s2d-hint { font-size: 9px; line-height: 1.35; color: var(--accent-gray); text-align: center; }
+.s2d-dial-wrap { display: flex; justify-content: center; margin: 2px 0 2px; }
+.s2d-dial { width: 150px; height: 150px; touch-action: none; cursor: grab; user-select: none; }
+.s2d-dial:focus-visible { outline: 2px solid #1565c0; outline-offset: 2px; }
+.s2d-dial-ring { fill: #fff; stroke: var(--line-color); stroke-width: 1.2; }
+.s2d-dial-hand { stroke: var(--line-color); stroke-width: 1.6; }
+.s2d-dial-knob { fill: var(--line-color); }
+.s2d-dial-center { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--line-color); font-family: var(--font-mono); pointer-events: none; }
+.s2d-dial-tick { stroke: #9a9a94; stroke-width: 1; }
+.s2d-dial-tick.major { stroke: var(--line-color); stroke-width: 1.4; }
+.s2d-dial-label { font-size: 8px; text-anchor: middle; dominant-baseline: middle; fill: #55554f; font-family: var(--font-mono); cursor: pointer; }
+.s2d-dial-label:hover, .s2d-dial-label.active { fill: var(--line-color); font-weight: 700; }

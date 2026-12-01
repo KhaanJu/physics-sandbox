@@ -66,6 +66,12 @@ export class Damper {
  * perpendiculares cuyos extremos se deslizan sobre las guías de un marco, de modo que cada par sólo
  * empuja en su eje. Con k_x ≠ k_y la masa dibuja figuras de Lissajous.
  */
+/** Funciones de cada eje de la figura de Lissajous: sólo las armónicas (las que producen los resortes) */
+export const LISSAJOUS_FNS = {
+  sin: { f: Math.sin, d: (u) => Math.cos(u), period: 2 * Math.PI, label: "sen", shift: 0 },
+  cos: { f: Math.cos, d: (u) => -Math.sin(u), period: 2 * Math.PI, label: "cos", shift: Math.PI / 2 } // cos u = sen(u + π/2)
+};
+
 export class Spring2D {
   constructor(nodeA, nodeB, options = {}) {
     this.id = options.id || generateId("spring2d");
@@ -77,6 +83,9 @@ export class Spring2D {
     // Semilado del marco (px): crece si la masa se aleja más que él
     const d0 = Math.max(Math.abs(nodeB.position.x - nodeA.position.x), Math.abs(nodeB.position.y - nodeA.position.y));
     this.frame = options.frame || Math.max(120, Math.round(d0 * 1.45));
+    // Función de cada eje: x = A·fx(ω_x t + δ), y = B·fy(ω_y t), con fx, fy ∈ {sen, cos}
+    this.fnX = options.fnX === "cos" ? "cos" : "sin";
+    this.fnY = options.fnY === "cos" ? "cos" : "sin";
     this.dx = 0; // m (+ derecha)
     this.dy = 0; // m (+ arriba)
     this.fx = 0; // N
@@ -85,6 +94,21 @@ export class Spring2D {
     if (!nodeB.trailSpan) nodeB.trailSpan = 24;
     if (!nodeB.trailMax) nodeB.trailMax = 2400;
     this.isHovered = false;
+  }
+
+  /** Semiancho y semialto de la figura (m): las amplitudes A y B */
+  limits() {
+    return { lx: this.ampX !== undefined ? this.ampX : 1.2, ly: this.ampY !== undefined ? this.ampY : 1.2 };
+  }
+
+  /** Coordenadas teóricas (m, eje Y hacia arriba) y velocidad en el instante t */
+  theoretical(t) {
+    const m = this.nodeB.mass;
+    const wx = Math.sqrt(this.kx / m), wy = Math.sqrt(this.ky / m);
+    const A = this.ampX !== undefined ? this.ampX : 1.2, B = this.ampY !== undefined ? this.ampY : 1.2;
+    const FX = LISSAJOUS_FNS[this.fnX], FY = LISSAJOUS_FNS[this.fnY];
+    const ux = wx * t + (this.phase || 0), uy = wy * t;
+    return { x: A * FX.f(ux), y: B * FY.f(uy), vx: A * wx * FX.d(ux), vy: B * wy * FY.d(uy) };
   }
 
   setKx(k) { this.kx = Math.max(0.1, k); }
@@ -108,7 +132,7 @@ export class Spring2D {
     const f = new Vector2D(this.fx * ppm, -this.fy * ppm);
     this.nodeB.applyForce(f);
     this.nodeA.applyForce(Vector2D.mult(f, -1));
-    const need = Math.max(Math.abs(dxPx), Math.abs(dyPx)) + 30;
+    const need = Math.max(Math.abs(dxPx), Math.abs(dyPx)) + 30; // el marco crece si la masa se sale
     if (need > this.frame) this.frame = Math.ceil(need);
   }
 

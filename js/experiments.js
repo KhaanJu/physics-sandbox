@@ -8,7 +8,7 @@
 
 import { Vector2D } from "./vector.js";
 import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope, Pulley, PulleyRope } from "./entities.js";
-import { Damper, Spring2D, Attractor, Launcher, FluidTank, Photogate, Ruler, PointCharge, UniformEField, UniformBField, K_COULOMB } from "./lab_entities.js";
+import { Damper, Spring2D, LISSAJOUS_FNS, Attractor, Launcher, FluidTank, Photogate, Ruler, PointCharge, UniformEField, UniformBField, K_COULOMB } from "./lab_entities.js";
 import { WaveString, RippleTank } from "./lab_waves.js";
 import { potentialAt } from "./lab_physics.js";
 import { ParallelPlateCapacitor, METER_RANGES, EPS0 } from "./lab_capacitor.js";
@@ -541,7 +541,7 @@ export const EXPERIMENTS = [
         mass: m, radius: 14, label: "m", showTrail: true,
         v0Speed: Math.hypot(vx0, vy0), v0Angle: Math.atan2(vy0, vx0) * 180 / Math.PI
       });
-      const spring = new Spring2D(center, ball, { kx: m * wx * wx, ky: m * wy * wy, frame: 160 });
+      const spring = new Spring2D(center, ball, { kx: m * wx * wx, ky: m * wy * wy, frame: 160, fnX: "sin", fnY: "sin" });
       spring.ampX = A; spring.ampY = B; spring.phase = delta;
       engine.addNode(center);
       engine.addNode(ball);
@@ -573,39 +573,42 @@ export const EXPERIMENTS = [
       return { center, ball, spring, monitor };
     },
     guide: {
-      objetivo: "Generar cualquier figura de Lissajous x(t) = A·sen(ω_x t + δ), y(t) = B·sen(ω_y t) controlando sus cuatro parámetros esenciales: las frecuencias ω_x y ω_y, el desfase δ y las amplitudes A y B.",
-      teoria: "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x y los verticales sólo en y, así que cada eje es un oscilador armónico independiente con ω = √(k/m). Frecuencias: la relación ω_x/ω_y determina la forma y el número de lóbulos; si es racional (p/q) la figura se cierra y se repite, y si es irracional nunca se cierra y va llenando el rectángulo. La figura toca p veces cada borde lateral y q veces el superior y el inferior. Desfase δ (entre 0 y 2π): controla la orientación y el aparente giro de la curva; con 1:1, δ = 0 da una recta, δ = π/2 una elipse con los ejes alineados (circunferencia si A = B) y valores intermedios elipses inclinadas. Con algunos desfases la curva se recorre de ida y vuelta y queda abierta (por ejemplo 2:3 con δ = π/2). Amplitudes: A y B fijan el ancho y el alto; basta su proporción B/A para cambiar la forma. La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.",
-      ecuaciones: ["x(t) = A·sen(ω_x t + δ)", "y(t) = B·sen(ω_y t)", "ω_x/ω_y = p/q racional ⇒ figura cerrada", "ω = √(k/m)  ⇒  k = m·ω²"],
+      objetivo: "Generar figuras de Lissajous x(t) = A·f(ω_x t + δ), y(t) = B·g(ω_y t) eligiendo seno o coseno en cada eje y controlando las frecuencias ω_x y ω_y, el desfase δ y las amplitudes A y B.",
+      teoria: "La masa está unida a dos pares de resortes perpendiculares cuyos extremos se deslizan sobre las guías del marco: los horizontales sólo empujan en x y los verticales sólo en y, así que cada eje es un oscilador armónico independiente con ω = √(k/m). Su movimiento sólo puede ser una función armónica: seno o coseno, que son el mismo movimiento desfasado un cuarto de vuelta (cos u = sen(u + π/2)); por eso elegir coseno en x equivale a sumar π/2 al desfase. Frecuencias: la relación ω_x/ω_y determina la forma y el número de lóbulos; si es racional (p/q) la figura se cierra y se repite, y si es irracional nunca se cierra y va llenando el rectángulo. La figura toca p veces cada borde lateral y q veces el superior y el inferior (ω_x : ω_y = p : q). Desfase δ (entre 0 y 2π): controla la orientación y el aparente giro de la curva; con 1:1 y seno en ambos ejes, δ = 0 da una recta, δ = π/2 una elipse con los ejes alineados (circunferencia si A = B) y valores intermedios elipses inclinadas. Con algunos desfases la curva se recorre de ida y vuelta y queda abierta (por ejemplo 2:3 con δ = π/2). Amplitudes: A y B fijan el ancho y el alto; basta su proporción B/A para cambiar la forma. La energía ½k_x·x² + ½k_y·y² + ½m·v² se conserva.",
+      ecuaciones: ["x(t) = A·f(ω_x t + δ),  f ∈ {sen, cos}", "y(t) = B·g(ω_y t),  g ∈ {sen, cos}", "cos u = sen(u + π/2)", "ω_x/ω_y = p/q racional ⇒ figura cerrada", "ω = √(k/m)  ⇒  k = m·ω²"],
       pasos: [
-        "Pulsa reproducir: con ω_x : ω_y = 2 : 3 y δ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.",
-        "Doble clic en el marco: mueve ω_x, ω_y, δ, A o B; la figura vuelve a empezar al instante con los nuevos valores.",
-        "Con 1:1 recorre δ de 0 a 2π: recta, elipses inclinadas, circunferencia (A = B, δ = π/2) y de nuevo recta.",
-        "Mueve ω_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra (relación irracional).",
-        "Cambia sólo B/A: la figura se estira o se aplana sin cambiar sus lóbulos.",
+        "Pulsa reproducir: con seno en ambos ejes, ω_x : ω_y = 2 : 3 y δ = π/4 se dibuja una figura cerrada que toca 2 veces cada lado y 3 veces arriba y abajo.",
+        "Doble clic en el marco: elige seno o coseno en cada eje y mueve ω_x, ω_y, δ, A o B; la vista previa y la figura cambian al instante.",
+        "Con 1:1 gira el dial de δ de 0 a 2π: recta, elipses inclinadas, circunferencia (A = B, δ = π/2) y de nuevo recta.",
+        "Cambia seno por coseno en x: es la misma figura que con δ aumentado en π/2.",
+        "Mueve ω_y un poco fuera de la relación exacta: la figura gira lentamente y no se cierra.",
         "Abre la gráfica con X = posición x e Y = posición y para obtener la figura como datos."
       ],
       live(engine, ctx) {
         const m = ctx.ball.mass, sp = ctx.spring, d = ctx.monitor.data;
         const wx = Math.sqrt(sp.kx / m), wy = Math.sqrt(sp.ky / m);
+        const wait = "midiendo…";
         const per = (list) => (list && list.length >= 2 ? (list[list.length - 1] - list[0]) / (list.length - 1) : null);
-        const Tx = per(d.tx), Ty = per(d.ty);
-        const wxM = Tx ? 2 * Math.PI / Tx : null, wyM = Ty ? 2 * Math.PI / Ty : null;
+        const TxM = per(d.tx), TyM = per(d.ty);
+        const wxM = TxM ? 2 * Math.PI / TxM : null, wyM = TyM ? 2 * Math.PI / TyM : null;
         const TAU = 2 * Math.PI;
-        const dTheo = (((sp.phase || 0) % TAU) + TAU) % TAU;
+        const wrap = (v) => ((v % TAU) + TAU) % TAU;
+        const dTheo = wrap(sp.phase || 0);
         let dMeas = null;
-        if (wxM !== null && d.txFirst !== undefined) {
-          dMeas = (((-wxM * d.txFirst) % TAU) + TAU) % TAU;
+        if (wxM !== null && wyM !== null && d.txFirst !== undefined && d.tyFirst !== undefined) {
+          // Fase de cada eje en forma seno (paso ascendente por cero): φ = −ω·t₀; δ = (φ_x − φ_fx) − (φ_y − φ_fy)
+          const offX = LISSAJOUS_FNS[sp.fnX].shift, offY = LISSAJOUS_FNS[sp.fnY].shift;
+          dMeas = wrap((-wxM * d.txFirst - offX) - (-wyM * d.tyFirst - offY));
           if (Math.abs(dMeas - dTheo) > Math.PI) dMeas += dMeas < dTheo ? TAU : -TAU; // 2π ≡ 0
         }
         const tel = engine.calculateTelemetry();
-        const wait = "midiendo…";
         return [
           { label: "Frecuencia ω_x", theo: fmt(wx, "rad/s", 3), meas: wxM !== null ? fmt(wxM, "rad/s", 3) : wait },
           { label: "Frecuencia ω_y", theo: fmt(wy, "rad/s", 3), meas: wyM !== null ? fmt(wyM, "rad/s", 3) : wait },
           { label: "Relación ω_x / ω_y", theo: fmt(wx / wy, "", 3), meas: wxM !== null && wyM !== null ? fmt(wxM / wyM, "", 3) : wait },
           { label: "Desfase δ (× π rad)", theo: fmt(dTheo / Math.PI, "π", 3), meas: dMeas !== null ? fmt(dMeas / Math.PI, "π", 3) : wait },
-          { label: "Amplitud A (ancho)", theo: fmt(sp.ampX, "m", 3), meas: Tx !== null ? fmt(d.ax, "m", 3) : wait },
-          { label: "Amplitud B (alto)", theo: fmt(sp.ampY, "m", 3), meas: Ty !== null ? fmt(d.ay, "m", 3) : wait },
+          { label: "Amplitud A (ancho)", theo: fmt(sp.ampX, "m", 3), meas: TxM !== null ? fmt(d.ax, "m", 3) : wait },
+          { label: "Amplitud B (alto)", theo: fmt(sp.ampY, "m", 3), meas: TyM !== null ? fmt(d.ay, "m", 3) : wait },
           { label: "Energía mecánica (se conserva)", theo: "constante", meas: fmt(tel.totalEnergy, "J", 3) }
         ];
       }
