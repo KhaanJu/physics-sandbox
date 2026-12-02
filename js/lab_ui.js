@@ -41,11 +41,8 @@ const EXP_UI = {
   deflexion_electrica: { graph: (c) => ({ id: c.p.id, k1: "y", k2: "vy" }), viz: { velocity: true, freeBody: true }, select: (c) => c.p },
   ciclotron: { graph: (c) => ({ id: c.p.id, k1: "vx", k2: "vy" }), viz: { velocity: true, freeBody: true }, select: (c) => c.p },
   selector_velocidades: { graph: (c) => ({ id: c.p.id, k1: "y", k2: "" }), viz: { freeBody: true }, select: (c) => c.p },
-  ondas_estacionarias: { graph: (c) => ({ id: c.s.id, k1: "yp", k2: "" }), viz: {} },
-  pulso_reflexion: { graph: (c) => ({ id: c.s.id, k1: "yp", k2: "y0" }), viz: {} },
-  interferencia: { viz: {} },
-  doble_rendija: { viz: {} },
-  difraccion: { viz: {} }
+  cuerda_tensa: { graph: (c) => ({ id: c.s.id, k1: "yp", k2: "y0" }), viz: {} },
+  cubeta_ondas: { viz: {} }
 };
 
 export function installLabUI(app) {

@@ -1822,28 +1822,39 @@ Object.assign(Renderer.prototype, {
     if (!this._rippleImg) this._rippleImg = octx.createImageData(nx, ny);
     const img = this._rippleImg;
     const data = img.data;
-    let scale = 1;
-    if (t.showIntensity) {
-      // Normalización con la región de interés: tras las rendijas (la onda incidente es mucho más intensa)
-      const slit = t.mode === "double_slit" || t.mode === "single_slit";
-      const iMin = slit ? t.barrierCol + 6 : 0;
-      let m = 0;
-      for (let k = 0; k < t.intensity.length; k += 3) {
-        if (t.damp[k] || (k % nx) < iMin) continue;
-        if (t.intensity[k] > m) m = t.intensity[k];
-      }
-      scale = m > 0 ? 1 / m : 1;
+    // Escalas de color. Con rendijas, cada lado de la barrera tiene la suya: la onda que pasa por las
+    // rendijas es mucho más débil que la incidente y con una sola escala un lado se satura o el otro no se ve.
+    // Se usa el máximo reciente de cada zona (sube al instante, baja despacio: sin parpadeo).
+    const slit = t.mode === "double_slit" || t.mode === "single_slit";
+    const bc = slit ? t.barrierCol : -1;
+    const field = t.showIntensity ? t.intensity : t.u;
+    let mL = 0, mR = 0;
+    for (let k = 0; k < field.length; k += 2) {
+      if (t.damp[k] || t.wall[k]) continue;
+      const v = t.showIntensity ? field[k] : Math.abs(field[k]);
+      if (slit && (k % nx) < bc) { if (v > mL) mL = v; } else if (!slit || (k % nx) > bc + 6) { if (v > mR) mR = v; }
     }
+    const key = t.showIntensity ? "I" : "U";
+    if (t._dispKey !== key || t._dispMode !== t.mode) { t._dispL = 0; t._dispR = 0; t._dispKey = key; t._dispMode = t.mode; }
+    t._dispL = Math.max(mL, (t._dispL || 0) * 0.985);
+    t._dispR = Math.max(mR, (t._dispR || 0) * 0.985);
+    // Ondas: sin rendijas se conserva la escala fija (las fuentes puntuales decaen con la distancia)
+    const waveScaleR = slit ? (t._dispR > 1e-6 ? 0.95 / t._dispR : 0) : 2.2;
+    const waveScaleL = slit ? (t._dispL > 1e-6 ? 0.95 / t._dispL : 0) : 2.2;
+    const intScaleR = t._dispR > 0 ? 1 / t._dispR : 1;
+    const intScaleL = t._dispL > 0 ? 1 / t._dispL : 1;
     for (let k = 0; k < nx * ny; k++) {
       let r, g, b;
+      const left = slit && (k % nx) < bc;
       if (t.wall[k]) { r = 17; g = 17; b = 17; }
       else if (t.showIntensity) {
-        const v = Math.min(1, Math.sqrt(t.intensity[k] * scale));
+        const v = Math.min(1, Math.sqrt(t.intensity[k] * (left ? intScaleL : intScaleR)));
         r = 255 - v * 229; g = 255 - v * 220; b = 255 - v * 129;
       } else {
-        const v = Math.max(-1, Math.min(1, t.u[k] * 2.2));
+        // Crestas en azul y valles en gris claro: se ve la onda completa, no sólo las crestas
+        const v = Math.max(-1, Math.min(1, t.u[k] * (left ? waveScaleL : waveScaleR)));
         if (v >= 0) { r = 245 - v * 219; g = 247 - v * 212; b = 250 - v * 124; }
-        else { r = 245 + v * 10; g = 247 + v * 6; b = 250 + v * 2; }
+        else { r = 245 + v * 60; g = 247 + v * 50; b = 250 + v * 35; }
       }
       const o = k * 4;
       data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = 255;

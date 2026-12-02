@@ -42,6 +42,8 @@ La web es estática: `npm run build:www` genera `www/` (código minificado, esti
 
 ## Aplicación Android
 
+- Exportar tablas (CSV) y gráficas (CSV, PNG) en la app: el WebView de Android no descarga archivos, así que se usan los plugins oficiales `@capacitor/filesystem` y `@capacitor/share`. El archivo se guarda en *Documentos/LaboratorioFisica* (visible en la app Archivos; en Android 9 o anterior se pide permiso de almacenamiento) y se abre el menú de compartir para enviarlo a Drive, correo, WhatsApp o guardarlo en otra carpeta. En la web la descarga sigue igual.
+- `package.json` fuerza `tar@^8` (`overrides`) para la herramienta de línea de comandos de Capacitor, que aún pide la 7 con avisos de seguridad; no forma parte de la app ni de la web.
 La app se empaqueta con [Capacitor](https://capacitorjs.com): la misma web, minificada, dentro de una app nativa que funciona sin conexión. Requiere Node.js, JDK 21 y el Android SDK (`ANDROID_HOME`, o `android/local.properties` con `sdk.dir=...`).
 
 ```bash
@@ -116,11 +118,10 @@ El simulador incluye 23 montajes preconfigurados organizados por área:
 - Oscilador armónico amortiguado (`amortiguado`)
 - Péndulo doble caótico (`pendulo_doble`)
 - Figuras de Lissajous con un oscilador 2D (`lissajous`)
-- Ondas estacionarias y armónicos (`ondas_estacionarias`)
-- Reflexión y transmisión de pulsos (`pulso_reflexion`)
-- Interferencia de dos fuentes puntuales (`interferencia`)
-- Experimento de la doble rendija de Young (`doble_rendija`)
-- Difracción por rendija simple (`difraccion`)
+- Cuerda tensa (`cuerda_tensa`): ondas estacionarias y armónicos con el generador senoidal; rapidez y reflexión de un pulso (extremo fijo, libre o absorbente) con el generador de pulso
+- Cubeta de ondas (`cubeta_ondas`): interferencia de dos fuentes, doble rendija de Young, difracción por una rendija y una fuente
+
+En los experimentos con varios modos (cuerda tensa, cubeta de ondas) el modo se elige en la ventana del instrumento; al cambiarlo se aplican sus valores recomendados y la comparación teoría–medición se adapta. `tests/experiments_validation.mjs` verifica cada modo por separado.
 
 ### Electromagnetismo
 - Ley de Coulomb y equilibrio electrostático (`coulomb`)

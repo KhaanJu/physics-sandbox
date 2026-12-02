@@ -208,7 +208,71 @@ const COLUMN_NAMES = {
  * Guarda un archivo generado en el navegador: en móviles (y la app) abre el menú de compartir del sistema
  * si admite archivos; en el resto, lo descarga.
  */
+/** Aviso breve en pantalla (p. ej. dónde se guardó un archivo en la app) */
+export function showToast(text, ms = 3200) {
+  if (typeof document === "undefined") return;
+  let el = document.getElementById("app-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "app-toast";
+    el.className = "app-toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = typeof I18N !== "undefined" ? I18N.t(text) : text;
+  el.classList.add("is-visible");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("is-visible"), ms);
+}
+
+/** Plugins nativos de Capacitor (sólo dentro de la app Android): archivos y compartir */
+function nativeFilePlugins() {
+  const C = typeof window !== "undefined" ? window.Capacitor : null;
+  if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return null;
+  const P = C.Plugins || {};
+  const get = (n) => P[n] || (typeof C.registerPlugin === "function" ? C.registerPlugin(n) : null);
+  const fs = get("Filesystem"), share = get("Share");
+  return fs && share ? { fs, share } : null;
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] || "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+/**
+ * App Android: el WebView no descarga archivos. Se guarda una copia en Documentos/LaboratorioFisica
+ * (visible en la app Archivos) y se abre el menú nativo de compartir (Drive, WhatsApp, correo, guardar en…).
+ */
+async function saveFileNative(P, blob, fileName) {
+  const data = await blobToBase64(blob);
+  let saved = false;
+  try {
+    const perm = P.fs.checkPermissions ? await P.fs.checkPermissions() : null;
+    if (perm && perm.publicStorage && perm.publicStorage !== "granted" && P.fs.requestPermissions) await P.fs.requestPermissions();
+    await P.fs.writeFile({ path: `LaboratorioFisica/${fileName}`, data, directory: "DOCUMENTS", recursive: true });
+    saved = true;
+  } catch (e) { /* sin acceso a Documentos: queda el menú de compartir */ }
+  try {
+    const tmp = await P.fs.writeFile({ path: fileName, data, directory: "CACHE" });
+    showToast(saved ? `Guardado en Documentos/LaboratorioFisica/${fileName}` : "Elige dónde guardar o compartir el archivo");
+    await P.share.share({ title: fileName, files: [tmp.uri], dialogTitle: fileName });
+  } catch (e) {
+    // Cerrar el menú de compartir sin elegir también llega aquí: no es un error si ya se guardó
+    if (!saved) showToast("No se pudo guardar el archivo");
+  }
+}
+
 export function saveFile(blob, fileName, mime = blob.type) {
+  const native = nativeFilePlugins();
+  if (native) {
+    saveFileNative(native, blob, fileName);
+    return;
+  }
   try {
     const file = new File([blob], fileName, { type: mime });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
@@ -902,7 +966,9 @@ export class DataTableManager {
   toggleRecording() {
     this.isRecording = !this.isRecording;
     if (this.isRecording) {
-      this.nextSampleTime = this.engine.simulationTime;
+      // Las filas caen en múltiplos exactos de Δt (0, Δt, 2Δt…): la primera, en el siguiente múltiplo
+      this.sampleIndex = Math.ceil(this.engine.simulationTime / this.dtSample - 1e-6);
+      this.nextSampleTime = this.sampleIndex * this.dtSample;
       if (this.btnRecord) this.btnRecord.classList.add("is-recording");
       if (this.btnRecordIcon) this.btnRecordIcon.textContent = "■";
       if (this.btnRecordText) this.btnRecordText.textContent = "Detener";
@@ -911,8 +977,8 @@ export class DataTableManager {
         this.badgeStatus.style.background = "#ffebee";
         this.badgeStatus.style.color = "#c62828";
       }
-      // Capturar la primera muestra inmediatamente
-      this.captureCurrentLiveSample();
+      // Si el instante actual ya es un múltiplo de Δt, la primera fila se toma ahora mismo
+      this.collectDueSamples();
     } else {
       if (this.btnRecord) this.btnRecord.classList.remove("is-recording");
       if (this.btnRecordIcon) this.btnRecordIcon.textContent = "●";
@@ -930,26 +996,97 @@ export class DataTableManager {
    */
   onSimulationStep() {
     if (!this.isRecording || this.engine.isPaused) return;
-
-    const curTime = this.engine.simulationTime;
-    if (curTime >= this.nextSampleTime - 0.0001) {
-      this.captureCurrentLiveSample();
-      this.nextSampleTime = curTime + this.dtSample;
-    }
+    this.collectDueSamples();
   }
 
-  captureCurrentLiveSample() {
-    const t = this.engine.simulationTime;
-    const row = this.extractValuesFromEngine(t);
-    if (!row) return;
-
-    this.rows.push(row);
-    if (this.rows.length > this.maxRows) {
-      this.rows.shift();
+  /**
+   * Toma todas las filas cuyo instante t = k·Δt ya se alcanzó. La simulación avanza en fotogramas de
+   * 1/60 s, así que cada fila se interpola entre los dos fotogramas que rodean su instante exacto:
+   * el salto entre filas es siempre el Δt pedido (también 0.02 s, 0.03 s…), sin acumular retrasos.
+   */
+  collectDueSamples() {
+    const cur = this.engine.simulationTime;
+    const dt = this.dtSample;
+    if (this.sampleIndex === undefined || !isFinite(this.nextSampleTime)) {
+      this.sampleIndex = Math.ceil(cur / dt - 1e-6);
+      this.nextSampleTime = this.sampleIndex * dt;
     }
-
-    this.renderRowAppend(row);
+    let guard = 0;
+    while (this.nextSampleTime <= cur + 1e-6 && guard++ < 1000) {
+      const row = this.rowAtTime(this.nextSampleTime);
+      if (row) {
+        this.rows.push(row);
+        if (this.rows.length > this.maxRows) this.rows.shift();
+        this.renderRowAppend(row);
+      }
+      this.sampleIndex++;
+      this.nextSampleTime = this.sampleIndex * dt;
+    }
     this.updateStatusInfo();
+  }
+
+  /** Decimales del tiempo en la tabla: los que necesita Δt (al menos 2) */
+  timeDecimals() {
+    const d = this.dtSample;
+    for (let k = 2; k <= 4; k++) if (Math.abs(d * 10 ** k - Math.round(d * 10 ** k)) < 1e-6) return k;
+    return 4;
+  }
+
+  /**
+   * Fila de la magnitud elegida en el instante exacto t, a partir del historial grabado:
+   * interpolación lineal entre los fotogramas anterior y posterior (o el estado actual si no hay historial).
+   */
+  rowAtTime(t, hint) {
+    const H = this.engine.history || [];
+    const tTxt = t.toFixed(this.timeDecimals());
+    if (!H.length) {
+      const r = this.extractValuesFromEngine(t);
+      if (r) r.t = tTxt;
+      return r;
+    }
+    // Fotograma B: el primero con tiempo ≥ t (búsqueda hacia atrás desde el final, o hacia delante desde la pista)
+    let b;
+    if (hint && hint.idx !== undefined) {
+      b = hint.idx;
+      while (b < H.length - 1 && H[b].time < t - 1e-9) b++;
+      hint.idx = b;
+    } else {
+      b = H.length - 1;
+      while (b > 0 && H[b - 1].time >= t - 1e-9) b--;
+    }
+    const B = H[b];
+    const A = b > 0 ? H[b - 1] : B;
+    if (Math.abs(B.time - t) < 1e-6 || B === A || t >= B.time) {
+      const r = this.extractValuesFromFrame(B, t);
+      if (r) r.t = tTxt;
+      return r;
+    }
+    if (t <= A.time) {
+      const r = this.extractValuesFromFrame(A, t);
+      if (r) r.t = tTxt;
+      return r;
+    }
+    const f = (t - A.time) / (B.time - A.time);
+    const ra = this.extractValuesFromFrame(A, t);
+    const rb = this.extractValuesFromFrame(B, t);
+    if (!ra || !rb) return ra || rb;
+    const out = {};
+    for (const k of Object.keys(ra)) {
+      const a = ra[k], bb = rb[k];
+      const na = typeof a === "number" ? a : (typeof a === "string" && /^[+-]?(\d|\.\d)/.test(a) ? parseFloat(a) : NaN);
+      const nb = typeof bb === "number" ? bb : (typeof bb === "string" && /^[+-]?(\d|\.\d)/.test(bb) ? parseFloat(bb) : NaN);
+      if (isFinite(na) && isFinite(nb)) {
+        const v = na + (nb - na) * f;
+        if (typeof a === "number") out[k] = v;
+        else {
+          const dec = (a.split(".")[1] || "").replace(/[^0-9].*$/, "").length;
+          const txt = Math.abs(v) < 0.5 * 10 ** -dec ? (0).toFixed(dec) : v.toFixed(dec);
+          out[k] = a.startsWith("+") && v >= 0 ? "+" + txt : txt;
+        }
+      } else out[k] = f < 0.5 ? a : bb;
+    }
+    out.t = tTxt;
+    return out;
   }
 
   extractValuesFromEngine(simTime, targetId = this.selectedTargetId) {
@@ -1188,23 +1325,16 @@ export class DataTableManager {
     const tEnd = history[history.length - 1].time;
     const dt = this.dtSample;
 
-    let targetTime = tStart;
-    let histIdx = 0;
-
-    while (targetTime <= tEnd + 0.0001) {
-      while (histIdx < history.length - 1 && history[histIdx + 1].time <= targetTime) {
-        histIdx++;
-      }
-
-      const frame = history[histIdx];
-      const row = this.extractValuesFromFrame(frame, targetTime);
-      if (row) {
-        this.rows.push(row);
-      }
-
-      targetTime += dt;
+    // Instantes exactos k·Δt dentro del historial, interpolados entre fotogramas
+    const hint = { idx: 0 };
+    for (let k = Math.ceil(tStart / dt - 1e-6); k * dt <= tEnd + 1e-6; k++) {
+      const row = this.rowAtTime(k * dt, hint);
+      if (row) this.rows.push(row);
       if (this.rows.length >= this.maxRows) break;
     }
+    // La grabación en vivo continúa desde el siguiente múltiplo de Δt
+    this.sampleIndex = Math.floor(tEnd / dt + 1e-6) + 1;
+    this.nextSampleTime = this.sampleIndex * dt;
 
     this.renderFullTable();
     this.updateStatusInfo();

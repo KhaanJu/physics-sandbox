@@ -2144,3 +2144,23 @@ html, body {
 .s2d-dial-tick.major { stroke: var(--line-color); stroke-width: 1.4; }
 .s2d-dial-label { font-size: 8px; text-anchor: middle; dominant-baseline: middle; fill: #55554f; font-family: var(--font-mono); cursor: pointer; }
 .s2d-dial-label:hover, .s2d-dial-label.active { fill: var(--line-color); font-weight: 700; }
+
+/* Aviso breve (guardado de archivos en la app) */
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translate(-50%, 12px);
+  max-width: calc(100vw - 32px);
+  padding: 9px 14px;
+  background: var(--line-color);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 1000;
+}
+.app-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }

@@ -1305,7 +1305,33 @@ class PhysicsSandboxApp {
     return 10;
   }
 
-  /** Mantiene una ventana entera en pantalla y con la cabecera bajo la barra de herramientas */
+  /**
+   * En la app Android las ventanas pueden salirse de la pantalla por abajo: sólo su cabecera
+   * (donde se arrastra y se hace doble toque para minimizar) debe quedar siempre visible.
+   */
+  panelsMayLeaveScreen() {
+    const cap = typeof window !== "undefined" ? window.Capacitor : null;
+    return !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+  }
+
+  /** Borde inferior útil para la cabecera: encima de la barra de control del tiempo si se superponen en horizontal */
+  panelMaxBottom(left, width) {
+    const H = window.innerHeight;
+    const bar = document.querySelector(".time-bar");
+    if (!bar) return H;
+    const r = bar.getBoundingClientRect();
+    if (r.width && r.height && left < r.right && left + width > r.left) return Math.min(H, Math.round(r.top - 4));
+    return H;
+  }
+
+  /** Alto de la cabecera de una ventana (en una burbuja minimizada, la burbuja entera) */
+  panelHeaderHeight(panel) {
+    if (panel.classList.contains("is-minimized")) return panel.getBoundingClientRect().height;
+    const h = panel.querySelector(".panel-header");
+    return h ? h.getBoundingClientRect().height : 40;
+  }
+
+  /** Mantiene una ventana en pantalla y con la cabecera bajo la barra de herramientas */
   clampPanel(panel) {
     if (!panel || panel.classList.contains("is-hidden")) return;
     const W = window.innerWidth;
@@ -1313,6 +1339,20 @@ class PhysicsSandboxApp {
     let r = panel.getBoundingClientRect();
     let left = Math.max(8, Math.min(W - 8 - r.width, r.left));
     const minTop = this.panelMinTop(left, r.width);
+    if (this.panelsMayLeaveScreen()) {
+      // App Android: la ventana conserva su alto y puede quedar cortada por abajo; la cabecera siempre se ve
+      panel.style.maxHeight = "";
+      panel.style.overflowY = "";
+      const maxTop = Math.max(minTop, this.panelMaxBottom(left, r.width) - this.panelHeaderHeight(panel) - 4);
+      const top = Math.max(minTop, Math.min(maxTop, r.top));
+      if (Math.round(top) !== Math.round(r.top) || Math.round(left) !== Math.round(r.left)) {
+        panel.style.left = `${Math.round(left)}px`;
+        panel.style.top = `${Math.round(top)}px`;
+        panel.style.right = "auto";
+        panel.style.bottom = "auto";
+      }
+      return;
+    }
     // Si no cabe en alto, se limita su altura y su contenido se desplaza
     const room = H - minTop - 8;
     if (!panel.classList.contains("is-minimized") && r.height > room) {
@@ -1378,6 +1418,8 @@ class PhysicsSandboxApp {
         }
         this.clampPanel(panel);
       });
+      // Tras la animación de tamaño (burbuja ↔ ventana) se vuelve a ajustar con las medidas finales
+      setTimeout(() => this.clampPanel(panel), 320);
     };
 
     if (btnMinimize) {
@@ -1443,7 +1485,10 @@ class PhysicsSandboxApp {
       const panelWidth = panel.offsetWidth;
       const panelHeight = panel.offsetHeight;
       const maxLeft = Math.max(10, window.innerWidth - panelWidth - 10);
-      const maxTop = Math.max(10, window.innerHeight - panelHeight - 10);
+      // En la app Android la ventana puede salir por abajo dejando visible sólo su cabecera
+      const maxTop = this.panelsMayLeaveScreen()
+        ? this.panelMaxBottom(Math.max(10, Math.min(maxLeft, newLeft)), panelWidth) - this.panelHeaderHeight(panel) - 4
+        : Math.max(10, window.innerHeight - panelHeight - 10);
 
       newLeft = Math.max(10, Math.min(maxLeft, newLeft));
       // La cabecera nunca pasa por detrás de la barra de herramientas

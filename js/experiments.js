@@ -1106,62 +1106,46 @@ export const EXPERIMENTS = [
 
   /* ---------------------------- ONDAS ---------------------------- */
   {
-    id: "ondas_estacionarias",
+    id: "cuerda_tensa",
     category: "Ondas",
     icon: "∿",
-    title: "Ondas estacionarias en una cuerda",
-    build(engine) {
-      prepare(engine, { originX: 350, originY: 700, datumY: 880 });
-      // Generador de amplitud pequeña (≈ nodo) y poco amortiguamiento: vientres ≈ 36 veces mayores que el movimiento del generador
-      const s = new WaveString({ x0: 350, y0: 450, length: 700, segments: 160, tension: 5, mu: 0.05, damping: 0.08, frequency: 0, amplitude: 0.008, rightMode: "fixed", probe: 0.875 });
-      s.frequency = s.harmonic(4, 100);
-      s.primeSteadyState(100);
-      engine.addInstrument(s);
-      return { s };
-    },
-    guide: {
-      objetivo: "Producir ondas estacionarias en una cuerda fija por sus extremos y relacionar los armónicos con la tensión, la densidad y la longitud.",
-      teoria: "La onda que envía el generador se refleja en el extremo fijo y se superpone con la incidente. Sólo para ciertas frecuencias (resonancia) la superposición forma un patrón estable con nodos (amplitud nula) separados λ/2 y vientres entre ellos. La rapidez de la onda depende sólo del medio: v = √(T/μ).",
-      ecuaciones: ["v = √(T / μ)", "λ = v / f", "f_n = n·v / (2L)", "Distancia entre nodos = λ/2"],
-      pasos: [
-        "Pulsa reproducir: la cuerda vibra en el 4º armónico (4 vientres) con los nodos quietos.",
-        "Doble clic en la cuerda: usa los botones f₁…f₅ o mueve la frecuencia fuera de resonancia.",
-        "Aumenta la tensión: crece v y con ella todas las frecuencias de resonancia.",
-        "Compara λ medido (2 × distancia entre nodos) con λ = v/f."
-      ],
-      live(engine, ctx) {
-        const s = ctx.s;
-        const ppm = engine.pixelsPerMeter;
-        const L = s.length / ppm;
-        const v = s.speed;
-        const lam = v / s.frequency;
-        const n = (2 * L * s.frequency) / v;
-        const nodes = s.measuredNodes(ppm);
-        let lamMeas = null;
-        if (nodes.length >= 2) {
-          let sum = 0;
-          for (let k = 1; k < nodes.length; k++) sum += nodes[k] - nodes[k - 1];
-          lamMeas = (2 * sum) / (nodes.length - 1);
-        }
-        return [
-          { label: "Rapidez de la onda v = √(T/μ)", theo: fmt(v, "m/s"), meas: lamMeas ? fmt(lamMeas * s.frequency, "m/s") + " (λ·f)" : "—" },
-          { label: "Longitud de onda λ", theo: fmt(lam, "m", 3), meas: fmt(lamMeas, "m", 3) },
-          { label: "Armónico n = 2L·f/v", theo: Math.abs(n - Math.round(n)) < 0.03 ? `n = ${Math.round(n)} → ${Math.round(n) - 1} nodos internos` : `${n.toFixed(2)} (no resonante)`, meas: `${nodes.length} nodos internos`, info: true },
-          { label: "Frecuencia fundamental f₁ = v/2L", theo: fmt(s.harmonic(1, ppm), "Hz", 3), meas: fmt(s.frequency, "Hz", 3) + " (generador)", info: true }
-        ];
+    title: "Cuerda tensa",
+    // Modos del generador (ventana de la cuerda): al cambiar de modo se aplican sus valores recomendados
+    modes: ["sine", "pulse"],
+    modeOf: (ctx) => ctx.s.leftMode,
+    applyMode(engine, ctx, mode) {
+      const s = ctx.s;
+      const ppm = engine.pixelsPerMeter;
+      s.setRest();
+      if (mode === "pulse") {
+        // Pulso gaussiano: rapidez y reflexión
+        s.amplitude = 0.25;
+        s.damping = 0.02;
+        s.probe = 0.5;
+        s.resetReadings();
+        s.sendPulse(engine.simulationTime);
+      } else if (mode === "sine") {
+        // Ondas estacionarias: generador pequeño (≈ nodo) y poco amortiguamiento, 4º armónico ya establecido
+        s.leftMode = "sine";
+        s.amplitude = 0.008;
+        s.damping = 0.08;
+        s.probe = 0.875;
+        s.frequency = s.harmonic(4, ppm);
+        s.resetReadings();
+        s.primeSteadyState(ppm);
       }
-    }
-  },
-  {
-    id: "pulso_reflexion",
-    category: "Ondas",
-    icon: "⌒",
-    title: "Pulso: rapidez y reflexión",
+      if (ctx.monitor) ctx.monitor.resetReadings();
+      ctx.mode = mode;
+    },
     build(engine) {
       prepare(engine, { originX: 350, originY: 700, datumY: 880 });
-      const s = new WaveString({ x0: 350, y0: 450, length: 700, tension: 5, mu: 0.05, damping: 0.02, amplitude: 0.25, leftMode: "pulse", rightMode: "fixed", probe: 0.5 });
+      const s = new WaveString({ x0: 350, y0: 450, length: 700, segments: 160, tension: 5, mu: 0.05, damping: 0.08, frequency: 0, amplitude: 0.008, rightMode: "fixed", probe: 0.875 });
       engine.addInstrument(s);
-      const monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+      const ctx = { s, mode: null };
+      const exp = EXPERIMENTS.find((e) => e.id === "cuerda_tensa");
+      ctx.monitor = engine.addInstrument(new Monitor((eng, t, d) => {
+        // Si se cambia el modo del generador en su ventana, se aplican los valores de ese modo
+        if (s.leftMode !== ctx.mode && exp.modes.includes(s.leftMode)) exp.applyMode(eng, ctx, s.leftMode);
         // Polaridad del pulso reflejado: elongación extrema en el centro de la cuerda mientras pasa el pulso
         // reflejado. Su centro pasa por L/2 en t = t₀ + 3·Δt_p + 1.5·L/v; se observa ±3·Δt_p alrededor.
         if (s.leftMode !== "pulse" || s.pulseStart === null) return;
@@ -1175,123 +1159,132 @@ export const EXPERIMENTS = [
         if (Math.abs(yMid) > Math.abs(d.peak)) d.peak = yMid;
         if (t > tc + w) d.pol = d.peak;
       }));
-      return { s, monitor };
+      exp.applyMode(engine, ctx, "sine");
+      return ctx;
     },
     guide: {
-      objetivo: "Medir la rapidez de propagación de un pulso y observar cómo se refleja según el tipo de extremo.",
-      teoria: "Un pulso transversal viaja sin deformarse con rapidez v = √(T/μ), determinada sólo por la tensión y la densidad lineal de la cuerda. En un extremo fijo la cuerda no puede moverse: el pulso se refleja invertido (cambio de fase de 180°). En un extremo libre se refleja sin invertirse, y en un extremo absorbente (impedancia adaptada) no se refleja.",
-      ecuaciones: ["v = √(T / μ)", "t = L / v", "Extremo fijo: pulso invertido", "Extremo libre: pulso no invertido"],
+      objetivo: "Estudiar las ondas en una cuerda tensa: la rapidez de propagación, la reflexión de un pulso según el tipo de extremo y las ondas estacionarias con sus armónicos.",
+      teoria: "Una perturbación transversal viaja por la cuerda con rapidez v = √(T/μ), que depende sólo del medio: la tensión T y la densidad lineal μ. Pulso: viaja sin deformarse; en un extremo fijo la cuerda no puede moverse y el pulso se refleja invertido (cambio de fase de 180°); en un extremo libre se refleja sin invertirse, y en uno absorbente (impedancia adaptada) no se refleja. Ondas estacionarias: con el generador senoidal, la onda reflejada en el extremo fijo se superpone con la incidente; sólo para ciertas frecuencias (resonancia) se forma un patrón estable con nodos (amplitud nula) separados λ/2 y vientres entre ellos: f_n = n·v/(2L).",
+      ecuaciones: ["v = √(T / μ)", "t = L / v", "Extremo fijo: pulso invertido · libre: no invertido", "λ = v / f", "f_n = n·v / (2L)", "Distancia entre nodos = λ/2"],
       pasos: [
-        "Pulsa reproducir: el generador emite un pulso; compara la rapidez medida con √(T/μ).",
-        "Observa que regresa invertido. Doble clic en la cuerda: cambia el extremo a «libre» y reinicia (↺).",
-        "Prueba el extremo «absorbente»: el pulso desaparece al llegar.",
+        "Pulsa reproducir: con el generador senoidal la cuerda vibra en el 4º armónico (4 vientres) con los nodos quietos.",
+        "Doble clic en la cuerda: usa los botones f₁…f₅ o mueve la frecuencia fuera de resonancia; aumenta la tensión y observa cómo suben todas las frecuencias de resonancia.",
+        "Compara λ medido (2 × distancia entre nodos) con λ = v/f.",
+        "En la ventana de la cuerda elige el generador «Pulso»: sale un pulso; compara su rapidez medida con √(T/μ) y observa que regresa invertido.",
+        "Cambia el extremo a «libre» y envía otro pulso: regresa sin invertirse. Con «absorbente» desaparece al llegar.",
         "Cuadruplica la tensión: el pulso viaja el doble de rápido."
       ],
       live(engine, ctx) {
         const s = ctx.s;
         const ppm = engine.pixelsPerMeter;
-        const vm = s.measuredSpeed(ppm);
-        const d = ctx.monitor.data;
-        let pol = "—";
-        if (d.pol !== undefined) {
-          pol = Math.abs(d.pol) < 0.2 * s.amplitude ? "sin reflexión" : (d.pol < 0 ? "invertido" : "no invertido");
+        const exp = EXPERIMENTS.find((e) => e.id === "cuerda_tensa");
+        if (s.leftMode !== ctx.mode && exp.modes.includes(s.leftMode)) exp.applyMode(engine, ctx, s.leftMode);
+        const L = s.length / ppm;
+        if (s.leftMode === "pulse") {
+          const vm = s.measuredSpeed(ppm);
+          const d = ctx.monitor.data;
+          let pol = "—";
+          if (d.pol !== undefined) pol = Math.abs(d.pol) < 0.2 * s.amplitude ? "sin reflexión" : (d.pol < 0 ? "invertido" : "no invertido");
+          const theoPol = s.rightMode === "fixed" ? "invertido" : (s.rightMode === "free" ? "no invertido" : "sin reflexión");
+          return [
+            { label: "Modo", theo: "Pulso: rapidez y reflexión", meas: "", info: true },
+            { label: "Rapidez del pulso v", theo: fmt(s.speed, "m/s"), meas: fmt(vm, "m/s") },
+            { label: "Tiempo de recorrido t = L/v", theo: fmt(L / s.speed, "s", 3), meas: vm ? fmt(L / vm, "s", 3) : "—" },
+            { label: "Pulso reflejado", theo: theoPol, meas: pol }
+          ];
         }
-        const theoPol = s.rightMode === "fixed" ? "invertido" : (s.rightMode === "free" ? "no invertido" : "sin reflexión");
+        if (s.leftMode !== "sine") {
+          return [{ label: "Generador apagado (extremo izquierdo fijo)", theo: "elige «Senoidal» o «Pulso»", meas: "—", info: true }];
+        }
+        const v = s.speed;
+        const lam = v / s.frequency;
+        const n = (2 * L * s.frequency) / v;
+        const nodes = s.measuredNodes(ppm);
+        let lamMeas = null;
+        if (nodes.length >= 2) {
+          let sum = 0;
+          for (let k = 1; k < nodes.length; k++) sum += nodes[k] - nodes[k - 1];
+          lamMeas = (2 * sum) / (nodes.length - 1);
+        }
         return [
-          { label: "Rapidez del pulso v", theo: fmt(s.speed, "m/s"), meas: fmt(vm, "m/s") },
-          { label: "Tiempo de recorrido t = L/v", theo: fmt((s.length / ppm) / s.speed, "s", 3), meas: vm ? fmt((s.length / ppm) / vm, "s", 3) : "—" },
-          { label: "Pulso reflejado", theo: theoPol, meas: pol }
+          { label: "Modo", theo: "Ondas estacionarias", meas: "", info: true },
+          { label: "Rapidez de la onda v = √(T/μ)", theo: fmt(v, "m/s"), meas: lamMeas ? fmt(lamMeas * s.frequency, "m/s") + " (λ·f)" : "—" },
+          { label: "Longitud de onda λ", theo: fmt(lam, "m", 3), meas: fmt(lamMeas, "m", 3) },
+          { label: "Armónico n = 2L·f/v", theo: Math.abs(n - Math.round(n)) < 0.03 ? `n = ${Math.round(n)} → ${Math.round(n) - 1} nodos internos` : `${n.toFixed(2)} (no resonante)`, meas: `${nodes.length} nodos internos`, info: true },
+          { label: "Frecuencia fundamental f₁ = v/2L", theo: fmt(s.harmonic(1, ppm), "Hz", 3), meas: fmt(s.frequency, "Hz", 3) + " (generador)", info: true }
         ];
       }
     }
   },
   {
-    id: "interferencia",
+    id: "cubeta_ondas",
     category: "Ondas",
     icon: "◎",
-    title: "Interferencia de dos fuentes",
+    title: "Cubeta de ondas",
+    // Configuraciones de la cubeta: al cambiarla en su ventana se aplican sus valores recomendados
+    modes: ["two_sources", "double_slit", "single_slit", "one_source"],
+    modeOf: (ctx) => ctx.tank.mode,
+    applyMode(engine, ctx, mode) {
+      const t = ctx.tank;
+      const P = {
+        two_sources: { frequency: 3.0, separation: 0.8, showIntensity: false },
+        one_source: { frequency: 3.0, showIntensity: false },
+        double_slit: { frequency: 4.0, separation: 0.6, slitWidth: 0.08, showIntensity: false },
+        single_slit: { frequency: 4.0, slitWidth: 0.5, showIntensity: false }
+      }[mode];
+      if (P) Object.assign(t, P);
+      t.setMode(mode);
+      ctx.mode = mode;
+    },
     build(engine) {
       prepare(engine, { g: 0 });
       const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 3.0, separation: 0.8, mode: "two_sources" }));
-      return { tank };
+      const ctx = { tank, mode: null };
+      const exp = EXPERIMENTS.find((e) => e.id === "cubeta_ondas");
+      engine.addInstrument(new Monitor((eng) => {
+        if (tank.mode !== ctx.mode) exp.applyMode(eng, ctx, tank.mode);
+      }));
+      exp.applyMode(engine, ctx, "two_sources");
+      return ctx;
     },
     guide: {
-      objetivo: "Observar el patrón de interferencia de dos fuentes coherentes y localizar las direcciones de interferencia constructiva.",
-      teoria: "Cada fuente emite ondas circulares de igual frecuencia. Donde la diferencia de caminos es un número entero de longitudes de onda, las crestas coinciden (interferencia constructiva); donde es un número semientero, cresta y valle se anulan (destructiva). Lejos de las fuentes, los máximos aparecen en las direcciones d·senθ = m·λ.",
-      ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ"],
+      objetivo: "Estudiar la interferencia y la difracción de ondas en una cubeta: dos fuentes coherentes, la doble rendija de Young y la difracción por una rendija.",
+      teoria: "Cada fuente emite ondas circulares de igual frecuencia con λ = c/f. Interferencia: donde la diferencia de caminos es un número entero de longitudes de onda las crestas coinciden (constructiva) y donde es semientero cresta y valle se anulan (destructiva); lejos de las fuentes los máximos aparecen en las direcciones d·senθ = m·λ. Doble rendija: por el principio de Huygens cada rendija estrecha se convierte en una fuente puntual en fase con la otra, y al otro lado se forma el mismo patrón que con dos fuentes; Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria. Difracción: cada punto de una rendija ancha emite ondas secundarias que se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), los mínimos de difracción; cuanto más estrecha es la rendija respecto a λ, más se abre el haz, y si a < λ la onda se propaga en todas direcciones.",
+      ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ  (máximos, dos fuentes o dos rendijas)", "a·senθ_m = m·λ  (mínimos, una rendija)"],
       pasos: [
-        "Pulsa reproducir y espera unos segundos: las líneas discontinuas marcan los máximos teóricos.",
-        "Doble clic en la cubeta: activa «Intensidad media» para ver las franjas con nitidez.",
-        "Aumenta la frecuencia: λ disminuye y aparecen más franjas.",
-        "Separa las fuentes (d mayor): las franjas se juntan."
+        "Pulsa reproducir y espera unos segundos: con dos fuentes, las líneas discontinuas marcan los máximos teóricos.",
+        "Doble clic en la cubeta: activa «Intensidad media» para ver las franjas; aumenta la frecuencia (más franjas) o separa las fuentes (franjas más juntas).",
+        "En la ventana de la cubeta elige «2 rendijas» (Young): una onda plana atraviesa dos rendijas y forma el mismo patrón que dos fuentes; activa «Intensidad media» para ver las franjas.",
+        "Elige «1 rendija»: las líneas marcan los primeros mínimos de difracción; estrecha la rendija y observa cómo se abre el haz.",
+        "Con «1 fuente» compara: sin interferencia, sólo frentes circulares."
       ],
       live(engine, ctx) {
         const t = ctx.tank;
-        const th = t.theoryAngles().filter((a) => a.m >= 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
-        const meas = engine.simulationTime > 4 ? t.measureAngles(0.42 * t.width, "max").filter((a) => a >= -0.5).map((a) => a.toFixed(1) + "°") : [];
+        const exp = EXPERIMENTS.find((e) => e.id === "cubeta_ondas");
+        if (t.mode !== ctx.mode) exp.applyMode(engine, ctx, t.mode);
+        const deg = (a) => (a.th * 180 / Math.PI).toFixed(1) + "°";
+        if (t.mode === "single_slit") {
+          const th = t.theoryAngles().filter((a) => a.m > 0).map(deg);
+          return [
+            { label: "Modo", theo: "Una rendija (difracción)", meas: "", info: true },
+            { label: "λ / a", theo: fmt(t.wavelength / t.slitWidth, "", 2), meas: "—" },
+            { label: "Primeros mínimos θ (a·senθ = mλ)", theo: th.length ? th.join(", ") : "ninguno (a < λ)", meas: "ver intensidad" }
+          ];
+        }
+        if (t.mode === "one_source") {
+          return [
+            { label: "Modo", theo: "Una fuente", meas: "", info: true },
+            { label: "Longitud de onda λ = c/f", theo: fmt(t.wavelength, "m", 3), meas: "frentes circulares", info: true }
+          ];
+        }
+        const wait = t.mode === "double_slit" ? 8 : 4; // la onda plana tarda en cruzar la cubeta y estabilizar las franjas
+        const th = t.theoryAngles().filter((a) => a.m >= 0).map(deg);
+        const meas = t.time > wait ? t.measureAngles(0.42 * t.width, "max").filter((a) => a >= -0.5).map((a) => a.toFixed(1) + "°") : [];
         return [
+          { label: "Modo", theo: t.mode === "double_slit" ? "Doble rendija (Young)" : "Dos fuentes", meas: "", info: true },
           { label: "Longitud de onda λ = c/f", theo: fmt(t.wavelength, "m", 3), meas: "—" },
-          { label: "Separación de las fuentes d", theo: fmt(t.separation, "m", 2), meas: "—" },
-          { label: "Máximos θ_m (d·senθ = mλ), θ ≥ 0", theo: th.join(", "), meas: meas.length ? meas.join(", ") : (engine.simulationTime > 4 ? "—" : "▶ y espera 4 s") }
-        ];
-      }
-    }
-  },
-  {
-    id: "doble_rendija",
-    category: "Ondas",
-    icon: "⫼",
-    title: "Doble rendija (Young)",
-    build(engine) {
-      prepare(engine, { g: 0 });
-      const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 4.0, separation: 0.6, slitWidth: 0.08, mode: "double_slit", showIntensity: true }));
-      return { tank };
-    },
-    guide: {
-      objetivo: "Reproducir el experimento de Young con ondas en una cubeta: una onda plana atraviesa dos rendijas que actúan como fuentes coherentes.",
-      teoria: "Por el principio de Huygens, cada rendija estrecha se convierte en una fuente puntual en fase con la otra. Al otro lado se forma el mismo patrón que con dos fuentes: máximos en d·senθ = m·λ. Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria.",
-      ecuaciones: ["λ = c / f", "d·senθ_m = m·λ", "Separación de franjas en una pantalla a distancia D: Δy ≈ λ·D / d"],
-      pasos: [
-        "Pulsa reproducir y espera: la intensidad media muestra las franjas brillantes.",
-        "Doble clic en la cubeta: cambia d o la frecuencia y observa cómo cambia la separación de franjas.",
-        "Pasa a «rendija simple» para comparar con la difracción."
-      ],
-      live(engine, ctx) {
-        const t = ctx.tank;
-        const th = t.theoryAngles().filter((a) => a.m >= 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
-        const meas = engine.simulationTime > 5 ? t.measureAngles(0.42 * t.width, "max").filter((a) => a >= -0.5).map((a) => a.toFixed(1) + "°") : [];
-        return [
-          { label: "Longitud de onda λ", theo: fmt(t.wavelength, "m", 3), meas: "—" },
-          { label: "Máximos θ_m (θ ≥ 0)", theo: th.join(", "), meas: meas.length ? meas.join(", ") : "▶ y espera 5 s" }
-        ];
-      }
-    }
-  },
-  {
-    id: "difraccion",
-    category: "Ondas",
-    icon: "⫾",
-    title: "Difracción por una rendija",
-    build(engine) {
-      prepare(engine, { g: 0 });
-      const tank = engine.addInstrument(new RippleTank({ x: 180, y: 110, width: 1040, height: 680, speed: 1.2, frequency: 4.0, slitWidth: 0.5, mode: "single_slit", showIntensity: true }));
-      return { tank };
-    },
-    guide: {
-      objetivo: "Estudiar cómo una onda se abre al atravesar una rendija y cómo la apertura depende de la relación λ/a.",
-      teoria: "Cada punto de la rendija emite ondas secundarias (Huygens). Sus contribuciones se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), que son los mínimos de difracción. Cuanto más estrecha es la rendija respecto a λ, más se abre el haz; si a < λ la onda se propaga en todas direcciones.",
-      ecuaciones: ["a·senθ_m = m·λ  (mínimos)", "Máximo central entre −θ₁ y +θ₁", "a ≲ λ ⇒ difracción casi total"],
-      pasos: [
-        "Pulsa reproducir y espera: las líneas discontinuas marcan los primeros mínimos teóricos.",
-        "Doble clic en la cubeta: estrecha la rendija y observa cómo se abre el haz.",
-        "Aumenta la frecuencia (λ menor): el haz se vuelve más direccional."
-      ],
-      live(engine, ctx) {
-        const t = ctx.tank;
-        const th = t.theoryAngles().filter((a) => a.m > 0).map((a) => (a.th * 180 / Math.PI).toFixed(1) + "°");
-        return [
-          { label: "λ / a", theo: fmt(t.wavelength / t.slitWidth, "", 2), meas: "—" },
-          { label: "Primeros mínimos θ (a·senθ = mλ)", theo: th.length ? th.join(", ") : "ninguno (a < λ)", meas: "ver intensidad" }
+          { label: t.mode === "double_slit" ? "Separación de las rendijas d" : "Separación de las fuentes d", theo: fmt(t.separation, "m", 2), meas: "—" },
+          { label: "Máximos θ_m (d·senθ = mλ), θ ≥ 0", theo: th.join(", "), meas: meas.length ? meas.join(", ") : (t.time > wait ? "—" : `▶ y espera ${wait} s`) }
         ];
       }
     }

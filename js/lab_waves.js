@@ -399,12 +399,22 @@ export class RippleTank {
     this.damp = new Float32Array(nx * ny);
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) {
-        const d = Math.min(i, j, nx - 1 - i, ny - 1 - j);
-        const leftSource = this.mode === "double_slit" || this.mode === "single_slit";
-        const dd = leftSource && i < layer ? Math.min(j, nx - 1 - i, ny - 1 - j) : d;
+        // Capa absorbente («playa») en los cuatro bordes; la onda plana nace justo dentro de la izquierda
+        const dd = Math.min(i, j, nx - 1 - i, ny - 1 - j);
         this.damp[j * nx + i] = dd < layer ? 0.35 * Math.pow(1 - dd / layer, 2) : 0;
       }
     }
+  }
+
+  /** Columna de la fuente de la onda plana: justo dentro de la capa absorbente izquierda */
+  get planeSourceCol() {
+    return 16;
+  }
+
+  /** Ganancia de la fuente suave para que la onda plana tenga amplitud ≈ la de las fuentes puntuales */
+  get planeGain() {
+    // La amplitud de una fuente suave crece como g/ω: g ∝ ω deja la onda plana con amplitud ≈ 1
+    return this._planeGain !== undefined ? this._planeGain : 0.8 * 2 * Math.PI * this.frequency;
   }
 
   /** Columna del obstáculo con rendijas (modo onda plana) */
@@ -496,8 +506,11 @@ export class RippleTank {
         if (id > 0 && id < nx * ny) uNext[id] = this.amplitude * Math.sin(w * this.time + src.phase);
       }
       if (plane) {
-        const i0 = 3;
-        for (let j = 1; j < ny - 1; j++) uNext[j * nx + i0] = this.amplitude * Math.sin(w * this.time);
+        // Fuente «suave»: suma la onda en lugar de imponerla, así lo que rebota en la barrera la atraviesa
+        // y se absorbe en la playa del borde izquierdo (no queda atrapado entre la fuente y las rendijas)
+        const i0 = this.planeSourceCol;
+        const g = this.planeGain * this.amplitude * Math.sin(w * this.time);
+        for (let j = 1; j < ny - 1; j++) uNext[j * nx + i0] += g * h;
       }
       this.uPrev.set(u);
       u.set(uNext);
