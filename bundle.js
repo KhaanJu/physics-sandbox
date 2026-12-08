@@ -1485,6 +1485,163 @@ const I18N_EN = {
   "P máxima posible (R = r)": "Maximum possible P (R = r)",
   "es esta": "this is it",
   "con R = {$} Ω": "with R = {$} Ω",
+  // Circuitos: datos, copiar/pegar, tutorial; tema de color
+  "Datos del circuito": "Circuit data",
+  "Datos — toca para abrir": "Data — tap to open",
+  "DATOS": "DATA",
+  "Datos": "Data",
+  "Añadir una fila con los valores actuales [Intro]": "Add a row with the current values [Enter]",
+  "● Registrar punto": "● Record point",
+  "Registrar un punto cada vez que cambias un valor (al soltar la barra), abres o cierras un interruptor…": "Record a point every time you change a value (when you release the slider), open or close a switch…",
+  "Automático": "Automatic",
+  "Magnitud del eje Y": "Y-axis quantity",
+  "Magnitud del eje X": "X-axis quantity",
+  "frente a X": "versus X",
+  "frente a": "versus",
+  "Gráfica de los datos": "Data graph",
+  "Guardar la tabla como archivo CSV": "Save the table as a CSV file",
+  "Guardar la gráfica como imagen PNG": "Save the graph as a PNG image",
+  "Borrar todos los puntos registrados": "Delete all recorded points",
+  "Vaciar": "Clear",
+  "Cambia un valor (por ejemplo R) y registra un punto cada vez. La fila «ahora» y el punto hueco muestran el estado actual.": "Change a value (for example R) and record a point each time. The “now” row and the hollow point show the current state.",
+  "Hay un cortocircuito: no se registra el punto": "There is a short circuit: the point is not recorded",
+  "Coloca componentes con nombre (pilas, resistencias, bombillas, medidores) para elegir sus magnitudes.": "Place named components (batteries, resistors, bulbs, meters) to choose their quantities.",
+  "ahora": "now",
+  "Quitar este punto": "Remove this point",
+  "{$} — valor que ajustas": "{$} — value you set",
+  "{$} — medición": "{$} — measurement",
+  "Elige al menos dos magnitudes": "Choose at least two quantities",
+  "No hay puntos registrados": "No recorded points",
+  "2 filas copiadas": "2 rows copied",
+  "Tabla de datos y gráfica: registra puntos mientras cambias un valor": "Data table and graph: record points while you change a value",
+  "Seleccionar, mover y cambiar valores. Toca un interruptor para abrirlo o cerrarlo. Arrastra el fondo para desplazar la hoja. Mayús + arrastrar (o mantener pulsado el fondo y arrastrar) selecciona varios; Ctrl+C / Ctrl+V copian y pegan": "Select, move and change values. Tap a switch to open or close it. Drag the background to pan the sheet. Shift + drag (or press and hold the background, then drag) selects several; Ctrl+C / Ctrl+V copy and paste",
+  "Pegar lo copiado en el centro de la vista [Ctrl+V]": "Paste what you copied in the center of the view [Ctrl+V]",
+  "Pegar": "Paste",
+  "Elige primero lo que quieres copiar": "First choose what you want to copy",
+  "Elige primero lo que quieres duplicar": "First choose what you want to duplicate",
+  "1 elemento copiado": "1 element copied",
+  "2 elementos copiados": "2 elements copied",
+  "1 elemento pegado": "1 element pasted",
+  "2 elementos pegados": "2 elements pasted",
+  "No hay nada copiado": "Nothing has been copied",
+  "Demasiados elementos en la hoja": "Too many elements on the sheet",
+  "SELECCIÓN": "SELECTION",
+  "Arrastra cualquier elemento elegido para mover todo el grupo. Esc quita la selección.": "Drag any selected element to move the whole group. Esc clears the selection.",
+  "Copiar [Ctrl+C]": "Copy [Ctrl+C]",
+  "Duplicar a la derecha [Ctrl+D]": "Duplicate to the right [Ctrl+D]",
+  "Duplicar": "Duplicate",
+  "Eliminar todo lo seleccionado [Supr]": "Delete everything selected [Del]",
+  "Paso a paso: montar, medir y registrar datos": "Step by step: build, measure and record data",
+  "▶ Tutorial interactivo": "▶ Interactive tutorial",
+  "Tutorial de circuitos": "Circuits tutorial",
+  "Cerrar el tutorial [Esc]": "Close the tutorial [Esc]",
+  "Vas a montar un circuito con una pila y una bombilla, medir sus valores y registrar datos. Cada paso avanza solo cuando lo haces. La hoja se vaciará (Ctrl+Z la recupera).": "You will build a circuit with a battery and a bulb, measure its values and record data. Each step moves on by itself once you do it. The sheet will be cleared (Ctrl+Z brings it back).",
+  "Elige la pila": "Choose the battery",
+  "Toca «Pila» en la barra de componentes.": "Tap “Battery” in the component bar.",
+  "Coloca la pila": "Place the battery",
+  "Toca un punto de la hoja para colocarla (o arrastra de su borne − a su borne +).": "Tap a point on the sheet to place it (or drag from its − terminal to its + terminal).",
+  "Elige la bombilla": "Choose the bulb",
+  "Ahora toca «Bombilla».": "Now tap “Bulb”.",
+  "Coloca la bombilla": "Place the bulb",
+  "Colócala a unas celdas de la pila, por ejemplo a su derecha.": "Place it a few cells from the battery, for example to its right.",
+  "Elige el cable": "Choose the wire",
+  "Toca «Cable».": "Tap “Wire”.",
+  "Cierra el circuito": "Close the circuit",
+  "Arrastra un cable de un borne de la pila a un borne de la bombilla, y otro entre los dos bornes que quedan. Los círculos blancos son bornes sin conectar. Los cables doblan en ángulo recto (Mayús: en diagonal).": "Drag a wire from one battery terminal to one bulb terminal, and another between the two remaining terminals. White circles are unconnected terminals. Wires bend at right angles (Shift: diagonal).",
+  "¡Circuito cerrado!": "Circuit closed!",
+  "La bombilla brilla y los puntos muestran el sentido de la corriente convencional (del borne + al −, por fuera de la pila). Elige «Seleccionar» y toca la pila.": "The bulb lights up and the dots show the direction of conventional current (from + to −, outside the battery). Choose “Select” and tap the battery.",
+  "Cambia la fuerza electromotriz": "Change the emf",
+  "Mueve la barra de ε: la bombilla brilla más o menos y la corriente cambia. Al subir ε, I sube en proporción (ley de Ohm).": "Move the ε slider: the bulb gets brighter or dimmer and the current changes. When ε rises, I rises in proportion (Ohm's law).",
+  "Aquí están V, I y P de cada elemento, siempre al día. Para medir como en el laboratorio real, añade un amperímetro (en serie) o un voltímetro (en paralelo).": "Here are V, I and P for every element, always up to date. To measure as in a real lab, add an ammeter (in series) or a voltmeter (in parallel).",
+  "Abre «Datos»: aquí se registran puntos para la tabla y la gráfica.": "Open “Data”: this is where points are recorded for the table and the graph.",
+  "Registra puntos": "Record points",
+  "Pulsa «Registrar punto», cambia ε y vuelve a registrar. La gráfica une los puntos; elige qué magnitudes ver en los ejes X e Y. «Automático» registra un punto cada vez que cambias algo.": "Press “Record point”, change ε and record again. The graph joins the points; choose which quantities to show on the X and Y axes. “Automatic” records a point every time you change something.",
+  "Experimentos guiados": "Guided experiments",
+  "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía y la comparación teoría vs. medición. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos.": "Here are ready-made circuits (Ohm's law, voltage divider, Kirchhoff…) with their guide and the theory vs. measurement comparison. Copy and paste with Ctrl+C / Ctrl+V; Shift + drag selects several elements.",
+  "¡Listo!": "Done!",
+  "Ya sabes montar, medir y registrar. Puedes repetir este tutorial desde la guía (botón «Guía» → «Tutorial interactivo»).": "You now know how to build, measure and record. You can repeat this tutorial from the guide (“Guide” button → “Interactive tutorial”).",
+  "Ahora no": "Not now",
+  "Empezar": "Start",
+  "Saltar": "Skip",
+  "esperando…": "waiting…",
+  "PASO": "STEP",
+  "Tema": "Theme",
+  "Tema de color": "Color theme",
+  "Fondo claro": "Light background",
+  "Fondo oscuro: descansa la vista y ahorra batería en pantallas OLED": "Dark background: easier on the eyes and saves battery on OLED screens",
+  "Igual que el sistema operativo": "Same as the operating system",
+  "Claro": "Light",
+  "Oscuro": "Dark",
+  "Sistema": "System",
+  // Circuitos: diodos, LED, condensadores, óhmetro y menú «Agregar»
+  "Fuentes y cargas": "Sources and loads",
+  "Semiconductores": "Semiconductors",
+  "Almacenamiento y control": "Storage and control",
+  "Medidores": "Meters",
+  "fem ε y resistencia interna r": "emf ε and internal resistance r",
+  "conductor óhmico: V = I·R": "ohmic conductor: V = I·R",
+  "brilla según la potencia": "glows according to power",
+  "Diodo": "Diode",
+  "conduce en un solo sentido": "conducts in one direction only",
+  "diodo que emite luz": "light-emitting diode",
+  "Condensador": "Capacitor",
+  "se carga y se descarga (RC)": "charges and discharges (RC)",
+  "abre o cierra el circuito": "opens or closes the circuit",
+  "corriente, en serie": "current, in series",
+  "voltaje, en paralelo": "voltage, in parallel",
+  "Óhmetro": "Ohmmeter",
+  "resistencia, sin tensión": "resistance, unpowered",
+  "Diodo: conduce del ánodo (triángulo) al cátodo (barra) con una caída de unos 0,7 V; al revés no conduce": "Diode: conducts from the anode (triangle) to the cathode (bar) with a drop of about 0.7 V; it does not conduct the other way",
+  "LED: diodo que emite luz; necesita una resistencia en serie para no fundirse": "LED: light-emitting diode; it needs a series resistor so it does not burn out",
+  "Condensador: se carga a través de una resistencia (τ = R·C) y guarda carga Q = C·V": "Capacitor: charges through a resistor (τ = R·C) and stores charge Q = C·V",
+  "Óhmetro: mide la resistencia entre sus bornes, con las pilas apagadas (como uno real)": "Ohmmeter: measures the resistance between its terminals with the batteries switched off (like a real one)",
+  "Agregar componentes: pilas, resistencias, diodos, condensadores, medidores…": "Add components: batteries, resistors, diodes, capacitors, meters…",
+  "Abre «Agregar», elige un componente y colócalo en la cuadrícula, o carga un experimento": "Open “Add”, choose a component and place it on the grid, or load an experiment",
+  "Lectura R": "Reading R",
+  "Carga Q = C·V": "Charge Q = C·V",
+  "Tiempo t": "Time t",
+  "conduce": "conducting",
+  "no conduce": "not conducting",
+  "⚠ Corriente excesiva (más de 50 mA): un LED real se fundiría. Pon una resistencia en serie.": "⚠ Excessive current (over 50 mA): a real LED would burn out. Add a series resistor.",
+  "Caída en directa (Vf)": "Forward voltage (Vf)",
+  "Conduce del ánodo (triángulo) al cátodo (barra), con una caída fija Vf (silicio ≈ 0,7 V; germanio ≈ 0,3 V). En sentido inverso no conduce.": "It conducts from the anode (triangle) to the cathode (bar) with a fixed drop Vf (silicon ≈ 0.7 V; germanium ≈ 0.3 V). In reverse it does not conduct.",
+  "Rojo": "Red",
+  "Amarillo": "Yellow",
+  "Verde": "Green",
+  "Azul": "Blue",
+  "Brilla al máximo con unos 20 mA. Cada color necesita una caída distinta (rojo 1,8 V … azul 3,0 V). Sin resistencia en serie la corriente se dispara y el LED se funde.": "It is fully bright at about 20 mA. Each color needs a different drop (red 1.8 V … blue 3.0 V). Without a series resistor the current soars and the LED burns out.",
+  "Capacidad (C)": "Capacitance (C)",
+  "⏚ Descargar (V = 0)": "⏚ Discharge (V = 0)",
+  "Valores grandes (supercondensador) para ver la carga a simple vista: con R = 10 Ω y C = 0,5 F, τ = R·C = 5 s. Al cargarse, la corriente cae hasta cero y V tiende a ε.": "Large values (supercapacitor) so the charging can be seen with the naked eye: with R = 10 Ω and C = 0.5 F, τ = R·C = 5 s. As it charges, the current drops to zero and V approaches ε.",
+  "Mide la resistencia entre sus bornes con las pilas apagadas, como un óhmetro real (que se usa sin tensión). «OL»: circuito abierto. Con diodos, el borne + es la punta roja.": "It measures the resistance between its terminals with the batteries switched off, like a real ohmmeter (used unpowered). “OL”: open circuit. With diodes, the + terminal is the red probe.",
+  "Abre «Agregar» y elige «Pila».": "Open “Add” and choose “Battery”.",
+  "Ahora, en «Agregar», elige «Bombilla».": "Now, in “Add”, choose “Bulb”.",
+  "Diodo LED y su resistencia": "LED and its resistor",
+  "Ver que un diodo sólo conduce en un sentido, medir su caída en directa y calcular la resistencia que protege a un LED.": "See that a diode conducts in only one direction, measure its forward voltage and work out the resistor that protects an LED.",
+  "Un diodo deja pasar la corriente del ánodo (triángulo) al cátodo (barra) cuando la tensión en directa alcanza su caída Vf; a partir de ahí su voltaje casi no cambia, y lo que sobra de la pila cae en la resistencia en serie: I = (ε − Vf)/R. En sentido inverso no conduce: toda la tensión de la pila queda en el diodo. Un LED es un diodo que emite luz; su Vf depende del color (rojo ≈ 1,8 V, verde ≈ 2,2 V, azul ≈ 3,0 V) y su corriente debe limitarse a unos 20 mA, por eso siempre lleva una resistencia en serie.": "A diode lets current through from the anode (triangle) to the cathode (bar) once the forward voltage reaches its drop Vf; from then on its voltage hardly changes, and the rest of the battery voltage falls across the series resistor: I = (ε − Vf)/R. In reverse it does not conduct: the whole battery voltage sits across the diode. An LED is a diode that emits light; its Vf depends on the color (red ≈ 1.8 V, green ≈ 2.2 V, blue ≈ 3.0 V) and its current must be limited to about 20 mA, which is why it always has a series resistor.",
+  "I = (ε − Vf)/R  si ε > Vf": "I = (ε − Vf)/R  if ε > Vf",
+  "I = 0  si ε < Vf o en inversa": "I = 0  if ε < Vf or in reverse",
+  "Lee V1: el LED conduce y su voltaje es Vf (1,8 V en rojo), casi independiente de la corriente.": "Read V1: the LED conducts and its voltage is Vf (1.8 V for red), almost independent of the current.",
+  "Baja ε por debajo de 1,8 V: la corriente se anula. Abre «Datos» y registra I frente a ε: la gráfica muestra el umbral.": "Lower ε below 1.8 V: the current drops to zero. Open “Data” and record I versus ε: the graph shows the threshold.",
+  "Elige el LED e invierte su polaridad: deja de conducir y V1 marca ε.": "Select the LED and reverse its polarity: it stops conducting and V1 reads ε.",
+  "Baja R a 20 Ω: la corriente pasa de 50 mA y el LED se fundiría (aviso ⚠). Calcula la R mínima para 20 mA.": "Lower R to 20 Ω: the current goes above 50 mA and the LED would burn out (⚠ warning). Work out the minimum R for 20 mA.",
+  "¿Conduce el LED?": "Is the LED conducting?",
+  "sí, si está en directa": "yes, if forward-biased",
+  "sí": "yes",
+  "V del LED = Vf (V1)": "LED voltage = Vf (V1)",
+  "V del LED = ε (V1)": "LED voltage = ε (V1)",
+  "P del LED = Vf·I": "LED power = Vf·I",
+  "R mínima para 20 mA": "Minimum R for 20 mA",
+  "Carga de un condensador (RC)": "Charging a capacitor (RC)",
+  "Observar la carga de un condensador a través de una resistencia y medir la constante de tiempo τ = R·C.": "Watch a capacitor charge through a resistor and measure the time constant τ = R·C.",
+  "Al cerrar el interruptor, la pila empuja carga hacia las placas del condensador. Al principio está descargado y la corriente es la máxima, ε/R; a medida que se carga, su voltaje se opone al de la pila y la corriente disminuye. El voltaje sube de forma exponencial: V_C(t) = ε·(1 − e^(−t/τ)), con τ = R·C. Tras un τ alcanza el 63 % de ε; tras 5τ está prácticamente cargado y ya no circula corriente: en corriente continua, un condensador cargado se comporta como un circuito abierto. Guarda una carga Q = C·V y una energía ½·C·V².": "When the switch closes, the battery pushes charge onto the capacitor plates. At first it is uncharged and the current is at its maximum, ε/R; as it charges, its voltage opposes the battery's and the current falls. The voltage rises exponentially: V_C(t) = ε·(1 − e^(−t/τ)), with τ = R·C. After one τ it reaches 63 % of ε; after 5τ it is practically charged and no more current flows: in direct current, a charged capacitor behaves as an open circuit. It stores a charge Q = C·V and an energy ½·C·V².",
+  "Abre «Datos» y marca «Automático»: se registrará un punto cada 0,25 s.": "Open “Data” and tick “Automatic”: a point will be recorded every 0.25 s.",
+  "Toca S1 para cerrarlo: el condensador se carga. V_C sube rápido al principio y cada vez más despacio; la corriente cae.": "Tap S1 to close it: the capacitor charges. V_C rises fast at first and then more and more slowly; the current falls.",
+  "A los 5 s (τ = 10 Ω · 0,5 F) V_C vale el 63 % de ε (3,8 V). Compruébalo en la gráfica.": "At 5 s (τ = 10 Ω · 0.5 F) V_C is 63 % of ε (3.8 V). Check it on the graph.",
+  "Para repetir: abre S1, elige C1 y pulsa «Descargar». Cambia R o C y mide el nuevo τ.": "To repeat: open S1, select C1 and press “Discharge”. Change R or C and measure the new τ.",
+  "S1 abierto": "S1 open",
+  "cierra S1 para empezar la carga": "close S1 to start charging",
+  "se mantiene": "stays the same"
 };
 
 
@@ -18492,7 +18649,7 @@ function restoreState(engine, text) {
 /**
  * Configuración del laboratorio: preferencias del usuario guardadas en el navegador.
  * Colocación continua, guías de alineación, centrado entre objetos, precisión del cálculo
- * e idioma de la interfaz (ver js/i18n.js).
+ * idioma de la interfaz (ver js/i18n.js) y tema de color (claro, oscuro o el del sistema).
  */
 
 const SETTINGS_KEY = "lab.settings";
@@ -18500,8 +18657,22 @@ const SETTINGS_DEFAULTS = {
   continuousPlacement: true,
   alignGuides: true,
   midpointSnap: true,
-  substeps: 16
+  substeps: 16,
+  theme: "light" // "light" | "dark" | "auto" (el del sistema)
 };
+
+/**
+ * Modo oscuro: la página entera (también los lienzos) se invierte y se gira el tono 180°, de modo que
+ * el blanco pasa a gris muy oscuro y los colores conservan su tono (azul sigue azul, rojo sigue rojo).
+ * Así no hay que duplicar los cientos de colores fijos del dibujo. Ver html.theme-dark en style.css.
+ */
+const darkQuery = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+function applyTheme(theme) {
+  const dark = theme === "dark" || (theme === "auto" && !!(darkQuery && darkQuery.matches));
+  document.documentElement.classList.toggle("theme-dark", dark);
+}
+// Lo antes posible, para que no se vea un destello claro al abrir
+try { applyTheme((JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}).theme || "light"); } catch (e) { /* sin almacenamiento */ }
 
 function loadSettings() {
   let saved = {};
@@ -18531,13 +18702,16 @@ function initSettings(app) {
     app.input.alignGuides = [];
     const n = [8, 16, 32].includes(+settings.substeps) ? +settings.substeps : 16;
     app.engine.subSteps = n;
+    applyTheme(settings.theme);
   };
+  if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => applyTheme(settings.theme));
 
   // Reflejar el estado actual en los controles
   const sync = () => {
     panel.querySelectorAll("[data-setting]").forEach((c) => { c.checked = !!settings[c.dataset.setting]; });
     panel.querySelectorAll("#st-precision .preset-btn").forEach((b) => b.classList.toggle("active", +b.dataset.substeps === app.engine.subSteps));
     panel.querySelectorAll("#st-lang .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.lang === I18N.lang));
+    panel.querySelectorAll("#st-theme .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.theme === (settings.theme || "light")));
   };
   app.syncSettingsUI = sync;
 
@@ -18551,6 +18725,14 @@ function initSettings(app) {
   panel.querySelectorAll("#st-precision .preset-btn").forEach((b) => {
     b.addEventListener("click", () => {
       settings.substeps = +b.dataset.substeps;
+      saveSettings(settings);
+      apply();
+      sync();
+    });
+  });
+  panel.querySelectorAll("#st-theme .preset-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      settings.theme = b.dataset.theme;
       saveSettings(settings);
       apply();
       sync();
@@ -18784,16 +18966,39 @@ function initEnergyBars(app) {
  *   switch     interruptor: cerrado = cable, abierto = sin conexión
  *   ammeter    amperímetro ideal (resistencia despreciable): mide la corriente que lo atraviesa
  *   voltmeter  voltímetro ideal (resistencia enorme): mide la diferencia de potencial entre a y b
+ *   diode      diodo: conduce de a (ánodo) a b (cátodo) con una caída fija Vf; al revés no conduce
+ *   led        diodo emisor de luz: igual, con la Vf de su color; brilla según la corriente
+ *   capacitor  condensador C (F): con opts.dt se integra en el tiempo (carga y descarga); sin dt,
+ *              régimen estacionario (no deja pasar corriente)
+ *   ohmmeter   óhmetro: mide la resistencia entre sus bornes con las pilas apagadas (como uno real,
+ *              que se usa sin tensión); en el circuito no conduce
  *
  * Método: análisis nodal modificado (las leyes de Kirchhoff escritas como un sistema lineal).
  *   - Ley de nodos: en cada nodo, Σ corrientes que salen = 0.
  *   - Cada pila añade una incógnita (su corriente) y una ecuación V(b) − V(a) = ε − I·r.
+ *   - Diodos: modelo lineal a tramos (encendido: fuente Vf con resistencia casi nula; apagado: abierto);
+ *     se prueba un estado, se resuelve y se corrige hasta que todos son coherentes.
+ *   - Condensadores: modelo de Euler implícito, I = C·(V − V_anterior)/dt (una conductancia C/dt
+ *     con una fuente), estable para cualquier dt.
  * Resultado de cada elemento: V = V(a) − V(b) (caída de potencial de a a b), I = corriente de a a b
  * por dentro del elemento, P = V·I (positiva si consume energía; en una pila que entrega energía, negativa).
  * ============================================================================
  */
 
-const CIRCUIT_TYPES = ["wire", "battery", "resistor", "bulb", "switch", "ammeter", "voltmeter"];
+const CIRCUIT_TYPES = ["wire", "battery", "resistor", "bulb", "switch", "ammeter", "voltmeter", "diode", "led", "capacitor", "ohmmeter"];
+
+/** Caída en directa de cada color de LED (V) */
+const LED_VF = { red: 1.8, yellow: 2.0, green: 2.2, blue: 3.0 };
+const LED_COLORS = { red: "#e53935", yellow: "#fdd835", green: "#43a047", blue: "#1e88e5" };
+const R_ON = 1e-3; // diodo encendido (ideal a efectos prácticos)
+const G_OFF = 1e-10; // diodo apagado, condensador en régimen estacionario, óhmetro
+const OHM_OPEN = 1e8; // Ω: por encima el óhmetro marca «circuito abierto»
+
+/** Caída en directa de un diodo o LED */
+function forwardVoltage(e) {
+  if (e.type === "led") return LED_VF[e.color] || LED_VF.red;
+  return Math.max(0, Math.min(5, isFinite(+e.Vf) ? +e.Vf : 0.7));
+}
 
 const R_WIRE = 1e-6; // cables, interruptores cerrados y amperímetros (ideales a efectos prácticos)
 const R_VOLTMETER = 1e9; // voltímetro (no perturba el circuito)
@@ -18815,6 +19020,26 @@ function resistanceOf(e) {
       return Math.max(1e-6, +e.R || 0);
     case "voltmeter":
       return R_VOLTMETER;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Elementos que son «conductancia g con una fuente E en serie»: I(a→b) = g·(V(a) − V(b) − E).
+ * Devuelve { g, E } o null (resistivo o pila).
+ */
+function nortonOf(e, st, dt) {
+  switch (e.type) {
+    case "diode":
+    case "led":
+      return st.get(e.id) ? { g: 1 / R_ON, E: forwardVoltage(e) } : { g: G_OFF, E: 0 };
+    case "capacitor": {
+      const C = Math.max(1e-9, +e.C || 0);
+      return dt > 0 ? { g: C / dt, E: +e._vC || 0 } : { g: G_OFF, E: 0 };
+    }
+    case "ohmmeter":
+      return { g: G_OFF, E: 0 };
     default:
       return null;
   }
@@ -18851,8 +19076,43 @@ function solveLinear(A, b) {
  * Devuelve { ok, nodeOf: Map(clave del punto → índice de nodo), V: potenciales, results: Map(id → {V, I, P}),
  *            short: bool (algún elemento con corriente de cortocircuito) }
  */
-function solveCircuit(elements) {
+function solveCircuit(elements, opts = {}) {
   const els = (elements || []).filter((e) => e && CIRCUIT_TYPES.includes(e.type) && e.a && e.b && key(e.a) !== key(e.b));
+  const dt = +opts.dt > 0 ? +opts.dt : 0;
+  // Estado de los diodos: el de la solución anterior (si se da) o apagados; se corrige hasta que encaje
+  const diodes = els.filter((e) => e.type === "diode" || e.type === "led");
+  const st = new Map(diodes.map((e) => [e.id, !!(opts.diodeOn && opts.diodeOn.get(e.id))]));
+  let sol = null;
+  for (let it = 0; it < 40; it++) {
+    sol = solveLinearCircuit(els, st, dt);
+    if (!sol.ok || !diodes.length) break;
+    let changed = false;
+    for (const d of diodes) {
+      const r = sol.results.get(d.id);
+      const on = st.get(d.id);
+      if (on && r.I < -1e-9) { st.set(d.id, false); changed = true; }
+      else if (!on && r.V > forwardVoltage(d) + 1e-9) { st.set(d.id, true); changed = true; }
+    }
+    if (!changed) break;
+  }
+  sol.diodeOn = st;
+  // Óhmetros: con las pilas apagadas (ε = 0, queda su r) y los condensadores en régimen estacionario,
+  // se aplica 1 V entre los bornes (+ en a, como la punta roja) y R = 1 V / I
+  if (!opts.noOhm) {
+    for (const om of els.filter((e) => e.type === "ohmmeter")) {
+      const test = els.filter((e) => e.type !== "ohmmeter").map((e) => (e.type === "battery" ? { ...e, emf: 0 } : e));
+      test.push({ id: "__ohm", type: "battery", a: om.b, b: om.a, emf: 1, r: 0 });
+      const t = solveCircuit(test, { noOhm: true });
+      const I = t.ok && t.results.get("__ohm") ? t.results.get("__ohm").I : 0;
+      const R = I > 1e-12 ? 1 / I : Infinity;
+      const r = sol.results.get(om.id);
+      if (r) r.R = R > OHM_OPEN ? Infinity : R < 1e-4 ? 0 : R;
+    }
+  }
+  return sol;
+}
+
+function solveLinearCircuit(els, st, dt) {
   // Nodos: un índice por cada punto de la cuadrícula donde hay algún borne
   const nodeOf = new Map();
   const nodeIdx = (p) => {
@@ -18889,8 +19149,17 @@ function solveCircuit(elements) {
   for (let i = 0; i < N; i++) A[i][i] += G_MIN;
   for (const e of els) {
     const R = resistanceOf(e);
-    if (R === null || !isFinite(R)) continue;
-    stampG(nodeIdx(e.a), nodeIdx(e.b), 1 / R);
+    if (R !== null) {
+      if (isFinite(R)) stampG(nodeIdx(e.a), nodeIdx(e.b), 1 / R);
+      continue;
+    }
+    const n = nortonOf(e, st, dt);
+    if (!n) continue;
+    const a = nodeIdx(e.a), b = nodeIdx(e.b);
+    stampG(a, b, n.g);
+    // La parte −g·E de la corriente que sale de a pasa al otro lado como inyección
+    z[a] += n.g * n.E;
+    z[b] -= n.g * n.E;
   }
   // Pilas: incógnita extra = corriente de a a b por dentro de la pila; V(b) − V(a) + r·I = ε
   sources.forEach((e, s) => {
@@ -18920,10 +19189,18 @@ function solveCircuit(elements) {
     if (e.type === "battery") I = x[N + sources.indexOf(e)];
     else {
       const R = resistanceOf(e);
-      I = isFinite(R) ? dv / R : 0;
+      if (R !== null) I = isFinite(R) ? dv / R : 0;
+      else {
+        const n = nortonOf(e, st, dt);
+        I = n ? n.g * (dv - n.E) : 0;
+        if (e.type === "ohmmeter" || (e.type === "capacitor" && !dt)) I = 0; // no conducen (salvo fugas despreciables)
+      }
     }
     if (e.type !== "voltmeter" && Math.abs(I) > SHORT_CURRENT) short = true;
-    results.set(e.id, { V: dv, I, P: dv * I });
+    const r = { V: dv, I, P: dv * I };
+    if (e.type === "capacitor") r.Q = (+e.C || 0) * dv;
+    if (e.type === "diode" || e.type === "led") r.on = !!st.get(e.id);
+    results.set(e.id, r);
   }
   return { ok: true, nodeOf, V, results, short };
 }
@@ -18969,9 +19246,11 @@ function splitWiresAtTerminals(elements, newId) {
  *
  * Cada experimento construye su circuito (elementos en coordenadas de cuadrícula) y tiene su guía:
  * objetivo, teoría, ecuaciones, pasos y la tabla teoría–medición en vivo (live), que lee las
- * mediciones de los amperímetros y voltímetros del propio circuito.
+ * mediciones de los amperímetros y voltímetros del propio circuito. Con condensadores, ws.simTime es
+ * el tiempo desde el último cambio (en las pruebas no existe: régimen estacionario).
  * ============================================================================
  */
+
 
 const P = (x, y) => ({ x, y });
 
@@ -18986,6 +19265,8 @@ const f = (v, unit, dec = 3) => (v === null || v === undefined || !isFinite(v) ?
 const CIRCUIT_EXPERIMENTS = [
   {
     id: "ohm",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["ε1.emf", "A1.I", "V1.V"], x: "A1.I", y: "V1.V" },
     title: "Ley de Ohm",
     icon: "Ω",
     build: () => [
@@ -19027,6 +19308,8 @@ const CIRCUIT_EXPERIMENTS = [
   },
   {
     id: "divisor_tension",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["R2.R", "V1.V", "V2.V"], x: "R2.R", y: "V2.V" },
     title: "Divisor de tensión",
     icon: "÷",
     build: () => [
@@ -19068,6 +19351,8 @@ const CIRCUIT_EXPERIMENTS = [
   },
   {
     id: "serie_paralelo",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["L1.R", "L1.P", "L2.P", "L3.P"], x: "L1.R", y: "L1.P" },
     title: "Bombillas en serie y en paralelo",
     icon: "⊶",
     build: () => [
@@ -19126,6 +19411,8 @@ const CIRCUIT_EXPERIMENTS = [
   },
   {
     id: "kirchhoff",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["ε2.emf", "A1.I", "A2.I", "A3.I"], x: "ε2.emf", y: "A2.I" },
     title: "Leyes de Kirchhoff",
     icon: "⋈",
     build: () => [
@@ -19183,6 +19470,8 @@ const CIRCUIT_EXPERIMENTS = [
   },
   {
     id: "resistencia_interna",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["R1.R", "A1.I", "V1.V", "R1.P"], x: "A1.I", y: "V1.V" },
     title: "Resistencia interna y potencia máxima",
     icon: "ε",
     build: () => [
@@ -19221,8 +19510,775 @@ const CIRCUIT_EXPERIMENTS = [
         ];
       }
     }
+  },
+  {
+    id: "diodo_led",
+    data: { cols: ["ε1.emf", "A1.I", "V1.V", "LED1.P"], x: "ε1.emf", y: "A1.I" },
+    title: "Diodo LED y su resistencia",
+    icon: "▷",
+    build: () => [
+      el("battery", "ε1", [0, 5], [0, 1], { emf: 6, r: 0 }),
+      wire([0, 1], [0, 0]),
+      el("ammeter", "A1", [0, 0], [3, 0]),
+      el("resistor", "R1", [3, 0], [6, 0], { R: 200 }),
+      wire([6, 0], [8, 0]),
+      el("led", "LED1", [8, 0], [8, 4], { color: "red" }),
+      wire([8, 4], [8, 5]),
+      wire([8, 5], [0, 5]),
+      wire([8, 0], [11, 0]),
+      el("voltmeter", "V1", [11, 0], [11, 4]),
+      wire([11, 4], [8, 4])
+    ],
+    guide: {
+      objetivo: "Ver que un diodo sólo conduce en un sentido, medir su caída en directa y calcular la resistencia que protege a un LED.",
+      teoria: "Un diodo deja pasar la corriente del ánodo (triángulo) al cátodo (barra) cuando la tensión en directa alcanza su caída Vf; a partir de ahí su voltaje casi no cambia, y lo que sobra de la pila cae en la resistencia en serie: I = (ε − Vf)/R. En sentido inverso no conduce: toda la tensión de la pila queda en el diodo. Un LED es un diodo que emite luz; su Vf depende del color (rojo ≈ 1,8 V, verde ≈ 2,2 V, azul ≈ 3,0 V) y su corriente debe limitarse a unos 20 mA, por eso siempre lleva una resistencia en serie.",
+      ecuaciones: ["I = (ε − Vf)/R  si ε > Vf", "I = 0  si ε < Vf o en inversa", "R ≥ (ε − Vf)/I_máx", "P_LED = Vf·I"],
+      pasos: [
+        "Lee V1: el LED conduce y su voltaje es Vf (1,8 V en rojo), casi independiente de la corriente.",
+        "Baja ε por debajo de 1,8 V: la corriente se anula. Abre «Datos» y registra I frente a ε: la gráfica muestra el umbral.",
+        "Elige el LED e invierte su polaridad: deja de conducir y V1 marca ε.",
+        "Baja R a 20 Ω: la corriente pasa de 50 mA y el LED se fundiría (aviso ⚠). Calcula la R mínima para 20 mA."
+      ],
+      live(ws) {
+        const e = ws.byName("ε1"), R = ws.byName("R1"), L = ws.byName("LED1");
+        if (!e || !R || !L) return [];
+        const Vf = forwardVoltage(L);
+        const rl = ws.reading("LED1"), A1 = ws.reading("A1"), V1 = ws.reading("V1");
+        const on = !!(rl && rl.on);
+        const I = on ? (e.emf - Vf) / (R.R + (e.r || 0)) : 0;
+        return [
+          { label: "¿Conduce el LED?", theo: e.emf > Vf ? "sí, si está en directa" : "no (ε < Vf)", meas: on ? "sí" : "no", info: true },
+          { label: "I = (ε − Vf)/R (A1)", theo: f(I, "A", 4), meas: f(A1 && A1.I, "A", 4) },
+          { label: on ? "V del LED = Vf (V1)" : "V del LED = ε (V1)", theo: f(on ? Vf : e.emf - 0, "V"), meas: f(V1 && Math.abs(V1.V), "V") },
+          { label: "P del LED = Vf·I", theo: f(Vf * I, "W", 4), meas: f(rl && rl.P, "W", 4) },
+          { label: "R mínima para 20 mA", theo: f(Math.max(0, (e.emf - Vf) / 0.02), "Ω", 0), meas: `R = ${R.R} Ω`, info: true }
+        ];
+      }
+    }
+  },
+  {
+    id: "carga_condensador",
+    data: { cols: ["t", "C1.V", "A1.I", "C1.Q"], x: "t", y: "C1.V" },
+    title: "Carga de un condensador (RC)",
+    icon: "⊣⊢",
+    build: () => [
+      el("battery", "ε1", [0, 5], [0, 1], { emf: 6, r: 0 }),
+      wire([0, 1], [0, 0]),
+      el("switch", "S1", [0, 0], [3, 0], { closed: false }),
+      el("ammeter", "A1", [3, 0], [5, 0]),
+      el("resistor", "R1", [5, 0], [8, 0], { R: 10 }),
+      wire([8, 0], [8, 1]),
+      el("capacitor", "C1", [8, 1], [8, 4], { C: 0.5 }),
+      wire([8, 4], [8, 5]),
+      wire([8, 5], [0, 5]),
+      wire([8, 1], [11, 1]),
+      el("voltmeter", "V1", [11, 1], [11, 4]),
+      wire([11, 4], [8, 4])
+    ],
+    guide: {
+      objetivo: "Observar la carga de un condensador a través de una resistencia y medir la constante de tiempo τ = R·C.",
+      teoria: "Al cerrar el interruptor, la pila empuja carga hacia las placas del condensador. Al principio está descargado y la corriente es la máxima, ε/R; a medida que se carga, su voltaje se opone al de la pila y la corriente disminuye. El voltaje sube de forma exponencial: V_C(t) = ε·(1 − e^(−t/τ)), con τ = R·C. Tras un τ alcanza el 63 % de ε; tras 5τ está prácticamente cargado y ya no circula corriente: en corriente continua, un condensador cargado se comporta como un circuito abierto. Guarda una carga Q = C·V y una energía ½·C·V².",
+      ecuaciones: ["τ = R·C", "V_C(t) = ε + (V₀ − ε)·e^(−t/τ)", "I(t) = ((ε − V₀)/R)·e^(−t/τ)", "Q = C·V_C"],
+      pasos: [
+        "Abre «Datos» y marca «Automático»: se registrará un punto cada 0,25 s.",
+        "Toca S1 para cerrarlo: el condensador se carga. V_C sube rápido al principio y cada vez más despacio; la corriente cae.",
+        "A los 5 s (τ = 10 Ω · 0,5 F) V_C vale el 63 % de ε (3,8 V). Compruébalo en la gráfica.",
+        "Para repetir: abre S1, elige C1 y pulsa «Descargar». Cambia R o C y mide el nuevo τ."
+      ],
+      live(ws) {
+        const e = ws.byName("ε1"), R = ws.byName("R1"), C = ws.byName("C1"), S = ws.byName("S1");
+        if (!e || !R || !C || !S) return [];
+        const Rt = R.R + (e.r || 0);
+        const tau = Rt * C.C;
+        const t = ws.simTime === undefined ? Infinity : ws.simTime;
+        const V0 = +C._v0 || 0;
+        const k = Math.exp(-t / tau);
+        const A1 = ws.reading("A1"), V1 = ws.reading("V1"), rc = ws.reading("C1");
+        const rows = [{ label: "τ = R·C", theo: f(tau, "s", 2), meas: `t = ${isFinite(t) ? t.toFixed(1) : "—"} s`, info: true }];
+        if (!S.closed) {
+          rows.push({ label: "S1 abierto", theo: "cierra S1 para empezar la carga", meas: "—", info: true });
+          rows.push({ label: "V_C (V1)", theo: "se mantiene", meas: f(V1 && V1.V, "V"), info: true });
+          rows.push({ label: "Q = C·V_C", theo: "se mantiene", meas: f(rc && rc.Q, "C"), info: true });
+          return rows;
+        }
+        const Vc = e.emf + (V0 - e.emf) * k;
+        rows.push({ label: "V_C(t) (V1)", theo: f(Vc, "V"), meas: f(V1 && V1.V, "V") });
+        rows.push({ label: "I(t) (A1)", theo: f(((e.emf - V0) / Rt) * k, "A"), meas: f(A1 && A1.I, "A") });
+        rows.push({ label: "Q = C·V_C", theo: f(C.C * Vc, "C"), meas: f(rc && rc.Q, "C") });
+        return rows;
+      }
+    }
   }
 ];
+
+
+/* ==========================================================================
+   FILE: js/circuit_data.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * circuit_data.js — Tabla de datos y gráfica X–Y del espacio «Circuitos»
+ *
+ * Un circuito de corriente continua no cambia con el tiempo: los datos se toman cambiando un valor
+ * (ε, r, R…) y registrando un punto cada vez, como en el laboratorio real. Cada punto guarda TODAS
+ * las magnitudes del circuito en ese momento; la tabla muestra las elegidas y la gráfica representa
+ * una frente a otra (p. ej. V frente a I para la resistencia interna de una pila).
+ *
+ *  - «Registrar punto» (o Intro) añade una fila; «Automático» registra un punto cada vez que se
+ *    confirma un cambio (al soltar la barra de un valor, abrir un interruptor…).
+ *  - La fila «ahora» y el punto hueco de la gráfica muestran el estado actual.
+ *  - Copiar (para pegar en una hoja de cálculo), CSV y PNG.
+ *
+ * Forma parte del espacio de circuitos: se quita con él (FEATURES.circuits = false).
+ * ============================================================================
+ */
+
+
+/** Magnitudes de cada tipo de elemento: [clave, símbolo, unidad, es parámetro] */
+const CD_QTY = {
+  battery: [["emf", "ε", "V", true], ["r", "r", "Ω", true], ["V", "V", "V"], ["I", "I", "A"], ["P", "P", "W"]],
+  resistor: [["R", "R", "Ω", true], ["V", "V", "V"], ["I", "I", "A"], ["P", "P", "W"]],
+  bulb: [["R", "R", "Ω", true], ["V", "V", "V"], ["I", "I", "A"], ["P", "P", "W"]],
+  diode: [["V", "V", "V"], ["I", "I", "A"], ["P", "P", "W"]],
+  led: [["V", "V", "V"], ["I", "I", "A"], ["P", "P", "W"]],
+  capacitor: [["C", "C", "F", true], ["V", "V", "V"], ["I", "I", "A"], ["Q", "Q", "C"]],
+  ammeter: [["I", "I", "A"]],
+  voltmeter: [["V", "V", "V"]],
+  ohmmeter: [["R", "R", "Ω"]]
+};
+const CD_ORDER = ["battery", "resistor", "bulb", "diode", "led", "capacitor", "ammeter", "voltmeter", "ohmmeter"];
+const CD_TIME = { name: "t", type: "time" }; // el tiempo (con condensadores el circuito cambia solo)
+const CD_SAMPLE = 0.25; // s entre puntos automáticos mientras se cargan los condensadores
+const CD_MAX_ROWS = 500;
+
+const cdTr = (s) => (typeof I18N !== "undefined" ? I18N.t(s) : s);
+const cdEsc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const cdFmt = (v) => {
+  if (v === undefined || v === null || !isFinite(v)) return "—";
+  const a = Math.abs(v);
+  const s = a !== 0 && (a < 1e-3 || a >= 1e5) ? v.toExponential(3) : a >= 100 ? v.toFixed(2) : v.toFixed(4).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  return s.replace(/^-/, "−");
+};
+
+/** Marcas «redondas» para un eje entre lo y hi */
+function cdTicks(lo, hi, n = 5) {
+  if (!(hi > lo)) { hi = lo + 1; }
+  const raw = (hi - lo) / n;
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => s >= raw) || 10 * p;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  return { ticks: out, step };
+}
+
+const CD_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5v11h11"/><circle cx="5.5" cy="10" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="10.5" cy="6.5" r=".9" fill="currentColor"/><circle cx="12.5" cy="4" r=".9" fill="currentColor"/></svg>';
+
+class CircuitData {
+  constructor(ws) {
+    this.ws = ws;
+    this.rows = []; // cada fila: { clave: valor } con todas las magnitudes en ese momento
+    this.cols = []; // claves elegidas «nombre.magnitud»
+    this.x = null;
+    this.y = null;
+    this.auto = false;
+    this.build();
+  }
+
+  static icon() { return CD_ICON; }
+
+  build() {
+    const p = document.createElement("aside");
+    p.className = "hud-panel cw-panel cw-data is-hidden";
+    p.id = "cw-data";
+    p.setAttribute("aria-label", "Datos del circuito");
+    p.innerHTML = `
+      <div class="panel-header cw-panel-header"><div class="panel-header-left"><span class="panel-bubble" title="Datos — toca para abrir">${CD_ICON}</span><span class="panel-header-title">DATOS</span></div>
+        <div class="panel-header-right"><button type="button" class="panel-ctrl-btn" data-min="cw-data" title="Minimizar / Expandir">—</button><button type="button" class="panel-ctrl-btn" data-close="cw-data" title="Cerrar">✕</button></div></div>
+      <div class="panel-body cwd-body">
+        <div class="cwd-title">Magnitudes de la tabla</div>
+        <div class="cwd-qty" id="cwd-qty"></div>
+        <div class="cwd-actions">
+          <button type="button" class="schematic-btn cwd-rec" id="cwd-rec" title="Añadir una fila con los valores actuales [Intro]">● Registrar punto</button>
+          <label class="cwd-auto" title="Registrar un punto cada vez que cambias un valor (al soltar la barra), abres o cierras un interruptor…"><input type="checkbox" id="cwd-auto"> Automático</label>
+        </div>
+        <div class="cwd-table-wrap"><table class="schematic-data-table cwd-table"><thead id="cwd-head"></thead><tbody id="cwd-rows"></tbody></table></div>
+        <div class="cwd-graph-ctl"><label>Y <select id="cwd-y" aria-label="Magnitud del eje Y"></select></label><label>frente a X <select id="cwd-x" aria-label="Magnitud del eje X"></select></label></div>
+        <canvas class="cwd-canvas" id="cwd-canvas" aria-label="Gráfica de los datos"></canvas>
+        <div class="cwd-files">
+          <button type="button" class="schematic-btn" id="cwd-copy" title="Copiar la tabla para pegarla en una hoja de cálculo">Copiar</button>
+          <button type="button" class="schematic-btn" id="cwd-csv" title="Guardar la tabla como archivo CSV">CSV</button>
+          <button type="button" class="schematic-btn" id="cwd-png" title="Guardar la gráfica como imagen PNG">PNG</button>
+          <button type="button" class="schematic-btn cw-del" id="cwd-clear" title="Borrar todos los puntos registrados">Vaciar</button>
+        </div>
+        <p class="cw-help">Cambia un valor (por ejemplo R) y registra un punto cada vez. La fila «ahora» y el punto hueco muestran el estado actual.</p>
+      </div>`;
+    this.ws.root.appendChild(p);
+    this.panel = p;
+    const $ = (id) => p.querySelector("#" + id);
+    this.$ = $;
+    this.canvas = $("cwd-canvas");
+    $("cwd-rec").addEventListener("click", () => this.record(true));
+    $("cwd-auto").addEventListener("change", (e) => { this.auto = e.target.checked; });
+    $("cwd-x").addEventListener("change", (e) => { this.x = e.target.value; this.drawGraph(); });
+    $("cwd-y").addEventListener("change", (e) => { this.y = e.target.value; this.drawGraph(); });
+    $("cwd-copy").addEventListener("click", () => this.copy());
+    $("cwd-csv").addEventListener("click", () => this.exportCSV());
+    $("cwd-png").addEventListener("click", () => this.exportPNG());
+    $("cwd-clear").addEventListener("click", () => { this.rows = []; this.refresh(); });
+    $("cwd-qty").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-k]");
+      if (!b) return;
+      const k = b.dataset.k;
+      if (this.cols.includes(k)) this.cols = this.cols.filter((c) => c !== k);
+      else this.cols.push(k);
+      this.refresh();
+    });
+    $("cwd-rows").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-del]");
+      if (!b) return;
+      this.rows.splice(+b.dataset.del, 1);
+      this.refresh();
+    });
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => this.drawGraph()).observe(this.canvas);
+  }
+
+  get open() { return !this.panel.classList.contains("is-hidden"); }
+
+  toggle() {
+    const p = this.panel;
+    p.classList.toggle("is-hidden");
+    p.classList.remove("is-minimized");
+    if (this.open) {
+      if (!this.cols.length && !this.rows.length) this.preset(this.ws.experiment);
+      else this.refresh();
+    }
+    return this.open;
+  }
+
+  /* ------------------------------------------------ magnitudes del circuito */
+  /** Todas las magnitudes medibles: [{ key, el, q, sym, unit, param }] */
+  available() {
+    const out = [];
+    const els = this.ws.elements.filter((e) => CD_QTY[e.type] && e.name)
+      .sort((p, q) => CD_ORDER.indexOf(p.type) - CD_ORDER.indexOf(q.type) || String(p.name).localeCompare(String(q.name), undefined, { numeric: true }));
+    const seen = new Set();
+    if (this.ws.hasCaps && this.ws.hasCaps()) out.push({ key: "t", el: CD_TIME, q: "t", sym: "t", unit: "s", param: false });
+    for (const el of els) {
+      if (seen.has(el.name)) continue; // nombres repetidos: sólo el primero
+      seen.add(el.name);
+      for (const [q, sym, unit, param] of CD_QTY[el.type]) out.push({ key: `${el.name}.${q}`, el, q, sym, unit, param: !!param });
+    }
+    return out;
+  }
+
+  label(key) {
+    if (key === "t") return "t (s)";
+    const [name, q] = key.split(".");
+    const el = this.ws.byName(name);
+    const def = el && CD_QTY[el.type] ? CD_QTY[el.type].find((d) => d[0] === q) : null;
+    return def ? `${name} ${def[1]} (${def[2]})` : `${name} ${q}`;
+  }
+
+  /** Valor actual de una magnitud (pilas: V entre bornes y P que entregan, como en «Mediciones») */
+  value(key) {
+    if (key === "t") return this.ws.simTime;
+    const [name, q] = key.split(".");
+    const el = this.ws.byName(name);
+    if (!el) return undefined;
+    if (el.type !== "ohmmeter" && (q === "emf" || q === "r" || q === "R" || q === "C")) return el[q];
+    const r = this.ws.result(el);
+    if (!r) return undefined;
+    if (q === "R") return isFinite(r.R) ? r.R : undefined; // óhmetro («OL» no se representa)
+    if (q === "Q") return r.Q;
+    const bat = el.type === "battery";
+    if (q === "V") return bat ? -r.V : r.V;
+    if (q === "I") return r.I;
+    if (q === "P") return bat ? -r.P : r.P;
+    return undefined;
+  }
+
+  snapshot() {
+    const row = {};
+    for (const a of this.available()) row[a.key] = this.value(a.key);
+    return row;
+  }
+
+  /** Columnas y ejes iniciales: los del experimento o, si no hay, las lecturas de los medidores */
+  preset(def) {
+    const d = def && def.data;
+    const avail = this.available().map((a) => a.key);
+    if (d) {
+      this.cols = d.cols.filter((k) => avail.includes(k));
+      this.x = d.x; this.y = d.y;
+    } else {
+      const av = this.available();
+      let cols = av.filter((a) => a.el.type === "ammeter" || a.el.type === "voltmeter").map((a) => a.key);
+      if (cols.length < 2) {
+        // Sin medidores: ε de la primera pila frente a I y V de la primera carga
+        const bat = av.find((a) => a.el.type === "battery" && a.q === "emf");
+        const load = av.find((a) => a.el.type === "bulb" || a.el.type === "resistor");
+        cols = [bat && bat.key, ...cols, load && `${load.el.name}.I`, load && `${load.el.name}.V`].filter((k, i, arr) => k && arr.indexOf(k) === i);
+      }
+      // Con condensadores: frente al tiempo, empezando por el voltaje del primer condensador
+      const cap = av.find((a) => a.el.type === "capacitor" && a.q === "V");
+      if (cap) cols = ["t", cap.key, ...cols].filter((k, i, arr) => arr.indexOf(k) === i);
+      this.cols = cols;
+      this.x = this.y = null;
+    }
+    this.rows = [];
+    this.refresh();
+  }
+
+  /* ------------------------------------------------ registro */
+  record(manual = false) {
+    if (this.ws.solution && this.ws.solution.short) { if (manual) showToast("Hay un cortocircuito: no se registra el punto", 2200); return; }
+    const row = this.snapshot();
+    const last = this.rows[this.rows.length - 1];
+    if (!manual && last && this.cols.every((k) => last[k] === row[k])) return; // nada cambió
+    if (this.rows.length >= CD_MAX_ROWS) this.rows.shift();
+    this.rows.push(row);
+    this.refresh();
+    if (manual) {
+      const b = this.$("cwd-rec");
+      b.classList.add("is-flash");
+      setTimeout(() => b.classList.remove("is-flash"), 250);
+    }
+  }
+
+  /** Con condensadores: en modo automático, un punto cada CD_SAMPLE s de tiempo simulado */
+  onTick() {
+    if (!this.auto) return;
+    const t = this.ws.simTime;
+    if (this._lastT === undefined || t < this._lastT || t - this._lastT >= CD_SAMPLE - 1e-9) {
+      this._lastT = t;
+      this.record(false);
+    }
+  }
+
+  /** Llamado por el espacio tras cada cambio confirmado */
+  onCommit() {
+    if (this.auto) this.record(false);
+  }
+
+  /** Llamado tras cada cálculo: actualiza la fila «ahora» y el punto actual */
+  onSolve() {
+    if (!this.open || this.panel.classList.contains("is-minimized")) return;
+    const sig = this.available().map((a) => a.key).join("|");
+    if (sig !== this._sig) { this.refresh(); return; } // se añadió, quitó o renombró un elemento
+    const live = this.$("cwd-live");
+    if (live) live.innerHTML = this.liveCells();
+    else this.renderTable();
+    this.drawGraph();
+  }
+
+  /* ------------------------------------------------ interfaz */
+  refresh() {
+    if (!this.open) return;
+    this._sig = this.available().map((a) => a.key).join("|");
+    this.renderQty();
+    this.renderTable();
+    this.renderAxes();
+    this.drawGraph();
+  }
+
+  renderQty() {
+    const byEl = new Map();
+    for (const a of this.available()) {
+      if (!byEl.has(a.el.name)) byEl.set(a.el.name, []);
+      byEl.get(a.el.name).push(a);
+    }
+    this.$("cwd-qty").innerHTML = byEl.size ? [...byEl].map(([name, list]) => `<div class="cwd-qrow"><span class="cwd-el">${cdEsc(name)}</span>${list.map((a) => `<button type="button" class="cwd-chip${this.cols.includes(a.key) ? " active" : ""}${a.param ? " is-param" : ""}" data-k="${cdEsc(a.key)}" aria-pressed="${this.cols.includes(a.key)}" title="${cdEsc(this.label(a.key))}${a.param ? " — valor que ajustas" : " — medición"}">${cdEsc(a.sym)}</button>`).join("")}</div>`).join("")
+      : `<div class="cw-help">${cdEsc(cdTr("Coloca componentes con nombre (pilas, resistencias, bombillas, medidores) para elegir sus magnitudes."))}</div>`;
+  }
+
+  liveCells() {
+    return `<td class="cwd-n">${cdEsc(cdTr("ahora"))}</td>${this.cols.map((k) => `<td>${cdFmt(this.value(k))}</td>`).join("")}<td></td>`;
+  }
+
+  renderTable() {
+    this.cols = this.cols.filter((k) => (k === "t" ? this.ws.hasCaps() : this.ws.byName(k.split(".")[0])));
+    this.$("cwd-head").innerHTML = `<tr><th>#</th>${this.cols.map((k) => `<th>${cdEsc(this.label(k))}</th>`).join("")}<th></th></tr>`;
+    const body = this.rows.map((r, i) => `<tr><td class="cwd-n">${i + 1}</td>${this.cols.map((k) => `<td>${cdFmt(r[k])}</td>`).join("")}<td><button type="button" class="cwd-del" data-del="${i}" title="Quitar este punto" aria-label="Quitar este punto">✕</button></td></tr>`).join("");
+    this.$("cwd-rows").innerHTML = `<tr class="cwd-live" id="cwd-live">${this.liveCells()}</tr>` + body;
+    const wrap = this.panel.querySelector(".cwd-table-wrap");
+    wrap.scrollTop = wrap.scrollHeight;
+  }
+
+  renderAxes() {
+    const opts = this.cols;
+    if (!opts.includes(this.x)) this.x = opts[0] || null;
+    if (!opts.includes(this.y)) this.y = opts.find((k) => k !== this.x) || opts[0] || null;
+    const html = (sel) => opts.map((k) => `<option value="${cdEsc(k)}"${k === sel ? " selected" : ""}>${cdEsc(this.label(k))}</option>`).join("");
+    this.$("cwd-x").innerHTML = html(this.x);
+    this.$("cwd-y").innerHTML = html(this.y);
+  }
+
+  /* ------------------------------------------------ gráfica */
+  drawGraph() {
+    if (!this.open || this.panel.classList.contains("is-minimized")) return;
+    const c = this.canvas;
+    const W = Math.max(160, c.clientWidth), H = 170;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.paint(ctx, W, H);
+  }
+
+  /** Dibuja la gráfica en un contexto de W×H (se usa también para el PNG) */
+  paint(ctx, W, H, title = "") {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    const X = this.x, Y = this.y;
+    const ml = 48, mr = 10, mt = title ? 26 : 10, mb = 30;
+    const pw = W - ml - mr, ph = H - mt - mb;
+    ctx.font = '9px "SF Mono", monospace';
+    ctx.fillStyle = "#777";
+    if (title) { ctx.font = 'bold 11px "SF Mono", monospace'; ctx.fillStyle = "#111"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(title, ml, 13); ctx.font = '9px "SF Mono", monospace'; }
+    if (!X || !Y) {
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#777";
+      ctx.fillText(cdTr("Elige al menos dos magnitudes"), W / 2, H / 2);
+      return;
+    }
+    const pts = this.rows.map((r) => ({ x: r[X], y: r[Y] })).filter((p) => isFinite(p.x) && isFinite(p.y));
+    const now = { x: this.value(X), y: this.value(Y) };
+    const all = pts.concat(isFinite(now.x) && isFinite(now.y) ? [now] : []);
+    let x0 = Math.min(...all.map((p) => p.x), 0), x1 = Math.max(...all.map((p) => p.x), 0);
+    let y0 = Math.min(...all.map((p) => p.y), 0), y1 = Math.max(...all.map((p) => p.y), 0);
+    if (!all.length) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
+    if (x1 - x0 < 1e-12) { x1 = x0 + 1; }
+    if (y1 - y0 < 1e-12) { y1 = y0 + 1; }
+    const tx = cdTicks(x0, x1), ty = cdTicks(y0, y1);
+    x0 = Math.min(x0, tx.ticks[0]); x1 = Math.max(x1, tx.ticks[tx.ticks.length - 1]);
+    y0 = Math.min(y0, ty.ticks[0]); y1 = Math.max(y1, ty.ticks[ty.ticks.length - 1]);
+    const sx = (v) => ml + ((v - x0) / (x1 - x0)) * pw;
+    const sy = (v) => mt + ph - ((v - y0) / (y1 - y0)) * ph;
+    // Cuadrícula y marcas
+    ctx.strokeStyle = "rgba(17,17,17,0.08)";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#666";
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (const v of tx.ticks) { const x = Math.round(sx(v)) + 0.5; ctx.beginPath(); ctx.moveTo(x, mt); ctx.lineTo(x, mt + ph); ctx.stroke(); ctx.fillText(cdFmt(v), x, mt + ph + 3); }
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (const v of ty.ticks) { const y = Math.round(sy(v)) + 0.5; ctx.beginPath(); ctx.moveTo(ml, y); ctx.lineTo(ml + pw, y); ctx.stroke(); ctx.fillText(cdFmt(v), ml - 4, y); }
+    // Ejes (los ceros, si están dentro)
+    ctx.strokeStyle = "rgba(17,17,17,0.55)";
+    if (y0 <= 0 && y1 >= 0) { const y = Math.round(sy(0)) + 0.5; ctx.beginPath(); ctx.moveTo(ml, y); ctx.lineTo(ml + pw, y); ctx.stroke(); }
+    if (x0 <= 0 && x1 >= 0) { const x = Math.round(sx(0)) + 0.5; ctx.beginPath(); ctx.moveTo(x, mt); ctx.lineTo(x, mt + ph); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(17,17,17,0.3)";
+    ctx.strokeRect(ml + 0.5, mt + 0.5, pw, ph);
+    // Nombres de los ejes
+    ctx.fillStyle = "#333";
+    ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+    ctx.fillText(this.label(X), ml + pw, H - 1);
+    ctx.save(); ctx.translate(10, mt); ctx.rotate(-Math.PI / 2); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(this.label(Y), 0, 0); ctx.restore();
+    // Puntos registrados (unidos en orden de x) y punto actual (hueco)
+    const sorted = [...pts].sort((p, q) => p.x - q.x);
+    if (sorted.length > 1) {
+      ctx.strokeStyle = "rgba(21,101,192,0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      sorted.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y))));
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#1565c0";
+    for (const p of pts) { ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), 3.2, 0, Math.PI * 2); ctx.fill(); }
+    if (isFinite(now.x) && isFinite(now.y)) {
+      ctx.strokeStyle = "#e65100"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(sx(now.x), sy(now.y), 4.5, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  /* ------------------------------------------------ exportar */
+  tableText(sep) {
+    const cols = this.cols;
+    const q = (s) => (sep === "," ? `"${String(s).replace(/"/g, '""')}"` : String(s));
+    const lines = [["#"].concat(cols.map((k) => cdTr(this.label(k)))).map(q).join(sep)];
+    this.rows.forEach((r, i) => lines.push([i + 1].concat(cols.map((k) => (isFinite(r[k]) ? +r[k].toPrecision(8) : ""))).join(sep)));
+    return lines.join("\n");
+  }
+
+  fileBase() {
+    const exp = this.ws.experiment;
+    return (exp ? exp.id : "circuito") + "_datos";
+  }
+
+  async copy() {
+    if (!this.rows.length) return showToast("No hay puntos registrados", 1800);
+    const text = this.tableText("\t");
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`${this.rows.length} filas copiadas`, 1800);
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand && document.execCommand("copy");
+      document.body.removeChild(ta);
+      showToast(ok ? `${this.rows.length} filas copiadas` : "No se pudo copiar", 1800);
+    }
+  }
+
+  exportCSV() {
+    if (!this.rows.length) return showToast("No hay puntos registrados", 1800);
+    saveFile(new Blob(["﻿" + this.tableText(",")], { type: "text/csv;charset=utf-8" }), `${this.fileBase()}.csv`, "text/csv");
+  }
+
+  exportPNG() {
+    if (!this.x || !this.y) return showToast("Elige al menos dos magnitudes", 1800);
+    const W = 900, H = 560, s = 1;
+    const c = document.createElement("canvas");
+    c.width = W * s; c.height = H * s;
+    const ctx = c.getContext("2d");
+    ctx.scale(s * 1.6, s * 1.6);
+    const exp = this.ws.experiment;
+    this.paint(ctx, W / 1.6, H / 1.6, `${cdTr(this.label(this.y))} ${cdTr("frente a")} ${cdTr(this.label(this.x))}${exp ? " · " + cdTr(exp.title) : ""}`);
+    c.toBlob((blob) => { if (blob) saveFile(blob, `${this.fileBase()}.png`, "image/png"); }, "image/png");
+  }
+}
+
+
+/* ==========================================================================
+   FILE: js/circuit_tour.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * circuit_tour.js — Tutorial interactivo del espacio «Circuitos»
+ *
+ * A diferencia del recorrido del laboratorio principal (que sólo señala), aquí se hace: cada paso
+ * espera a que el alumno lo cumpla (elegir la pila, colocarla, cerrar el circuito…) y avanza solo.
+ * La capa no bloquea la hoja: el resaltado deja pasar los toques y sólo la tarjeta es interactiva.
+ *
+ * Se ofrece la primera vez que se entra en «Circuitos» y desde la guía («Tutorial interactivo»).
+ * Forma parte del espacio de circuitos: se quita con él (FEATURES.circuits = false).
+ * ============================================================================
+ */
+
+const CT_SEEN = "lab.circuitTour";
+const ctTr = (s) => (typeof I18N !== "undefined" ? I18N.t(s) : s);
+const ctQ = (sel) => () => document.querySelector(sel);
+const ctOf = (ws, type) => ws.elements.find((e) => e.type === type) || null;
+/** Componentes del menú «Agregar»: se señala el botón y, con el menú abierto, el componente */
+const ctAdd = (type) => () => {
+  const open = document.querySelector("#cw-add-dd.is-open");
+  return document.querySelector(open ? `#cw-add-menu [data-tool="${type}"]` : "#cw-add-btn");
+};
+
+/**
+ * Pasos: target() → elemento a resaltar (null: ninguno, la hoja queda libre); done(ws) → el paso se
+ * cumplió y se pasa al siguiente; enter(ws) → preparar el paso.
+ */
+const CT_STEPS = [
+  {
+    title: "Tutorial de circuitos",
+    text: "Vas a montar un circuito con una pila y una bombilla, medir sus valores y registrar datos. Cada paso avanza solo cuando lo haces. La hoja se vaciará (Ctrl+Z la recupera).",
+    intro: true
+  },
+  { title: "Elige la pila", text: "Abre «Agregar» y elige «Pila».", target: ctAdd("battery"), done: (ws) => ws.tool === "battery" || !!ctOf(ws, "battery") },
+  { title: "Coloca la pila", text: "Toca un punto de la hoja para colocarla (o arrastra de su borne − a su borne +).", done: (ws) => !!ctOf(ws, "battery") },
+  { title: "Elige la bombilla", text: "Ahora, en «Agregar», elige «Bombilla».", target: ctAdd("bulb"), done: (ws) => ws.tool === "bulb" || !!ctOf(ws, "bulb") },
+  { title: "Coloca la bombilla", text: "Colócala a unas celdas de la pila, por ejemplo a su derecha.", done: (ws) => !!ctOf(ws, "bulb") },
+  { title: "Elige el cable", text: "Toca «Cable».", target: ctQ('.cw-tool[data-tool="wire"]'), done: (ws) => ws.tool === "wire" || ws.elements.some((e) => e.type === "wire") },
+  {
+    title: "Cierra el circuito",
+    text: "Arrastra un cable de un borne de la pila a un borne de la bombilla, y otro entre los dos bornes que quedan. Los círculos blancos son bornes sin conectar. Los cables doblan en ángulo recto (Mayús: en diagonal).",
+    done: (ws) => { const b = ctOf(ws, "bulb"), r = b && ws.result(b); return !!(r && Math.abs(r.I) > 1e-6 && ws.solution && !ws.solution.short); }
+  },
+  {
+    title: "¡Circuito cerrado!",
+    text: "La bombilla brilla y los puntos muestran el sentido de la corriente convencional (del borne + al −, por fuera de la pila). Elige «Seleccionar» y toca la pila.",
+    target: (ws) => (ws.tool === "select" ? null : document.querySelector('.cw-tool[data-tool="select"]')),
+    done: (ws) => !!(ws.selected && ws.selected.type === "battery")
+  },
+  {
+    title: "Cambia la fuerza electromotriz",
+    text: "Mueve la barra de ε: la bombilla brilla más o menos y la corriente cambia. Al subir ε, I sube en proporción (ley de Ohm).",
+    target: ctQ("#cw-inspector"),
+    enter: (ws, st) => { const b = ctOf(ws, "battery"); st.emf0 = b ? b.emf : null; },
+    done: (ws, st) => { const b = ctOf(ws, "battery"); return !!(b && st.emf0 !== null && Math.abs(b.emf - st.emf0) > 0.2); }
+  },
+  {
+    title: "Mediciones",
+    text: "Aquí están V, I y P de cada elemento, siempre al día. Para medir como en el laboratorio real, añade un amperímetro (en serie) o un voltímetro (en paralelo).",
+    target: ctQ("#cw-measure"),
+    enter: () => { const m = document.getElementById("cw-measure"); if (m && window.innerWidth > 640 && window.innerHeight > 520) m.classList.remove("is-minimized"); }
+  },
+  { title: "Tabla de datos", text: "Abre «Datos»: aquí se registran puntos para la tabla y la gráfica.", target: ctQ("#cw-data-btn"), done: (ws) => ws.data.open },
+  {
+    title: "Registra puntos",
+    text: "Pulsa «Registrar punto», cambia ε y vuelve a registrar. La gráfica une los puntos; elige qué magnitudes ver en los ejes X e Y. «Automático» registra un punto cada vez que cambias algo.",
+    target: ctQ("#cw-data"),
+    done: (ws) => ws.data.rows.length >= 2
+  },
+  {
+    title: "Experimentos guiados",
+    text: "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía y la comparación teoría vs. medición. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos.",
+    target: ctQ("#cw-exp-btn")
+  },
+  { title: "¡Listo!", text: "Ya sabes montar, medir y registrar. Puedes repetir este tutorial desde la guía (botón «Guía» → «Tutorial interactivo»).", last: true }
+];
+
+class CircuitTour {
+  constructor(ws) {
+    this.ws = ws;
+    this.i = -1;
+    this.timer = null;
+    const root = document.createElement("div");
+    root.className = "tour cwt is-hidden";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-label", "Tutorial de circuitos");
+    root.innerHTML = `
+      <div class="tour-spot"></div>
+      <div class="tour-card">
+        <div class="tour-head"><span class="tour-count"></span><button type="button" class="tour-x" aria-label="Cerrar" title="Cerrar el tutorial [Esc]">✕</button></div>
+        <div class="tour-title"></div>
+        <p class="tour-text"></p>
+        <div class="tour-actions">
+          <span class="cwt-wait"></span>
+          <span class="tour-nav">
+            <button type="button" class="preset-btn tour-prev">Atrás</button>
+            <button type="button" class="preset-btn active tour-next">Siguiente</button>
+          </span>
+        </div>
+      </div>`;
+    ws.root.appendChild(root); // dentro de la capa de circuitos (el resto de la página se oculta en este espacio)
+    this.root = root;
+    this.spot = root.querySelector(".tour-spot");
+    this.card = root.querySelector(".tour-card");
+    root.querySelector(".tour-x").addEventListener("click", () => this.close());
+    root.querySelector(".tour-prev").addEventListener("click", () => {
+      const st = CT_STEPS[this.i];
+      if (st && st.intro) return this.close(); // «Ahora no»
+      this.go(Math.max(1, this.i - 1));
+    });
+    root.querySelector(".tour-next").addEventListener("click", () => {
+      const st = CT_STEPS[this.i];
+      if (st && st.intro) this.prepare();
+      if (st && st.last) return this.close();
+      this.go(this.i + 1);
+    });
+    window.addEventListener("keydown", (e) => {
+      if (this.i < 0 || e.key !== "Escape") return;
+      this.close();
+    }, true);
+    window.addEventListener("resize", () => { if (this.i >= 0) this.place(); });
+  }
+
+  get running() { return this.i >= 0; }
+
+  /** Primera visita a «Circuitos»: se ofrece una vez */
+  offer() {
+    let seen = null;
+    try { seen = localStorage.getItem(CT_SEEN); localStorage.setItem(CT_SEEN, "1"); } catch (e) { /* sin almacenamiento */ }
+    if (!seen) setTimeout(() => { if (this.ws.active && !this.running) this.start(); }, 450);
+  }
+
+  start() {
+    document.querySelectorAll(".cw-dd.is-open").forEach((d) => d.classList.remove("is-open"));
+    this.root.classList.remove("is-hidden");
+    this.go(0);
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 300);
+  }
+
+  /** Antes del primer paso: hoja vacía (se puede deshacer) y herramienta «Seleccionar» */
+  prepare() {
+    const ws = this.ws;
+    if (ws.elements.length) {
+      ws.elements = [];
+      ws.experiment = null;
+      ws.select(null);
+      ws.changed(true);
+      ws.renderGuide();
+    }
+    ws.$("cw-guide").classList.add("is-hidden");
+    ws.setTool("select");
+    ws.fit();
+  }
+
+  go(i) {
+    this.i = Math.max(0, Math.min(CT_STEPS.length - 1, i));
+    const st = CT_STEPS[this.i];
+    if (st.enter) st.enter(this.ws, st);
+    this.place();
+    requestAnimationFrame(() => this.place());
+  }
+
+  tick() {
+    const ws = this.ws;
+    if (!ws.active) return this.close();
+    const st = CT_STEPS[this.i];
+    if (!st) return;
+    if (st.done && st.done(ws, st) && !this._advancing) {
+      // Un instante para que se vea lo que acaba de pasar
+      this._advancing = true;
+      setTimeout(() => { this._advancing = false; if (this.running && CT_STEPS[this.i] === st) this.go(this.i + 1); }, 450);
+    }
+    this.place();
+  }
+
+  place() {
+    const st = CT_STEPS[this.i];
+    if (!st) return;
+    const r0 = this.root;
+    const total = CT_STEPS.length - 2; // sin contar la presentación ni el final
+    r0.querySelector(".tour-count").textContent = st.intro || st.last ? ctTr("CIRCUITOS") : `${ctTr("PASO")} ${Math.min(this.i, total)} / ${total}`;
+    this.setText(".tour-title", st.title);
+    this.setText(".tour-text", st.text);
+    const prev = r0.querySelector(".tour-prev"), next = r0.querySelector(".tour-next");
+    this.setText(".tour-prev", st.intro ? "Ahora no" : "Atrás", prev);
+    this.setText(".tour-next", st.intro ? "Empezar" : st.last ? "Terminar" : st.done ? "Saltar" : "Siguiente", next);
+    prev.classList.toggle("is-hidden", this.i === 1 || !!st.last);
+    next.classList.toggle("active", !st.done);
+    this.setText(".cwt-wait", st.done ? "● " + ctTr("esperando…") : "");
+    // Resaltado
+    const el = st.target ? st.target(this.ws) : null;
+    const visible = el && el.offsetParent !== null && !el.classList.contains("is-hidden");
+    let r = null;
+    if (visible) {
+      const pad = 5;
+      r = el.getBoundingClientRect();
+      Object.assign(this.spot.style, { display: "block", left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
+    } else this.spot.style.display = "none";
+    r0.classList.toggle("cwt-intro", !!(st.intro || st.last));
+    // Tarjeta: junto a lo resaltado; si no hay nada, arriba (la hoja queda libre para trabajar)
+    const W = window.innerWidth, H = window.innerHeight;
+    const cw = Math.min(320, W - 24);
+    const card = this.card;
+    card.style.width = `${cw}px`;
+    const ch = card.offsetHeight || 160;
+    let left, top;
+    if (r) {
+      // A la derecha del objetivo si cabe; si no, debajo o encima
+      if (r.right + 16 + cw < W - 8 && r.width < W * 0.5) { left = r.right + 16; top = r.top + r.height / 2 - ch / 2; }
+      else if (r.left - 16 - cw > 8 && r.height > H * 0.3) { left = r.left - 16 - cw; top = r.top + Math.min(r.height, H) / 2 - ch / 2; }
+      else {
+        left = r.left + r.width / 2 - cw / 2;
+        top = r.bottom + 14;
+        if (top + ch > H - 8) top = r.top - 14 - ch;
+        if (top < 8) top = 8;
+      }
+    } else if (st.intro || st.last) { left = (W - cw) / 2; top = (H - ch) / 2; }
+    else { left = (W - cw) / 2; top = W <= 640 ? 96 : H <= 520 ? 54 : 64; }
+    left = Math.max(8, Math.min(W - cw - 8, left));
+    top = Math.max(8, Math.min(H - ch - 8, top));
+    Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
+  }
+
+  setText(sel, text, node) {
+    const n = node || this.root.querySelector(sel);
+    const t = ctTr(text);
+    if (n.textContent !== t) n.textContent = t;
+  }
+
+  close() {
+    this.i = -1;
+    clearInterval(this.timer);
+    this.root.classList.add("is-hidden");
+  }
+}
 
 
 /* ==========================================================================
@@ -19250,11 +20306,13 @@ const CIRCUIT_EXPERIMENTS = [
 
 
 
+
+
 const GRID = 40; // px de mundo por celda de la cuadrícula
 const MAX_ELEMENTS = 2000;
 
 const C_TOOLS = [
-  { id: "select", label: "Seleccionar", title: "Seleccionar, mover y cambiar valores. Toca un interruptor para abrirlo o cerrarlo. Arrastra el fondo para desplazar la hoja" },
+  { id: "select", label: "Seleccionar", title: "Seleccionar, mover y cambiar valores. Toca un interruptor para abrirlo o cerrarlo. Arrastra el fondo para desplazar la hoja. Mayús + arrastrar (o mantener pulsado el fondo y arrastrar) selecciona varios; Ctrl+C / Ctrl+V copian y pegan" },
   { id: "wire", label: "Cable", title: "Cable: arrastra de un punto de la cuadrícula a otro" },
   { id: "battery", label: "Pila", title: "Pila: toca para colocarla o arrástrala de su borne − a su borne +" },
   { id: "resistor", label: "Resistencia", title: "Resistencia: toca para colocarla o arrástrala entre dos puntos" },
@@ -19264,10 +20322,53 @@ const C_TOOLS = [
   { id: "voltmeter", label: "Voltímetro", title: "Voltímetro: se conecta en paralelo y mide la diferencia de potencial" },
   { id: "delete", label: "Borrar", title: "Borrar: toca un elemento para quitarlo" }
 ];
-const C_DEFAULTS = { wire: {}, battery: { emf: 6, r: 0 }, resistor: { R: 10 }, bulb: { R: 10, Pnom: 3.6 }, switch: { closed: true }, ammeter: {}, voltmeter: {} };
-const C_PREFIX = { battery: "ε", resistor: "R", bulb: "L", switch: "S", ammeter: "A", voltmeter: "V", wire: "" };
-const C_TYPE_NAME = { wire: "Cable", battery: "Pila", resistor: "Resistencia", bulb: "Bombilla", switch: "Interruptor", ammeter: "Amperímetro", voltmeter: "Voltímetro" };
-const C_ORDER = ["battery", "resistor", "bulb", "switch", "ammeter", "voltmeter", "wire"];
+const C_DEFAULTS = {
+  wire: {}, battery: { emf: 6, r: 0 }, resistor: { R: 10 }, bulb: { R: 10, Pnom: 3.6 }, switch: { closed: true }, ammeter: {}, voltmeter: {},
+  diode: { Vf: 0.7 }, led: { color: "red" }, capacitor: { C: 0.5 }, ohmmeter: {}
+};
+const C_PREFIX = { battery: "ε", resistor: "R", bulb: "L", switch: "S", ammeter: "A", voltmeter: "V", wire: "", diode: "D", led: "LED", capacitor: "C", ohmmeter: "Ω" };
+const C_TYPE_NAME = {
+  wire: "Cable", battery: "Pila", resistor: "Resistencia", bulb: "Bombilla", switch: "Interruptor", ammeter: "Amperímetro", voltmeter: "Voltímetro",
+  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro"
+};
+const C_ORDER = ["battery", "resistor", "bulb", "diode", "led", "capacitor", "switch", "ammeter", "voltmeter", "ohmmeter", "wire"];
+const LED_IMAX = 0.05; // A: por encima, un LED real se fundiría (se avisa)
+const LED_INOM = 0.02; // A: brillo máximo
+const LED_COLOR_NAME = { red: "Rojo", yellow: "Amarillo", green: "Verde", blue: "Azul" };
+
+/** Menú «Agregar»: componentes por categorías (como el del laboratorio principal) */
+const C_MENU = [
+  { title: "Fuentes y cargas", items: [
+    ["battery", "Pila", "fem ε y resistencia interna r"],
+    ["resistor", "Resistencia", "conductor óhmico: V = I·R"],
+    ["bulb", "Bombilla", "brilla según la potencia"]
+  ] },
+  { title: "Semiconductores", items: [
+    ["diode", "Diodo", "conduce en un solo sentido"],
+    ["led", "LED", "diodo que emite luz"]
+  ] },
+  { title: "Almacenamiento y control", items: [
+    ["capacitor", "Condensador", "se carga y se descarga (RC)"],
+    ["switch", "Interruptor", "abre o cierra el circuito"]
+  ] },
+  { title: "Medidores", items: [
+    ["ammeter", "Amperímetro", "corriente, en serie"],
+    ["voltmeter", "Voltímetro", "voltaje, en paralelo"],
+    ["ohmmeter", "Óhmetro", "resistencia, sin tensión"]
+  ] }
+];
+const C_MENU_TITLE = {
+  battery: "Pila: toca para colocarla o arrástrala de su borne − a su borne +",
+  resistor: "Resistencia: toca para colocarla o arrástrala entre dos puntos",
+  bulb: "Bombilla: brilla según la potencia que recibe",
+  diode: "Diodo: conduce del ánodo (triángulo) al cátodo (barra) con una caída de unos 0,7 V; al revés no conduce",
+  led: "LED: diodo que emite luz; necesita una resistencia en serie para no fundirse",
+  capacitor: "Condensador: se carga a través de una resistencia (τ = R·C) y guarda carga Q = C·V",
+  switch: "Interruptor: con «Seleccionar», tócalo para abrirlo o cerrarlo",
+  ammeter: "Amperímetro: se conecta en serie y mide la corriente",
+  voltmeter: "Voltímetro: se conecta en paralelo y mide la diferencia de potencial",
+  ohmmeter: "Óhmetro: mide la resistencia entre sus bornes, con las pilas apagadas (como uno real)"
+};
 
 /** Iconos de la paleta (SVG en línea con el trazo de la interfaz) */
 const C_ICONS = {
@@ -19279,6 +20380,11 @@ const C_ICONS = {
   switch: '<path d="M1 10h3.5M11.5 10H15M4.5 10 11 5.5"/><circle cx="4.5" cy="10" r="1"/><circle cx="11.5" cy="10" r="1"/>',
   ammeter: '<circle cx="8" cy="8" r="5"/><path d="M6 10.5 8 5l2 5.5M6.7 8.8h2.6"/>',
   voltmeter: '<circle cx="8" cy="8" r="5"/><path d="M6 5.3 8 10.5l2-5.2"/>',
+  ohmmeter: '<circle cx="8" cy="8" r="5"/><path d="M5.8 10.6h1.4v-1a2.2 2.2 0 1 1 1.6 0v1h1.4"/>',
+  diode: '<path d="M1 8h4.5M10.5 8H15M5.5 4.5v7l5-3.5zM10.5 4.5v7"/>',
+  led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2M12.3 2.5H14v1.7"/>',
+  capacitor: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
+  add: '<path d="M8 3v10M3 8h10"/>',
   delete: '<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'
 };
 /** Iconos de la barra superior y del selector de espacio */
@@ -19293,9 +20399,12 @@ const CW_UI_ICONS = {
   clear: '<path d="M6 13.5h7.5M2.8 9.8 8.6 4l4 4-5.5 5.5H5.3z"/>',
   guide: '<path d="M8 4c-1.5-1-3.5-1.3-5.5-1v10c2-.3 4 0 5.5 1 1.5-1 3.5-1.3 5.5-1V3c-2-.3-4 0-5.5 1zM8 4v10"/>',
   lab: '<path d="M2.5 2.5h11M8 2.5l3 8"/><circle cx="11.4" cy="11.6" r="2"/>',
-  circuits: '<path d="M1 8h2.5l1-3 2 6 2-6 2 6 1-3H15"/>'
+  circuits: '<path d="M1 8h2.5l1-3 2 6 2-6 2 6 1-3H15"/>',
+  paste: '<path d="M5.5 3H3.5v11h9V3h-2"/><rect x="5.5" y="2" width="5" height="2.2"/><path d="M6 8h4M6 10.5h4"/>'
 };
 const uiIcon = (k) => `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${CW_UI_ICONS[k]}</svg>`;
+/** Pantallas pequeñas: móvil en vertical (estrecha) o en horizontal (baja) */
+const compactScreen = () => window.innerWidth <= 640 || window.innerHeight <= 520;
 const LS_WS = "lab.workspace", LS_CIRCUIT = "lab.circuit";
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } };
@@ -19327,6 +20436,9 @@ function sanitizeElements(raw) {
     if ("R" in d) e.R = num(r.R, 1e-3, 1e9, d.R);
     if ("Pnom" in d) e.Pnom = num(r.Pnom, 0.01, 1e4, d.Pnom);
     if ("closed" in d) e.closed = typeof r.closed === "boolean" ? r.closed : d.closed;
+    if ("Vf" in d) e.Vf = num(r.Vf, 0, 5, d.Vf);
+    if ("color" in d) e.color = LED_VF[r.color] !== undefined ? r.color : d.color;
+    if ("C" in d) e.C = num(r.C, 1e-6, 100, d.C);
     els.push(e);
   }
   return els;
@@ -19349,6 +20461,9 @@ class CircuitWorkspace {
     this.experiment = null;
     this.tool = "select";
     this.selected = null;
+    this.group = []; // selección múltiple (área, Ctrl+A, lo recién pegado)
+    this.clip = null; // lo copiado con Ctrl+C
+    this.simTime = 0; // s desde el último cambio (carga y descarga de condensadores)
     this.camera = { x: 0, y: 0, zoom: 1 };
     this.solution = null;
     this.undoStack = [];
@@ -19358,6 +20473,8 @@ class CircuitWorkspace {
     this.pointers = new Map();
     this._lastFrame = 0;
     this.buildDOM();
+    this.data = new CircuitData(this); // tabla de datos y gráfica X–Y
+    this.tour = new CircuitTour(this); // tutorial interactivo
     this.bindEvents();
     this.injectEntryPoints();
     this.restoreSaved();
@@ -19404,10 +20521,18 @@ class CircuitWorkspace {
         <span class="cw-sep"></span>
         <button type="button" class="cw-btn" id="cw-pot" aria-pressed="false" title="Mapa de potencial: colorea los cables según su potencial eléctrico y muestra V en cada tramo [P]" aria-label="Mapa de potencial">${uiIcon("pot")}</button>
         <button type="button" class="cw-btn" id="cw-clear" title="Quitar todos los elementos" aria-label="Limpiar">${uiIcon("clear")}</button>
+        <button type="button" class="cw-btn" id="cw-data-btn" aria-pressed="false" title="Tabla de datos y gráfica: registra puntos mientras cambias un valor" aria-label="Datos">${CircuitData.icon()}</button>
         <button type="button" class="cw-btn" id="cw-guide-btn" title="Guía del experimento y teoría vs. medición" aria-label="Guía">${uiIcon("guide")}</button>
       </div>
       <div class="cw-palette" id="cw-palette" role="toolbar" aria-label="Componentes">
-        ${C_TOOLS.map((t) => `<button type="button" class="cw-tool${t.id === "select" ? " active" : ""}" data-tool="${t.id}" title="${esc(t.title)}">${svgIcon(t.id)}<span>${esc(t.label)}</span></button>`).join("")}
+        ${C_TOOLS.filter((t) => t.id === "select" || t.id === "wire").map((t) => `<button type="button" class="cw-tool${t.id === "select" ? " active" : ""}" data-tool="${t.id}" title="${esc(t.title)}">${svgIcon(t.id)}<span>${esc(t.label)}</span></button>`).join("")}
+        <div class="cw-add-dd" id="cw-add-dd">
+          <button type="button" class="cw-tool cw-add-btn" id="cw-add-btn" aria-expanded="false" aria-haspopup="menu" title="Agregar componentes: pilas, resistencias, diodos, condensadores, medidores…"><span class="cw-add-ico" id="cw-add-ico">${svgIcon("add")}</span><span id="cw-add-lbl">Agregar</span><span class="cw-chev">▾</span></button>
+          <div class="cw-add-menu" id="cw-add-menu" role="menu">
+            ${C_MENU.map((c) => `<div class="menu-category"><div class="menu-category-title">${esc(c.title)}</div>${c.items.map(([id, name, sub]) => `<button type="button" class="dropdown-item" role="menuitem" data-tool="${id}" title="${esc(C_MENU_TITLE[id])}"><span class="item-icon">${svgIcon(id)}</span><span class="item-text">${esc(name)}<span class="item-sub">${esc(sub)}</span></span></button>`).join("")}</div>`).join("")}
+          </div>
+        </div>
+        <button type="button" class="cw-tool" data-tool="delete" title="${esc(C_TOOLS.find((t) => t.id === "delete").title)}">${svgIcon("delete")}<span>Borrar</span></button>
       </div>
       <aside class="hud-panel cw-panel cw-inspector is-hidden" id="cw-inspector" aria-label="Propiedades del elemento">
         <div class="panel-header cw-panel-header"><div class="panel-header-left"><span class="panel-header-title" id="cw-insp-title">ELEMENTO</span></div>
@@ -19427,6 +20552,7 @@ class CircuitWorkspace {
           <div class="panel-header-right"><button type="button" class="panel-ctrl-btn" data-min="cw-guide" title="Minimizar / Expandir">—</button><button type="button" class="panel-ctrl-btn" data-close="cw-guide" title="Cerrar">✕</button></div></div>
         <div class="panel-body guide-body" id="cw-guide-body"></div>
       </aside>
+      <button type="button" class="cw-paste is-hidden" id="cw-paste" title="Pegar lo copiado en el centro de la vista [Ctrl+V]">${uiIcon("paste")}<span>Pegar</span></button>
       <div class="cw-warning is-hidden" id="cw-warn" role="alert"></div>
       <div class="cw-hint" id="cw-hint"></div>
       <div class="cw-zoom zoom-controls" aria-label="Zoom de la hoja de circuitos">
@@ -19472,6 +20598,14 @@ class CircuitWorkspace {
         for (const bar of [document.querySelector(".toolbar"), this.root.querySelector(".cw-topbar")]) if (bar) ro.observe(bar);
       }
       requestAnimationFrame(() => this.placeSwitch());
+      // Las ventanas del laboratorio no pueden quedar debajo del selector: su borde superior mínimo
+      // tiene en cuenta el selector igual que la barra de herramientas
+      const app = this.app;
+      if (typeof app.panelMinTop === "function" && !app._panelMinTopSwitch) {
+        const base = app.panelMinTop.bind(app);
+        app._panelMinTopSwitch = true;
+        app.panelMinTop = (left, width) => Math.max(base(left, width), this.switchClearTop(left, width));
+      }
     }
     const menu = document.getElementById("experiments-menu");
     if (menu && !menu.querySelector(".cw-menu-col")) {
@@ -19501,14 +20635,14 @@ class CircuitWorkspace {
     if (this.switchEl) this.root.appendChild(this.switchEl);
     this.syncSwitch();
     this.placeSwitch();
-    const narrow = window.innerWidth <= 640;
-    if (narrow && !this._enteredOnce) this.$("cw-measure").classList.add("is-minimized");
+    if (compactScreen() && !this._enteredOnce) this.$("cw-measure").classList.add("is-minimized");
     this._enteredOnce = true;
     this.resize();
     if (!this._fitted) { this.fit(); this._fitted = true; }
     this.setHint();
     this.render();
     lsSet(LS_WS, "circuits");
+    this.tour.offer(); // la primera vez: tutorial interactivo
     // Transición: la hoja de circuitos aparece sobre el laboratorio y después se oculta éste
     const done = () => { if (this._switchToken === token && this.active) document.body.classList.add("ws-circuits"); };
     if (opts.instant) done();
@@ -19563,6 +20697,8 @@ class CircuitWorkspace {
     sw.classList.remove("is-compact", "is-below");
     sw.style.top = "";
     if (!bar) return;
+    cancelAnimationFrame(this._clearRaf);
+    this._clearRaf = requestAnimationFrame(() => this.clearPanelsFromSwitch());
     const t = bar.getBoundingClientRect();
     if (!t.width) return;
     const hits = () => {
@@ -19577,6 +20713,37 @@ class CircuitWorkspace {
     sw.style.top = `${Math.round(t.bottom + 8)}px`;
   }
 
+  /** Borde superior mínimo para que una ventana en [left, left + width] no quede bajo el selector */
+  switchClearTop(left, width) {
+    const sw = this.switchEl;
+    if (!sw || !sw.isConnected) return 0;
+    const r = sw.getBoundingClientRect();
+    if (!r.width || left >= r.right + 6 || left + width <= r.left - 6) return 0;
+    return Math.round(r.bottom + 6);
+  }
+
+  /** Vuelve a colocar las ventanas visibles (las del espacio activo) si el selector las tapa */
+  clearPanelsFromSwitch() {
+    if (this.active) {
+      this.root.querySelectorAll(".cw-panel:not(.is-hidden)").forEach((p) => this.keepPanelClear(p));
+    } else if (this.app.clampPanel) {
+      document.querySelectorAll("body > .hud-panel:not(.is-hidden)").forEach((p) => this.app.clampPanel(p));
+    }
+  }
+
+  /** Ventana o burbuja del espacio de circuitos: si queda bajo el selector, baja justo debajo de él */
+  keepPanelClear(panel) {
+    const r = panel.getBoundingClientRect();
+    if (!r.width) return;
+    const minTop = this.switchClearTop(r.left, r.width);
+    if (minTop && r.top < minTop) {
+      panel.style.left = `${Math.round(r.left)}px`;
+      panel.style.top = `${minTop}px`;
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+    }
+  }
+
   syncSwitch() {
     const sw = this.switchEl;
     if (!sw) return;
@@ -19589,9 +20756,11 @@ class CircuitWorkspace {
     const $ = this.$;
     $("cw-pot").addEventListener("click", () => this.togglePot());
     $("cw-palette").addEventListener("click", (e) => {
+      if (e.target.closest("#cw-add-btn")) { this.toggleAddMenu(); return; }
       const b = e.target.closest("[data-tool]");
       if (b) this.setTool(b.dataset.tool);
     });
+    document.addEventListener("pointerdown", (e) => { if (!$("cw-add-dd").contains(e.target)) this.toggleAddMenu(false); });
     const dd = $("cw-exp-dd");
     $("cw-exp-btn").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -19624,17 +20793,22 @@ class CircuitWorkspace {
       g.classList.remove("is-minimized");
       this.renderGuide();
     });
+    $("cw-data-btn").addEventListener("click", () => { this.data.toggle(); this.syncDataBtn(); });
+    $("cw-paste").addEventListener("click", () => this.paste(this.viewCenter()));
     $("cw-zoom-in").addEventListener("click", () => this.zoomAt(1.2));
     $("cw-zoom-out").addEventListener("click", () => this.zoomAt(1 / 1.2));
     $("cw-fit").addEventListener("click", () => this.fit());
     this.root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => {
       $(b.dataset.close).classList.add("is-hidden");
       if (b.dataset.close === "cw-inspector") this.select(null);
+      if (b.dataset.close === "cw-data") this.syncDataBtn();
     }));
     this.root.querySelectorAll("[data-min]").forEach((b) => b.addEventListener("click", () => {
       const p = $(b.dataset.min);
       p.classList.toggle("is-minimized");
       b.textContent = p.classList.contains("is-minimized") ? "□" : "—";
+      if (p === this.data.panel) this.data.refresh();
+      requestAnimationFrame(() => this.keepPanelClear(p));
     }));
     this.root.querySelectorAll(".cw-panel-header").forEach((h) => this.makeDraggable(h.closest(".cw-panel"), h));
 
@@ -19665,13 +20839,20 @@ class CircuitWorkspace {
         else if (k === "o") { e.preventDefault(); if (this.app.pickScene) this.app.pickScene(); }
         else if (!typing && k === "z" && !e.shiftKey) { e.preventDefault(); this.undo(); }
         else if (!typing && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); this.redo(); }
+        else if (!typing && k === "c" && !String(window.getSelection ? window.getSelection() : "")) { e.preventDefault(); this.copy(); }
+        else if (!typing && k === "v") { e.preventDefault(); this.paste(this.hoverPt || this.viewCenter()); }
+        else if (!typing && k === "d") { e.preventDefault(); this.duplicate(); }
+        else if (!typing && k === "a") { e.preventDefault(); this.setGroup([...this.elements]); }
         return;
       }
       if (typing) return;
-      if ((k === "delete" || k === "backspace") && this.selected) { e.preventDefault(); this.removeElement(this.selected); }
+      if ((k === "delete" || k === "backspace") && this.group.length) { e.preventDefault(); this.removeGroup(); }
+      else if ((k === "delete" || k === "backspace") && this.selected) { e.preventDefault(); this.removeElement(this.selected); }
       else if (k === "r" && this.selected) { e.preventDefault(); this.rotate(this.selected); }
       else if (k === "p") this.togglePot();
+      else if (k === "enter" && this.data.open && !(t && (t.tagName === "BUTTON" || t.tagName === "SELECT"))) { e.preventDefault(); this.data.record(true); }
       else if (/^[1-9]$/.test(k) && C_TOOLS[+k - 1]) this.setTool(C_TOOLS[+k - 1].id);
+      else if (k === "escape" && this.$("cw-add-dd").classList.contains("is-open")) this.toggleAddMenu(false);
       else if (k === "escape") { this.setTool("select"); this.select(null); this.drag = null; this.render(); }
     };
     window.addEventListener("keydown", onKey, true);
@@ -19702,7 +20883,9 @@ class CircuitWorkspace {
     header.addEventListener("pointerup", () => {
       // Minimizada (burbuja): un toque sin arrastrar la vuelve a abrir
       const tap = start && !start.moved;
+      const moved = start && start.moved;
       start = null;
+      if (moved) this.keepPanelClear(panel);
       if (tap && panel.classList.contains("is-minimized")) {
         const btn = header.querySelector("[data-min]");
         if (btn) btn.click();
@@ -19715,9 +20898,31 @@ class CircuitWorkspace {
     });
   }
 
+  syncDataBtn() {
+    const on = this.data.open;
+    this.$("cw-data-btn").classList.toggle("active", on);
+    this.$("cw-data-btn").setAttribute("aria-pressed", String(on));
+  }
+
+  /** Abre o cierra el menú «Agregar» */
+  toggleAddMenu(open) {
+    const dd = this.$("cw-add-dd");
+    const on = open === undefined ? !dd.classList.contains("is-open") : open;
+    if (on === dd.classList.contains("is-open")) return;
+    dd.classList.toggle("is-open", on);
+    this.$("cw-palette").classList.toggle("is-menu-open", on);
+    this.$("cw-add-btn").setAttribute("aria-expanded", String(on));
+  }
+
   setTool(id) {
     this.tool = id;
-    this.root.querySelectorAll(".cw-tool").forEach((b) => b.classList.toggle("active", b.dataset.tool === id));
+    this.toggleAddMenu(false);
+    this.root.querySelectorAll(".cw-palette [data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === id));
+    // El botón «Agregar» muestra el componente elegido (como en el laboratorio principal)
+    const comp = C_MENU_TITLE[id] !== undefined;
+    this.$("cw-add-btn").classList.toggle("active", comp);
+    this.$("cw-add-ico").innerHTML = svgIcon(comp ? id : "add");
+    this.$("cw-add-lbl").textContent = tr(comp ? C_TYPE_NAME[id] : "Agregar");
     this.drag = null;
     this.setHint();
     this.render();
@@ -19726,7 +20931,7 @@ class CircuitWorkspace {
   setHint() {
     const h = this.$("cw-hint");
     const msgs = {
-      select: this.elements.length ? "" : "Elige un componente abajo (o a la izquierda) y colócalo en la cuadrícula, o carga un experimento",
+      select: this.elements.length ? "" : "Abre «Agregar», elige un componente y colócalo en la cuadrícula, o carga un experimento",
       wire: "Arrastra de un punto a otro para tender un cable",
       delete: "Toca un elemento para borrarlo",
       battery: "Toca para colocar la pila o arrastra de su borne − a su borne +"
@@ -19775,8 +20980,9 @@ class CircuitWorkspace {
   /** Encuadra el circuito (o el origen si la hoja está vacía) dejando sitio a la paleta y las ventanas */
   fit() {
     const W = this.W || window.innerWidth, H = this.H || window.innerHeight;
-    const narrow = W <= 640;
-    const left = narrow ? 24 : 110, top = narrow ? 90 : 80, right = narrow ? 78 : 370, bottom = narrow ? 90 : 40;
+    const narrow = W <= 640, short = !narrow && H <= 520;
+    // En el móvil en horizontal las ventanas empiezan como burbujas: sólo hay que dejar sitio a la paleta
+    const left = narrow ? 24 : 110, top = narrow ? 90 : short ? 60 : 80, right = narrow ? 78 : short ? 70 : 370, bottom = narrow ? 90 : short ? 24 : 40;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const e of this.elements) for (const p of [e.a, e.b]) {
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
@@ -19817,8 +21023,105 @@ class CircuitWorkspace {
 
   select(e) {
     this.selected = e;
+    this.group = [];
     this.renderInspector();
     this.render();
+  }
+
+  /** Selección múltiple (un solo elemento se elige como siempre) */
+  setGroup(list) {
+    const g = list.filter((e) => this.elements.includes(e));
+    if (g.length <= 1) return this.select(g[0] || null);
+    this.selected = null;
+    this.group = g;
+    this.renderInspector();
+    this.render();
+  }
+
+  /** Cables de fuera del grupo con un extremo en un borne del grupo (se estiran al moverlo) */
+  groupAttached(list) {
+    const inG = new Set(list), pts = new Set();
+    const k = (p) => `${p.x},${p.y}`;
+    for (const e of list) { pts.add(k(e.a)); pts.add(k(e.b)); }
+    const out = [];
+    for (const w of this.elements) {
+      if (w.type !== "wire" || inG.has(w)) continue;
+      for (const end of ["a", "b"]) if (pts.has(k(w[end]))) out.push({ w, end, p0: { ...w[end] } });
+    }
+    return out;
+  }
+
+  /* ---------------------------------------------- copiar, pegar, duplicar */
+  selection() {
+    return this.group.length ? this.group : this.selected ? [this.selected] : [];
+  }
+
+  copy() {
+    const items = this.selection();
+    if (!items.length) { showToast("Elige primero lo que quieres copiar", 1800); return; }
+    this.clip = items.map((e) => { const o = JSON.parse(JSON.stringify(e)); delete o.id; delete o._phase; delete o._vC; delete o._v0; return o; });
+    this.$("cw-paste").classList.remove("is-hidden");
+    showToast(items.length === 1 ? "1 elemento copiado" : `${items.length} elementos copiados`, 1500);
+  }
+
+  viewCenter() {
+    return this.toGrid(this.toWorld(this.W / 2, this.H / 2));
+  }
+
+  /** Pega una copia centrada en el punto p de la cuadrícula */
+  paste(p) {
+    if (!this.clip || !this.clip.length) { showToast("No hay nada copiado", 1500); return; }
+    const bb = this.bbox(this.clip);
+    const t = p || this.viewCenter();
+    this.pasteItems(this.clip, t.x - Math.round((bb.x0 + bb.x1) / 2), t.y - Math.round((bb.y0 + bb.y1) / 2));
+  }
+
+  /** Copia la selección justo a su derecha */
+  duplicate() {
+    const items = this.selection();
+    if (!items.length) { showToast("Elige primero lo que quieres duplicar", 1800); return; }
+    const bb = this.bbox(items);
+    this.pasteItems(items, bb.x1 - bb.x0 + 2, 0);
+  }
+
+  bbox(items) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const e of items) for (const q of [e.a, e.b]) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+    return { x0, y0, x1, y1 };
+  }
+
+  pasteItems(items, dx, dy) {
+    if (this.elements.length + items.length > MAX_ELEMENTS) { showToast("Demasiados elementos en la hoja", 2400); return; }
+    // Si la copia cae exactamente encima de lo que ya hay, se corre en diagonal
+    const taken = new Set(this.elements.map((e) => `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`));
+    const clash = (ox, oy) => items.some((e) => taken.has(`${e.a.x + ox},${e.a.y + oy},${e.b.x + ox},${e.b.y + oy}`));
+    for (let i = 0; i < 30 && clash(dx, dy); i++) { dx++; dy++; }
+    const added = [];
+    for (const src of items) {
+      const o = JSON.parse(JSON.stringify(src));
+      delete o.id; delete o._phase; delete o._vC; delete o._v0;
+      const type = o.type;
+      if (!C_DEFAULTS[type]) continue;
+      // El nombre se conserva si está libre; si no, el siguiente de su tipo (R1 → R2…)
+      const name = o.name && !this.byName(o.name) ? o.name : this.nextName(type);
+      const { a, b, ...props } = o;
+      added.push(this.addElement(type, { x: a.x + dx, y: a.y + dy }, { x: b.x + dx, y: b.y + dy }, { ...props, name }));
+    }
+    if (!added.length) return;
+    this.setTool("select");
+    this.changed(true);
+    this.setGroup(added);
+    showToast(added.length === 1 ? "1 elemento pegado" : `${added.length} elementos pegados`, 1500);
+  }
+
+  removeGroup() {
+    const g = new Set(this.group);
+    if (!g.size) return;
+    this.elements = this.elements.filter((e) => !g.has(e));
+    this.group = [];
+    this.selected = null;
+    this.renderInspector();
+    this.changed(true);
   }
 
   /* -------------------------------------------------------- puntero */
@@ -19840,9 +21143,20 @@ class CircuitWorkspace {
     this.downAt = s;
     this.moved = false;
     if (this.tool === "select") {
-      if (hit && hit.end) this.drag = { kind: "end", el: hit.el, which: hit.end, g0: { ...hit.el[hit.end] } };
+      if (hit && !hit.end && this.group.includes(hit.el)) this.drag = { kind: "gmove", g0: g, items: this.group.map((el) => ({ el, a0: { ...el.a }, b0: { ...el.b } })), attached: this.groupAttached(this.group) };
+      else if (!hit && e.shiftKey) this.drag = { kind: "box", w0: w, w1: w };
+      else if (hit && hit.end) this.drag = { kind: "end", el: hit.el, which: hit.end, g0: { ...hit.el[hit.end] } };
       else if (hit) this.drag = { kind: "move", el: hit.el, g0: g, a0: { ...hit.el.a }, b0: { ...hit.el.b }, attached: this.attachedWires(hit.el) };
-      else this.drag = { kind: "pan", s0: s, c0: { ...this.camera } };
+      else {
+        // Fondo: arrastrar desplaza la hoja; mantener pulsado un momento y arrastrar selecciona un área
+        const d = (this.drag = { kind: "pan", s0: s, c0: { ...this.camera } });
+        d.lpT = setTimeout(() => {
+          if (this.drag !== d || this.moved || this.pointers.size !== 1) return;
+          d.kind = "box"; d.w0 = w; d.w1 = w;
+          try { if (navigator.vibrate) navigator.vibrate(15); } catch (err) { /* sin vibración */ }
+          this.render();
+        }, 450);
+      }
       this.downHit = hit;
     } else if (this.tool === "delete") {
       this.drag = { kind: "pan", s0: s, c0: { ...this.camera } };
@@ -19888,7 +21202,15 @@ class CircuitWorkspace {
     }
     if (this.downAt && Math.hypot(s.x - this.downAt.x, s.y - this.downAt.y) > 4) this.moved = true;
     const g = this.toGrid(this.toWorld(s.x, s.y));
-    if (d.kind === "pan") {
+    if (d.kind === "box") {
+      d.w1 = this.toWorld(s.x, s.y);
+    } else if (d.kind === "gmove" && this.moved) {
+      const dx = g.x - d.g0.x, dy = g.y - d.g0.y;
+      for (const it of d.items) { it.el.a = { x: it.a0.x + dx, y: it.a0.y + dy }; it.el.b = { x: it.b0.x + dx, y: it.b0.y + dy }; }
+      for (const at of d.attached) at.w[at.end] = { x: at.p0.x + dx, y: at.p0.y + dy };
+      this.solve();
+    } else if (d.kind === "pan") {
+      if (this.moved) clearTimeout(d.lpT);
       this.camera.x = d.c0.x + (s.x - d.s0.x);
       this.camera.y = d.c0.y + (s.y - d.s0.y);
     } else if (d.kind === "place") {
@@ -19919,7 +21241,16 @@ class CircuitWorkspace {
     if (!d) return;
     if (d.kind === "pinch") { if (this.pointers.size === 0) this.drag = null; return; }
     this.drag = null;
+    clearTimeout(d.lpT);
     if (cancel) { this.render(); return; }
+    if (d.kind === "box") {
+      const x0 = Math.min(d.w0.x, d.w1.x) / GRID, x1 = Math.max(d.w0.x, d.w1.x) / GRID;
+      const y0 = Math.min(d.w0.y, d.w1.y) / GRID, y1 = Math.max(d.w0.y, d.w1.y) / GRID;
+      const inside = (p) => p.x >= x0 - 0.01 && p.x <= x1 + 0.01 && p.y >= y0 - 0.01 && p.y <= y1 + 0.01;
+      this.setGroup(this.elements.filter((el) => inside(el.a) && inside(el.b)));
+      return;
+    }
+    if (d.kind === "gmove" && this.moved) { this.changed(true); return; }
     if (d.kind === "place") {
       const segs = this.placeRoute(d);
       if (!segs.length) { this.render(); return; }
@@ -20018,6 +21349,7 @@ class CircuitWorkspace {
       const r = splitWiresAtTerminals(this.elements, newId);
       if (r.changed) this.elements = r.elements;
     }
+    if (this.group.length) this.group = this.group.filter((e) => this.elements.includes(e));
     this.solve();
     this.renderInspector(true);
     this.setHint();
@@ -20025,10 +21357,35 @@ class CircuitWorkspace {
     if (commit) this.commit();
   }
 
+  hasCaps() {
+    return this.elements.some((e) => e.type === "capacitor");
+  }
+
+  /**
+   * Con condensadores el circuito evoluciona en el tiempo: aquí se calcula el estado de este instante
+   * (sin avanzar la carga); frame() es quien avanza el tiempo.
+   */
   solve() {
-    this.solution = solveCircuit(this.elements);
+    const prev = this.solution && this.solution.diodeOn;
+    this.solution = solveCircuit(this.elements, { dt: this.hasCaps() ? 1 / 60 : 0, diodeOn: prev });
+    this.afterSolve();
+  }
+
+  /** Paso de tiempo dt (s): los condensadores se cargan o descargan */
+  step(dt) {
+    const prev = this.solution && this.solution.diodeOn;
+    const sol = solveCircuit(this.elements, { dt, diodeOn: prev });
+    if (!sol.ok) return;
+    for (const e of this.elements) if (e.type === "capacitor") { const r = sol.results.get(e.id); if (r) e._vC = r.V; }
+    this.simTime += dt;
+    this.solution = sol;
+  }
+
+  /** Tras calcular: tablas, guía, datos y aviso de cortocircuito */
+  afterSolve() {
     this.renderMeasurements();
     this.renderGuideLive();
+    if (this.data) this.data.onSolve();
     const warn = this.$("cw-warn");
     if (this.solution && this.solution.short) {
       warn.textContent = tr("⚠ Cortocircuito: la corriente es enorme. Revisa si un cable o un amperímetro une directamente los bornes de una pila.");
@@ -20052,7 +21409,7 @@ class CircuitWorkspace {
 
   /* -------------------------------------------------------- deshacer */
   serialize() {
-    return JSON.stringify({ experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => { const o = { ...e }; delete o._phase; return o; }) });
+    return JSON.stringify({ experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => { const o = { ...e }; delete o._phase; delete o._vC; delete o._v0; return o; }) });
   }
 
   commit() {
@@ -20064,6 +21421,14 @@ class CircuitWorkspace {
     this.current = s;
     this.syncUndo();
     this.persist();
+    this.resetTime();
+    if (this.data) this.data.onCommit();
+  }
+
+  /** t = 0 desde ahora; V₀ de cada condensador = su voltaje actual (para la teoría de la carga) */
+  resetTime() {
+    this.simTime = 0;
+    for (const e of this.elements) if (e.type === "capacitor") e._v0 = +e._vC || 0;
   }
 
   persist() {
@@ -20076,6 +21441,7 @@ class CircuitWorkspace {
     this.experiment = d.experiment ? CIRCUIT_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
     this.current = s;
     this.selected = null;
+    this.group = [];
     this.changed(false);
     this.persist();
     this.renderGuide();
@@ -20109,13 +21475,15 @@ class CircuitWorkspace {
     for (const p of def.build()) this.addElement(p.type, p.a, p.b, p);
     this.experiment = def;
     this.selected = null;
+    this.group = [];
     this.setTool("select");
     this.changed(true);
     this.fit();
     const g = this.$("cw-guide");
     g.classList.remove("is-hidden", "is-minimized");
     this.renderGuide();
-    if (window.innerWidth <= 640) g.classList.add("is-minimized");
+    if (compactScreen()) g.classList.add("is-minimized");
+    this.data.preset(def);
   }
 
   /* -------------------------------------------------------- archivos */
@@ -20127,7 +21495,7 @@ class CircuitWorkspace {
       saved: new Date().toISOString(),
       workspace: "circuits",
       experiment: this.experiment ? this.experiment.id : null,
-      circuit: { elements: this.elements.map((e) => { const o = { ...e }; delete o._phase; delete o.id; return o; }) },
+      circuit: { elements: this.elements.map((e) => { const o = { ...e }; delete o._phase; delete o._vC; delete o._v0; delete o.id; return o; }) },
       view: { camera: { ...this.camera } },
       nodes: [], connectors: [], instruments: []
     };
@@ -20175,6 +21543,7 @@ class CircuitWorkspace {
   /* -------------------------------------------------------- paneles */
   renderInspector(valuesOnly = false) {
     const panel = this.$("cw-inspector");
+    if (this.group.length > 1) return this.renderGroupInspector(valuesOnly);
     const el = this.selected;
     if (!el || !this.elements.includes(el)) { panel.classList.add("is-hidden"); this.selected = null; return; }
     const body = this.$("cw-insp-body");
@@ -20183,10 +21552,14 @@ class CircuitWorkspace {
       if (!res) return "";
       const bat = el.type === "battery";
       const rows = el.type === "voltmeter" ? [["Lectura V", fmtNum(res.V), "V"]]
-        : el.type === "ammeter" ? [["Lectura I", fmtNum(res.I), "A"]]
+        : el.type === "ohmmeter" ? [["Lectura R", fmtOhm(res.R), ""]]
+        : el.type === "capacitor" ? [["Voltaje V", fmtNum(res.V), "V"], ["Carga Q = C·V", fmtNum(res.Q), "C"], ["Corriente I", fmtNum(res.I), "A"], ["Tiempo t", fmtNum(this.simTime, 2), "s"]]
+        : el.type === "diode" || el.type === "led" ? [["Estado", tr(res.on ? "conduce" : "no conduce"), ""], ["Voltaje V", fmtNum(res.V), "V"], ["Corriente I", fmtNum(res.I), "A"], ["Potencia P", fmtNum(res.P), "W"]]
         : el.type === "wire" ? [["Corriente I", fmtNum(res.I), "A"]]
         : [[bat ? "Voltaje entre bornes" : "Voltaje V", fmtNum(bat ? -res.V : res.V), "V"], [bat ? "Corriente que entrega" : "Corriente I", fmtNum(res.I), "A"], [bat ? "Potencia que entrega" : "Potencia P", fmtNum(bat ? -res.P : res.P), "W"]];
-      return rows.map(([l, v, u]) => `<div class="mini-row"><span>${esc(l)}:</span> <span>${v} ${u}</span></div>`).join("");
+      let html = rows.map(([l, v, u]) => `<div class="mini-row"><span>${esc(l)}:</span> <span>${esc(v)} ${u}</span></div>`).join("");
+      if (el.type === "led" && Math.abs(res.I) > LED_IMAX) html += `<div class="cw-alert">${esc(tr("⚠ Corriente excesiva (más de 50 mA): un LED real se fundiría. Pon una resistencia en serie."))}</div>`;
+      return html;
     };
     if (valuesOnly && panel.dataset.for === el.id && !panel.classList.contains("is-hidden")) {
       const r = this.$("cw-insp-read");
@@ -20212,6 +21585,21 @@ class CircuitWorkspace {
       html += field("Pnom", "Potencia nominal (brillo máximo)", "W", 0.5, 20, 0.1);
     } else if (el.type === "switch") {
       html += `<button type="button" class="schematic-btn btn-clear-full" data-act="toggle">${el.closed ? "Cerrado: toca para abrir" : "Abierto: toca para cerrar"}</button>`;
+    } else if (el.type === "diode") {
+      html += field("Vf", "Caída en directa (Vf)", "V", 0.1, 1.5, 0.05);
+      html += `<button type="button" class="schematic-btn btn-clear-full" data-act="flip">⇅ Invertir polaridad</button>`;
+      html += `<p class="cw-help">Conduce del ánodo (triángulo) al cátodo (barra), con una caída fija Vf (silicio ≈ 0,7 V; germanio ≈ 0,3 V). En sentido inverso no conduce.</p>`;
+    } else if (el.type === "led") {
+      html += `<div class="control-group"><div class="control-label"><span>Color</span><span class="param-val">Vf = ${fmtShort(LED_VF[el.color])} V</span></div>
+        <div class="rf-seg rf-seg-2 cw-led-colors">${Object.keys(LED_VF).map((c) => `<button type="button" class="preset-btn${el.color === c ? " active" : ""}" data-color="${c}"><span class="cw-swatch" style="background:${LED_COLORS[c]}"></span>${esc(LED_COLOR_NAME[c])}</button>`).join("")}</div></div>`;
+      html += `<button type="button" class="schematic-btn btn-clear-full" data-act="flip">⇅ Invertir polaridad</button>`;
+      html += `<p class="cw-help">Brilla al máximo con unos 20 mA. Cada color necesita una caída distinta (rojo 1,8 V … azul 3,0 V). Sin resistencia en serie la corriente se dispara y el LED se funde.</p>`;
+    } else if (el.type === "capacitor") {
+      html += field("C", "Capacidad (C)", "F", 0.05, 5, 0.05);
+      html += `<button type="button" class="schematic-btn btn-clear-full" data-act="discharge">⏚ Descargar (V = 0)</button>`;
+      html += `<p class="cw-help">Valores grandes (supercondensador) para ver la carga a simple vista: con R = 10 Ω y C = 0,5 F, τ = R·C = 5 s. Al cargarse, la corriente cae hasta cero y V tiende a ε.</p>`;
+    } else if (el.type === "ohmmeter") {
+      html += `<p class="cw-help">Mide la resistencia entre sus bornes con las pilas apagadas, como un óhmetro real (que se usa sin tensión). «OL»: circuito abierto. Con diodos, el borne + es la punta roja.</p>`;
     } else if (el.type === "ammeter") {
       html += `<p class="cw-help">Ideal (resistencia nula). Se conecta en serie: mide la corriente que entra por el borne de la izquierda/arriba de su recorrido (de a a b).</p>`;
     } else if (el.type === "voltmeter") {
@@ -20220,6 +21608,7 @@ class CircuitWorkspace {
     if (el.type !== "wire") html += `<div class="control-group"><div class="control-label"><span>Nombre</span></div><input type="text" class="cw-name" maxlength="12" value="${esc(el.name || "")}"></div>`;
     html += `<div class="inspector-telemetry-mini" id="cw-insp-read">${readings()}</div>`;
     html += `<div class="cw-actions"><button type="button" class="schematic-btn" data-act="rotate" title="Girar 90° [R]">⟳ Girar</button><button type="button" class="schematic-btn cw-del" data-act="delete" title="Eliminar [Supr]">Eliminar</button></div>`;
+    html += `<div class="cw-actions cw-actions-2"><button type="button" class="schematic-btn" data-act="copy" title="Copiar [Ctrl+C]">Copiar</button><button type="button" class="schematic-btn" data-act="dup" title="Duplicar a la derecha [Ctrl+D]">Duplicar</button></div>`;
     body.innerHTML = html;
     panel.classList.remove("is-hidden");
     // Valores: barra y campo numérico sincronizados
@@ -20245,9 +21634,40 @@ class CircuitWorkspace {
     body.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => {
       const act = b.dataset.act;
       if (act === "delete") return this.removeElement(el);
+      if (act === "copy") return this.copy();
+      if (act === "dup") return this.duplicate();
       if (act === "rotate") return this.rotate(el);
       if (act === "flip") { [el.a, el.b] = [el.b, el.a]; this.changed(true); return; }
       if (act === "toggle") { el.closed = !el.closed; this.renderInspector(); this.changed(true); }
+      if (act === "discharge") { el._vC = 0; this.resetTime(); this.solve(); this.render(); }
+    }));
+    body.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => {
+      el.color = b.dataset.color;
+      this.renderInspector();
+      this.changed(true);
+    }));
+  }
+
+  /** Inspector de una selección múltiple: qué hay y qué se puede hacer con ello */
+  renderGroupInspector(valuesOnly) {
+    const panel = this.$("cw-inspector");
+    const key = "group:" + this.group.map((e) => e.id).join(",");
+    if (valuesOnly && panel.dataset.for === key && !panel.classList.contains("is-hidden")) return;
+    panel.dataset.for = key;
+    this.$("cw-insp-title").textContent = `${tr("SELECCIÓN")} (${this.group.length})`;
+    const count = new Map();
+    for (const e of this.group) count.set(e.type, (count.get(e.type) || 0) + 1);
+    const list = C_ORDER.filter((t) => count.has(t)).map((t) => `<div class="mini-row"><span>${esc(tr(C_TYPE_NAME[t]))}:</span> <span>${count.get(t)}</span></div>`).join("");
+    this.$("cw-insp-body").innerHTML = `<div class="inspector-telemetry-mini">${list}</div>
+      <div class="cw-actions"><button type="button" class="schematic-btn" data-act="copy" title="Copiar [Ctrl+C]">Copiar</button><button type="button" class="schematic-btn" data-act="dup" title="Duplicar a la derecha [Ctrl+D]">Duplicar</button></div>
+      <div class="cw-actions cw-actions-2"><button type="button" class="schematic-btn cw-del" data-act="delete" title="Eliminar todo lo seleccionado [Supr]">Eliminar</button></div>
+      <p class="cw-help">${esc(tr("Arrastra cualquier elemento elegido para mover todo el grupo. Esc quita la selección."))}</p>`;
+    panel.classList.remove("is-hidden");
+    this.$("cw-insp-body").querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => {
+      const act = b.dataset.act;
+      if (act === "copy") this.copy();
+      else if (act === "dup") this.duplicate();
+      else if (act === "delete") this.removeGroup();
     }));
   }
 
@@ -20260,7 +21680,7 @@ class CircuitWorkspace {
       const r = this.result(e) || { V: 0, I: 0, P: 0 };
       const bat = e.type === "battery";
       const V = bat ? -r.V : r.V, P = bat ? -r.P : r.P;
-      const cells = e.type === "voltmeter" ? [fmtNum(V), "—", "—"] : e.type === "ammeter" ? ["—", fmtNum(r.I), "—"] : e.type === "switch" ? [fmtNum(V), fmtNum(r.I), "—"] : [fmtNum(V), fmtNum(r.I), fmtNum(P)];
+      const cells = e.type === "voltmeter" ? [fmtNum(V), "—", "—"] : e.type === "ammeter" ? ["—", fmtNum(r.I), "—"] : e.type === "ohmmeter" ? [fmtOhm(r.R), "—", "—"] : e.type === "switch" ? [fmtNum(V), fmtNum(r.I), "—"] : [fmtNum(V), fmtNum(r.I), fmtNum(P)];
       const sel = e === this.selected ? " class=\"is-sel\"" : "";
       return `<tr${sel} data-id="${esc(e.id)}"><td>${esc(e.name || tr(C_TYPE_NAME[e.type]))}</td><td>${cells[0]}</td><td>${cells[1]}</td><td>${cells[2]}</td></tr>`;
     }).join("");
@@ -20305,9 +21725,11 @@ class CircuitWorkspace {
       <div class="guide-section" id="cw-guide-live-sec"><div class="section-title">Teoría vs. medición (en vivo)</div>
         <table class="schematic-data-table guide-compare"><thead><tr><th>Magnitud</th><th>Teoría</th><th>Simulación</th></tr></thead><tbody id="cw-guide-live"></tbody></table></div>
       <div class="guide-section"><div class="section-title">Actividad sugerida</div><ol class="guide-steps">${(G.pasos || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ol></div>
+      <button type="button" class="schematic-btn btn-clear-full" id="cw-guide-tour" title="Paso a paso: montar, medir y registrar datos">▶ Tutorial interactivo</button>
       ${this.experiment ? `<button type="button" class="schematic-btn btn-clear-full" id="cw-guide-reload">↺ Recargar el circuito del experimento</button>` : ""}`;
     const rl = this.$("cw-guide-reload");
     if (rl) rl.addEventListener("click", () => this.loadExperiment(this.experiment.id));
+    this.$("cw-guide-tour").addEventListener("click", () => this.tour.start());
     this.renderGuideLive();
   }
 
@@ -20327,11 +21749,22 @@ class CircuitWorkspace {
   frame(t) {
     const dt = this._lastFrame ? Math.min(0.05, (t - this._lastFrame) / 1000) : 0;
     this._lastFrame = t;
+    // Condensadores: el tiempo corre (tablas y gráfica se refrescan unas 8 veces por segundo)
+    if (dt > 0 && this.hasCaps() && !(this.drag && this.drag.kind !== "pan" && this.drag.kind !== "pinch")) {
+      this.step(dt);
+      this._dirty = true;
+      if (!this._uiT || t - this._uiT > 120) {
+        this._uiT = t;
+        this.afterSolve();
+        this.renderInspector(true);
+        if (this.data) this.data.onTick();
+      }
+    }
     // Puntos de corriente: avanzan a una rapidez proporcional a la corriente (sentido convencional, de a a b)
     let moving = false;
     if (this.solution && !this.solution.short) {
       for (const e of this.elements) {
-        if (e.type === "voltmeter") continue;
+        if (e.type === "voltmeter" || e.type === "ohmmeter") continue;
         const r = this.result(e);
         if (!r || Math.abs(r.I) < 1e-6) continue;
         const v = Math.max(-260, Math.min(260, r.I * 160));
@@ -20386,6 +21819,7 @@ class CircuitWorkspace {
     };
     if (this.hover && this.hover !== this.selected && this.elements.includes(this.hover) && !this.drag) halo(this.hover, this.tool === "delete" ? "rgba(211,47,47,0.18)" : "rgba(17,17,17,0.08)");
     if (this.selected && this.elements.includes(this.selected)) halo(this.selected, "rgba(21,101,192,0.22)");
+    for (const e of this.group) halo(e, "rgba(21,101,192,0.22)");
     // Cables primero, componentes encima
     const order = [...this.elements].sort((p, q) => (p.type === "wire" ? 0 : 1) - (q.type === "wire" ? 0 : 1));
     for (const e of order) this.drawElement(ctx, e);
@@ -20410,7 +21844,16 @@ class CircuitWorkspace {
     if (this._pot) this.drawPotLabels(ctx);
     // Vista previa al colocar
     const d = this.drag;
-    if (d && d.kind === "place") {
+    if (d && d.kind === "box") {
+      const x = Math.min(d.w0.x, d.w1.x), y = Math.min(d.w0.y, d.w1.y);
+      ctx.fillStyle = "rgba(21,101,192,0.07)";
+      ctx.strokeStyle = "#1565c0";
+      ctx.lineWidth = 1.2 / this.camera.zoom;
+      ctx.setLineDash([5 / this.camera.zoom, 4 / this.camera.zoom]);
+      ctx.fillRect(x, y, Math.abs(d.w1.x - d.w0.x), Math.abs(d.w1.y - d.w0.y));
+      ctx.strokeRect(x, y, Math.abs(d.w1.x - d.w0.x), Math.abs(d.w1.y - d.w0.y));
+      ctx.setLineDash([]);
+    } else if (d && d.kind === "place") {
       ctx.globalAlpha = 0.45;
       for (const sg of this.placeRoute(d)) this.drawElement(ctx, { type: d.type, a: sg.a, b: sg.b, ...C_DEFAULTS[d.type] }, true);
       ctx.globalAlpha = 1;
@@ -20486,7 +21929,7 @@ class CircuitWorkspace {
     const L = Math.hypot(B.x - A.x, B.y - A.y);
     if (L < 1) return;
     const res = ghost ? null : this.result(e);
-    const over = res && e.type !== "voltmeter" && Math.abs(res.I) > SHORT_CURRENT;
+    const over = res && e.type !== "voltmeter" && (Math.abs(res.I) > SHORT_CURRENT || (e.type === "led" && Math.abs(res.I) > LED_IMAX));
     ctx.save();
     ctx.translate(A.x, A.y);
     ctx.rotate(Math.atan2(B.y - A.y, B.x - A.x));
@@ -20568,8 +22011,57 @@ class CircuitWorkspace {
         ctx.stroke();
         break;
       }
+      case "diode":
+      case "led": {
+        const h = 8; // medio alto del triángulo
+        const lit = e.type === "led" && res && res.on ? Math.max(0, Math.min(1, Math.abs(res.I) / LED_INOM)) : 0;
+        const col = e.type === "led" ? LED_COLORS[e.color] || LED_COLORS.red : null;
+        if (lit > 0.01) {
+          const glow = ctx.createRadialGradient(m, 0, 2, m, 0, 14 + 22 * lit);
+          glow.addColorStop(0, hexA(col, 0.25 + 0.6 * lit));
+          glow.addColorStop(1, hexA(col, 0));
+          ctx.fillStyle = glow;
+          ctx.beginPath(); ctx.arc(m, 0, 14 + 22 * lit, 0, Math.PI * 2); ctx.fill();
+        }
+        lead(h);
+        // Triángulo (ánodo, a) que apunta a la barra (cátodo, b)
+        ctx.fillStyle = col ? (lit > 0.01 ? col : hexA(col, 0.35)) : "#ffffff";
+        ctx.beginPath(); ctx.moveTo(m - h, -h); ctx.lineTo(m - h, h); ctx.lineTo(m + h, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(m + h, -h); ctx.lineTo(m + h, h); ctx.stroke();
+        if (e.type === "led") {
+          // Dos flechas: luz que sale
+          ctx.lineWidth = 1.4;
+          for (const dx of [-2, 4]) {
+            ctx.beginPath(); ctx.moveTo(m + dx, -h - 2); ctx.lineTo(m + dx + 6, -h - 8);
+            ctx.moveTo(m + dx + 6, -h - 8); ctx.lineTo(m + dx + 2.5, -h - 7.6);
+            ctx.moveTo(m + dx + 6, -h - 8); ctx.lineTo(m + dx + 5.6, -h - 4.5);
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+      case "capacitor": {
+        const g = 5;
+        lead(g);
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(m - g, -13); ctx.lineTo(m - g, 13); ctx.moveTo(m + g, -13); ctx.lineTo(m + g, 13); ctx.stroke();
+        // Signos de la carga: + en la placa a más potencial
+        const v = res ? res.V : 0;
+        if (Math.abs(v) > 0.05) {
+          ctx.save();
+          ctx.font = 'bold 10px "SF Mono", monospace';
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillStyle = "#c62828";
+          for (const [x, sg] of [[m - g - 7, v > 0 ? "+" : "−"], [m + g + 7, v > 0 ? "−" : "+"]]) {
+            ctx.save(); ctx.translate(x, -9); ctx.rotate(-Math.atan2(B.y - A.y, B.x - A.x)); ctx.fillText(sg, 0, 0); ctx.restore();
+          }
+          ctx.restore();
+        }
+        break;
+      }
       case "ammeter":
-      case "voltmeter": {
+      case "voltmeter":
+      case "ohmmeter": {
         const R = 13;
         lead(R);
         ctx.fillStyle = "#ffffff";
@@ -20580,7 +22072,7 @@ class CircuitWorkspace {
         ctx.fillStyle = ink;
         ctx.font = 'bold 13px "SF Mono", monospace';
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText(e.type === "ammeter" ? "A" : "V", 0, 1);
+        ctx.fillText(e.type === "ammeter" ? "A" : e.type === "ohmmeter" ? "Ω" : "V", 0, 1);
         ctx.restore();
         // Borne + del medidor (a): lectura positiva si la corriente entra por él / si está a más potencial
         ctx.save();
@@ -20598,7 +22090,7 @@ class CircuitWorkspace {
   }
 
   drawCurrent(ctx, e) {
-    if (e.type === "voltmeter") return;
+    if (e.type === "voltmeter" || e.type === "ohmmeter") return;
     const r = this.result(e);
     if (!r || Math.abs(r.I) < 1e-6) return;
     const A = { x: e.a.x * GRID, y: e.a.y * GRID }, B = { x: e.b.x * GRID, y: e.b.y * GRID };
@@ -20622,7 +22114,7 @@ class CircuitWorkspace {
     let nx = -(B.y - A.y) / L, ny = (B.x - A.x) / L;
     if (ny > 0.01 || (Math.abs(ny) <= 0.01 && nx < 0)) { nx = -nx; ny = -ny; }
     const horiz = Math.abs(B.y - A.y) < Math.abs(B.x - A.x);
-    const off = e.type === "bulb" ? 30 : 26;
+    const off = e.type === "bulb" ? 30 : e.type === "led" ? 32 : 26;
     const cx = (A.x + B.x) / 2 + nx * off, cy = (A.y + B.y) / 2 + ny * off;
     const res = this.result(e);
     let main = "", sub = "";
@@ -20632,6 +22124,10 @@ class CircuitWorkspace {
     else if (e.type === "switch") main = `${e.name} ${tr(e.closed ? "cerrado" : "abierto")}`;
     else if (e.type === "ammeter") { main = e.name; sub = res ? `${fmtNum(res.I)} A` : "—"; }
     else if (e.type === "voltmeter") { main = e.name; sub = res ? `${fmtNum(res.V, 2)} V` : "—"; }
+    else if (e.type === "ohmmeter") { main = e.name; sub = res ? fmtOhm(res.R) : "—"; }
+    else if (e.type === "diode") main = `${e.name} ${fmtShort(e.Vf)} V`;
+    else if (e.type === "led") main = `${e.name}${res && Math.abs(res.I) > LED_IMAX ? " ⚠" : ""}`;
+    else if (e.type === "capacitor") main = `${e.name} ${fmtShort(e.C)} F${res ? ` · ${fmtNum(res.V, 2)} V` : ""}`;
     ctx.font = '10.5px "SF Mono", monospace';
     ctx.textBaseline = "middle";
     ctx.textAlign = horiz ? "center" : "left";
@@ -20655,6 +22151,19 @@ class CircuitWorkspace {
       ctx.fillText(main, tx, cy);
     }
   }
+}
+
+/** Lectura de un óhmetro: «OL» si el circuito está abierto */
+function fmtOhm(R) {
+  if (R === undefined || R === null) return "—";
+  if (!isFinite(R)) return "OL";
+  return R >= 1e4 ? `${fmtShort(R / 1000)} kΩ` : `${R >= 100 ? R.toFixed(0) : R.toFixed(2)} Ω`;
+}
+
+/** Color #rrggbb con transparencia */
+function hexA(hex, a) {
+  const n = parseInt(String(hex).slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
 function fmtShort(v) {
@@ -20736,6 +22245,8 @@ const UI_SYMBOLS = {
   serie_paralelo: '<circle cx="8" cy="8" r="4.5"/><path d="M1 8h2.5M12.5 8H15M5 5l6 6M11 5l-6 6"/>',
   kirchhoff: '<path d="M1.5 3h13v10h-13zM8 3v10"/><circle cx="8" cy="3" r="1" fill="currentColor"/><circle cx="8" cy="13" r="1" fill="currentColor"/>',
   resistencia_interna: '<path d="M1 8h3M4 4.5v7M6.5 6.2v3.6M6.5 8h1.5l.8-2 1.4 4 1.4-4 .8 2H15"/>',
+  diodo_led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2"/>',
+  carga_condensador: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
   // Archivo y controles
   file_save: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 12v1.5h11V12"/>',
   file_open: '<path d="M2 4h4l1.3 1.5H14V13H2z"/>',

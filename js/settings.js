@@ -1,7 +1,7 @@
 /**
  * Configuración del laboratorio: preferencias del usuario guardadas en el navegador.
  * Colocación continua, guías de alineación, centrado entre objetos, precisión del cálculo
- * e idioma de la interfaz (ver js/i18n.js).
+ * idioma de la interfaz (ver js/i18n.js) y tema de color (claro, oscuro o el del sistema).
  */
 
 const SETTINGS_KEY = "lab.settings";
@@ -9,8 +9,22 @@ const SETTINGS_DEFAULTS = {
   continuousPlacement: true,
   alignGuides: true,
   midpointSnap: true,
-  substeps: 16
+  substeps: 16,
+  theme: "light" // "light" | "dark" | "auto" (el del sistema)
 };
+
+/**
+ * Modo oscuro: la página entera (también los lienzos) se invierte y se gira el tono 180°, de modo que
+ * el blanco pasa a gris muy oscuro y los colores conservan su tono (azul sigue azul, rojo sigue rojo).
+ * Así no hay que duplicar los cientos de colores fijos del dibujo. Ver html.theme-dark en style.css.
+ */
+const darkQuery = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+function applyTheme(theme) {
+  const dark = theme === "dark" || (theme === "auto" && !!(darkQuery && darkQuery.matches));
+  document.documentElement.classList.toggle("theme-dark", dark);
+}
+// Lo antes posible, para que no se vea un destello claro al abrir
+try { applyTheme((JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}).theme || "light"); } catch (e) { /* sin almacenamiento */ }
 
 function loadSettings() {
   let saved = {};
@@ -40,13 +54,16 @@ function initSettings(app) {
     app.input.alignGuides = [];
     const n = [8, 16, 32].includes(+settings.substeps) ? +settings.substeps : 16;
     app.engine.subSteps = n;
+    applyTheme(settings.theme);
   };
+  if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => applyTheme(settings.theme));
 
   // Reflejar el estado actual en los controles
   const sync = () => {
     panel.querySelectorAll("[data-setting]").forEach((c) => { c.checked = !!settings[c.dataset.setting]; });
     panel.querySelectorAll("#st-precision .preset-btn").forEach((b) => b.classList.toggle("active", +b.dataset.substeps === app.engine.subSteps));
     panel.querySelectorAll("#st-lang .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.lang === I18N.lang));
+    panel.querySelectorAll("#st-theme .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.theme === (settings.theme || "light")));
   };
   app.syncSettingsUI = sync;
 
@@ -60,6 +77,14 @@ function initSettings(app) {
   panel.querySelectorAll("#st-precision .preset-btn").forEach((b) => {
     b.addEventListener("click", () => {
       settings.substeps = +b.dataset.substeps;
+      saveSettings(settings);
+      apply();
+      sync();
+    });
+  });
+  panel.querySelectorAll("#st-theme .preset-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      settings.theme = b.dataset.theme;
       saveSettings(settings);
       apply();
       sync();

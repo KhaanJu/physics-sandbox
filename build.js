@@ -26,6 +26,8 @@ const files = [
   "js/energy_bars.js",
   "js/circuit_solver.js",
   "js/circuit_experiments.js",
+  "js/circuit_data.js",
+  "js/circuit_tour.js",
   "js/circuit_lab.js",
   "js/ui_minimal.js",
   "js/lab_ui.js",

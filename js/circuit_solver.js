@@ -10,16 +10,39 @@
  *   switch     interruptor: cerrado = cable, abierto = sin conexión
  *   ammeter    amperímetro ideal (resistencia despreciable): mide la corriente que lo atraviesa
  *   voltmeter  voltímetro ideal (resistencia enorme): mide la diferencia de potencial entre a y b
+ *   diode      diodo: conduce de a (ánodo) a b (cátodo) con una caída fija Vf; al revés no conduce
+ *   led        diodo emisor de luz: igual, con la Vf de su color; brilla según la corriente
+ *   capacitor  condensador C (F): con opts.dt se integra en el tiempo (carga y descarga); sin dt,
+ *              régimen estacionario (no deja pasar corriente)
+ *   ohmmeter   óhmetro: mide la resistencia entre sus bornes con las pilas apagadas (como uno real,
+ *              que se usa sin tensión); en el circuito no conduce
  *
  * Método: análisis nodal modificado (las leyes de Kirchhoff escritas como un sistema lineal).
  *   - Ley de nodos: en cada nodo, Σ corrientes que salen = 0.
  *   - Cada pila añade una incógnita (su corriente) y una ecuación V(b) − V(a) = ε − I·r.
+ *   - Diodos: modelo lineal a tramos (encendido: fuente Vf con resistencia casi nula; apagado: abierto);
+ *     se prueba un estado, se resuelve y se corrige hasta que todos son coherentes.
+ *   - Condensadores: modelo de Euler implícito, I = C·(V − V_anterior)/dt (una conductancia C/dt
+ *     con una fuente), estable para cualquier dt.
  * Resultado de cada elemento: V = V(a) − V(b) (caída de potencial de a a b), I = corriente de a a b
  * por dentro del elemento, P = V·I (positiva si consume energía; en una pila que entrega energía, negativa).
  * ============================================================================
  */
 
-export const CIRCUIT_TYPES = ["wire", "battery", "resistor", "bulb", "switch", "ammeter", "voltmeter"];
+export const CIRCUIT_TYPES = ["wire", "battery", "resistor", "bulb", "switch", "ammeter", "voltmeter", "diode", "led", "capacitor", "ohmmeter"];
+
+/** Caída en directa de cada color de LED (V) */
+export const LED_VF = { red: 1.8, yellow: 2.0, green: 2.2, blue: 3.0 };
+export const LED_COLORS = { red: "#e53935", yellow: "#fdd835", green: "#43a047", blue: "#1e88e5" };
+const R_ON = 1e-3; // diodo encendido (ideal a efectos prácticos)
+const G_OFF = 1e-10; // diodo apagado, condensador en régimen estacionario, óhmetro
+export const OHM_OPEN = 1e8; // Ω: por encima el óhmetro marca «circuito abierto»
+
+/** Caída en directa de un diodo o LED */
+export function forwardVoltage(e) {
+  if (e.type === "led") return LED_VF[e.color] || LED_VF.red;
+  return Math.max(0, Math.min(5, isFinite(+e.Vf) ? +e.Vf : 0.7));
+}
 
 const R_WIRE = 1e-6; // cables, interruptores cerrados y amperímetros (ideales a efectos prácticos)
 const R_VOLTMETER = 1e9; // voltímetro (no perturba el circuito)
@@ -41,6 +64,26 @@ function resistanceOf(e) {
       return Math.max(1e-6, +e.R || 0);
     case "voltmeter":
       return R_VOLTMETER;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Elementos que son «conductancia g con una fuente E en serie»: I(a→b) = g·(V(a) − V(b) − E).
+ * Devuelve { g, E } o null (resistivo o pila).
+ */
+function nortonOf(e, st, dt) {
+  switch (e.type) {
+    case "diode":
+    case "led":
+      return st.get(e.id) ? { g: 1 / R_ON, E: forwardVoltage(e) } : { g: G_OFF, E: 0 };
+    case "capacitor": {
+      const C = Math.max(1e-9, +e.C || 0);
+      return dt > 0 ? { g: C / dt, E: +e._vC || 0 } : { g: G_OFF, E: 0 };
+    }
+    case "ohmmeter":
+      return { g: G_OFF, E: 0 };
     default:
       return null;
   }
@@ -77,8 +120,43 @@ function solveLinear(A, b) {
  * Devuelve { ok, nodeOf: Map(clave del punto → índice de nodo), V: potenciales, results: Map(id → {V, I, P}),
  *            short: bool (algún elemento con corriente de cortocircuito) }
  */
-export function solveCircuit(elements) {
+export function solveCircuit(elements, opts = {}) {
   const els = (elements || []).filter((e) => e && CIRCUIT_TYPES.includes(e.type) && e.a && e.b && key(e.a) !== key(e.b));
+  const dt = +opts.dt > 0 ? +opts.dt : 0;
+  // Estado de los diodos: el de la solución anterior (si se da) o apagados; se corrige hasta que encaje
+  const diodes = els.filter((e) => e.type === "diode" || e.type === "led");
+  const st = new Map(diodes.map((e) => [e.id, !!(opts.diodeOn && opts.diodeOn.get(e.id))]));
+  let sol = null;
+  for (let it = 0; it < 40; it++) {
+    sol = solveLinearCircuit(els, st, dt);
+    if (!sol.ok || !diodes.length) break;
+    let changed = false;
+    for (const d of diodes) {
+      const r = sol.results.get(d.id);
+      const on = st.get(d.id);
+      if (on && r.I < -1e-9) { st.set(d.id, false); changed = true; }
+      else if (!on && r.V > forwardVoltage(d) + 1e-9) { st.set(d.id, true); changed = true; }
+    }
+    if (!changed) break;
+  }
+  sol.diodeOn = st;
+  // Óhmetros: con las pilas apagadas (ε = 0, queda su r) y los condensadores en régimen estacionario,
+  // se aplica 1 V entre los bornes (+ en a, como la punta roja) y R = 1 V / I
+  if (!opts.noOhm) {
+    for (const om of els.filter((e) => e.type === "ohmmeter")) {
+      const test = els.filter((e) => e.type !== "ohmmeter").map((e) => (e.type === "battery" ? { ...e, emf: 0 } : e));
+      test.push({ id: "__ohm", type: "battery", a: om.b, b: om.a, emf: 1, r: 0 });
+      const t = solveCircuit(test, { noOhm: true });
+      const I = t.ok && t.results.get("__ohm") ? t.results.get("__ohm").I : 0;
+      const R = I > 1e-12 ? 1 / I : Infinity;
+      const r = sol.results.get(om.id);
+      if (r) r.R = R > OHM_OPEN ? Infinity : R < 1e-4 ? 0 : R;
+    }
+  }
+  return sol;
+}
+
+function solveLinearCircuit(els, st, dt) {
   // Nodos: un índice por cada punto de la cuadrícula donde hay algún borne
   const nodeOf = new Map();
   const nodeIdx = (p) => {
@@ -115,8 +193,17 @@ export function solveCircuit(elements) {
   for (let i = 0; i < N; i++) A[i][i] += G_MIN;
   for (const e of els) {
     const R = resistanceOf(e);
-    if (R === null || !isFinite(R)) continue;
-    stampG(nodeIdx(e.a), nodeIdx(e.b), 1 / R);
+    if (R !== null) {
+      if (isFinite(R)) stampG(nodeIdx(e.a), nodeIdx(e.b), 1 / R);
+      continue;
+    }
+    const n = nortonOf(e, st, dt);
+    if (!n) continue;
+    const a = nodeIdx(e.a), b = nodeIdx(e.b);
+    stampG(a, b, n.g);
+    // La parte −g·E de la corriente que sale de a pasa al otro lado como inyección
+    z[a] += n.g * n.E;
+    z[b] -= n.g * n.E;
   }
   // Pilas: incógnita extra = corriente de a a b por dentro de la pila; V(b) − V(a) + r·I = ε
   sources.forEach((e, s) => {
@@ -146,10 +233,18 @@ export function solveCircuit(elements) {
     if (e.type === "battery") I = x[N + sources.indexOf(e)];
     else {
       const R = resistanceOf(e);
-      I = isFinite(R) ? dv / R : 0;
+      if (R !== null) I = isFinite(R) ? dv / R : 0;
+      else {
+        const n = nortonOf(e, st, dt);
+        I = n ? n.g * (dv - n.E) : 0;
+        if (e.type === "ohmmeter" || (e.type === "capacitor" && !dt)) I = 0; // no conducen (salvo fugas despreciables)
+      }
     }
     if (e.type !== "voltmeter" && Math.abs(I) > SHORT_CURRENT) short = true;
-    results.set(e.id, { V: dv, I, P: dv * I });
+    const r = { V: dv, I, P: dv * I };
+    if (e.type === "capacitor") r.Q = (+e.C || 0) * dv;
+    if (e.type === "diode" || e.type === "led") r.on = !!st.get(e.id);
+    results.set(e.id, r);
   }
   return { ok: true, nodeOf, V, results, short };
 }

@@ -4,9 +4,12 @@
  *
  * Cada experimento construye su circuito (elementos en coordenadas de cuadrícula) y tiene su guía:
  * objetivo, teoría, ecuaciones, pasos y la tabla teoría–medición en vivo (live), que lee las
- * mediciones de los amperímetros y voltímetros del propio circuito.
+ * mediciones de los amperímetros y voltímetros del propio circuito. Con condensadores, ws.simTime es
+ * el tiempo desde el último cambio (en las pruebas no existe: régimen estacionario).
  * ============================================================================
  */
+
+import { forwardVoltage } from "./circuit_solver.js";
 
 const P = (x, y) => ({ x, y });
 
@@ -21,6 +24,8 @@ const f = (v, unit, dec = 3) => (v === null || v === undefined || !isFinite(v) ?
 export const CIRCUIT_EXPERIMENTS = [
   {
     id: "ohm",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["ε1.emf", "A1.I", "V1.V"], x: "A1.I", y: "V1.V" },
     title: "Ley de Ohm",
     icon: "Ω",
     build: () => [
@@ -62,6 +67,8 @@ export const CIRCUIT_EXPERIMENTS = [
   },
   {
     id: "divisor_tension",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["R2.R", "V1.V", "V2.V"], x: "R2.R", y: "V2.V" },
     title: "Divisor de tensión",
     icon: "÷",
     build: () => [
@@ -103,6 +110,8 @@ export const CIRCUIT_EXPERIMENTS = [
   },
   {
     id: "serie_paralelo",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["L1.R", "L1.P", "L2.P", "L3.P"], x: "L1.R", y: "L1.P" },
     title: "Bombillas en serie y en paralelo",
     icon: "⊶",
     build: () => [
@@ -161,6 +170,8 @@ export const CIRCUIT_EXPERIMENTS = [
   },
   {
     id: "kirchhoff",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["ε2.emf", "A1.I", "A2.I", "A3.I"], x: "ε2.emf", y: "A2.I" },
     title: "Leyes de Kirchhoff",
     icon: "⋈",
     build: () => [
@@ -218,6 +229,8 @@ export const CIRCUIT_EXPERIMENTS = [
   },
   {
     id: "resistencia_interna",
+    // Tabla de datos: columnas y ejes de la gráfica al cargar el experimento
+    data: { cols: ["R1.R", "A1.I", "V1.V", "R1.P"], x: "A1.I", y: "V1.V" },
     title: "Resistencia interna y potencia máxima",
     icon: "ε",
     build: () => [
@@ -254,6 +267,104 @@ export const CIRCUIT_EXPERIMENTS = [
           { label: "Rendimiento η = V/ε", theo: f((100 * R.R) / (R.R + r), "%", 1), meas: V1 ? f((100 * V1.V) / e.emf, "%", 1) : "—" },
           { label: "P máxima posible (R = r)", theo: r > 0 ? f((e.emf * e.emf) / (4 * r), "W") : "∞", meas: R.R === r ? "es esta" : `con R = ${r} Ω`, info: true }
         ];
+      }
+    }
+  },
+  {
+    id: "diodo_led",
+    data: { cols: ["ε1.emf", "A1.I", "V1.V", "LED1.P"], x: "ε1.emf", y: "A1.I" },
+    title: "Diodo LED y su resistencia",
+    icon: "▷",
+    build: () => [
+      el("battery", "ε1", [0, 5], [0, 1], { emf: 6, r: 0 }),
+      wire([0, 1], [0, 0]),
+      el("ammeter", "A1", [0, 0], [3, 0]),
+      el("resistor", "R1", [3, 0], [6, 0], { R: 200 }),
+      wire([6, 0], [8, 0]),
+      el("led", "LED1", [8, 0], [8, 4], { color: "red" }),
+      wire([8, 4], [8, 5]),
+      wire([8, 5], [0, 5]),
+      wire([8, 0], [11, 0]),
+      el("voltmeter", "V1", [11, 0], [11, 4]),
+      wire([11, 4], [8, 4])
+    ],
+    guide: {
+      objetivo: "Ver que un diodo sólo conduce en un sentido, medir su caída en directa y calcular la resistencia que protege a un LED.",
+      teoria: "Un diodo deja pasar la corriente del ánodo (triángulo) al cátodo (barra) cuando la tensión en directa alcanza su caída Vf; a partir de ahí su voltaje casi no cambia, y lo que sobra de la pila cae en la resistencia en serie: I = (ε − Vf)/R. En sentido inverso no conduce: toda la tensión de la pila queda en el diodo. Un LED es un diodo que emite luz; su Vf depende del color (rojo ≈ 1,8 V, verde ≈ 2,2 V, azul ≈ 3,0 V) y su corriente debe limitarse a unos 20 mA, por eso siempre lleva una resistencia en serie.",
+      ecuaciones: ["I = (ε − Vf)/R  si ε > Vf", "I = 0  si ε < Vf o en inversa", "R ≥ (ε − Vf)/I_máx", "P_LED = Vf·I"],
+      pasos: [
+        "Lee V1: el LED conduce y su voltaje es Vf (1,8 V en rojo), casi independiente de la corriente.",
+        "Baja ε por debajo de 1,8 V: la corriente se anula. Abre «Datos» y registra I frente a ε: la gráfica muestra el umbral.",
+        "Elige el LED e invierte su polaridad: deja de conducir y V1 marca ε.",
+        "Baja R a 20 Ω: la corriente pasa de 50 mA y el LED se fundiría (aviso ⚠). Calcula la R mínima para 20 mA."
+      ],
+      live(ws) {
+        const e = ws.byName("ε1"), R = ws.byName("R1"), L = ws.byName("LED1");
+        if (!e || !R || !L) return [];
+        const Vf = forwardVoltage(L);
+        const rl = ws.reading("LED1"), A1 = ws.reading("A1"), V1 = ws.reading("V1");
+        const on = !!(rl && rl.on);
+        const I = on ? (e.emf - Vf) / (R.R + (e.r || 0)) : 0;
+        return [
+          { label: "¿Conduce el LED?", theo: e.emf > Vf ? "sí, si está en directa" : "no (ε < Vf)", meas: on ? "sí" : "no", info: true },
+          { label: "I = (ε − Vf)/R (A1)", theo: f(I, "A", 4), meas: f(A1 && A1.I, "A", 4) },
+          { label: on ? "V del LED = Vf (V1)" : "V del LED = ε (V1)", theo: f(on ? Vf : e.emf - 0, "V"), meas: f(V1 && Math.abs(V1.V), "V") },
+          { label: "P del LED = Vf·I", theo: f(Vf * I, "W", 4), meas: f(rl && rl.P, "W", 4) },
+          { label: "R mínima para 20 mA", theo: f(Math.max(0, (e.emf - Vf) / 0.02), "Ω", 0), meas: `R = ${R.R} Ω`, info: true }
+        ];
+      }
+    }
+  },
+  {
+    id: "carga_condensador",
+    data: { cols: ["t", "C1.V", "A1.I", "C1.Q"], x: "t", y: "C1.V" },
+    title: "Carga de un condensador (RC)",
+    icon: "⊣⊢",
+    build: () => [
+      el("battery", "ε1", [0, 5], [0, 1], { emf: 6, r: 0 }),
+      wire([0, 1], [0, 0]),
+      el("switch", "S1", [0, 0], [3, 0], { closed: false }),
+      el("ammeter", "A1", [3, 0], [5, 0]),
+      el("resistor", "R1", [5, 0], [8, 0], { R: 10 }),
+      wire([8, 0], [8, 1]),
+      el("capacitor", "C1", [8, 1], [8, 4], { C: 0.5 }),
+      wire([8, 4], [8, 5]),
+      wire([8, 5], [0, 5]),
+      wire([8, 1], [11, 1]),
+      el("voltmeter", "V1", [11, 1], [11, 4]),
+      wire([11, 4], [8, 4])
+    ],
+    guide: {
+      objetivo: "Observar la carga de un condensador a través de una resistencia y medir la constante de tiempo τ = R·C.",
+      teoria: "Al cerrar el interruptor, la pila empuja carga hacia las placas del condensador. Al principio está descargado y la corriente es la máxima, ε/R; a medida que se carga, su voltaje se opone al de la pila y la corriente disminuye. El voltaje sube de forma exponencial: V_C(t) = ε·(1 − e^(−t/τ)), con τ = R·C. Tras un τ alcanza el 63 % de ε; tras 5τ está prácticamente cargado y ya no circula corriente: en corriente continua, un condensador cargado se comporta como un circuito abierto. Guarda una carga Q = C·V y una energía ½·C·V².",
+      ecuaciones: ["τ = R·C", "V_C(t) = ε + (V₀ − ε)·e^(−t/τ)", "I(t) = ((ε − V₀)/R)·e^(−t/τ)", "Q = C·V_C"],
+      pasos: [
+        "Abre «Datos» y marca «Automático»: se registrará un punto cada 0,25 s.",
+        "Toca S1 para cerrarlo: el condensador se carga. V_C sube rápido al principio y cada vez más despacio; la corriente cae.",
+        "A los 5 s (τ = 10 Ω · 0,5 F) V_C vale el 63 % de ε (3,8 V). Compruébalo en la gráfica.",
+        "Para repetir: abre S1, elige C1 y pulsa «Descargar». Cambia R o C y mide el nuevo τ."
+      ],
+      live(ws) {
+        const e = ws.byName("ε1"), R = ws.byName("R1"), C = ws.byName("C1"), S = ws.byName("S1");
+        if (!e || !R || !C || !S) return [];
+        const Rt = R.R + (e.r || 0);
+        const tau = Rt * C.C;
+        const t = ws.simTime === undefined ? Infinity : ws.simTime;
+        const V0 = +C._v0 || 0;
+        const k = Math.exp(-t / tau);
+        const A1 = ws.reading("A1"), V1 = ws.reading("V1"), rc = ws.reading("C1");
+        const rows = [{ label: "τ = R·C", theo: f(tau, "s", 2), meas: `t = ${isFinite(t) ? t.toFixed(1) : "—"} s`, info: true }];
+        if (!S.closed) {
+          rows.push({ label: "S1 abierto", theo: "cierra S1 para empezar la carga", meas: "—", info: true });
+          rows.push({ label: "V_C (V1)", theo: "se mantiene", meas: f(V1 && V1.V, "V"), info: true });
+          rows.push({ label: "Q = C·V_C", theo: "se mantiene", meas: f(rc && rc.Q, "C"), info: true });
+          return rows;
+        }
+        const Vc = e.emf + (V0 - e.emf) * k;
+        rows.push({ label: "V_C(t) (V1)", theo: f(Vc, "V"), meas: f(V1 && V1.V, "V") });
+        rows.push({ label: "I(t) (A1)", theo: f(((e.emf - V0) / Rt) * k, "A"), meas: f(A1 && A1.I, "A") });
+        rows.push({ label: "Q = C·V_C", theo: f(C.C * Vc, "C"), meas: f(rc && rc.Q, "C") });
+        return rows;
       }
     }
   }

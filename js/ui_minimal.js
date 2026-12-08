@@ -66,6 +66,8 @@ const UI_SYMBOLS = {
   serie_paralelo: '<circle cx="8" cy="8" r="4.5"/><path d="M1 8h2.5M12.5 8H15M5 5l6 6M11 5l-6 6"/>',
   kirchhoff: '<path d="M1.5 3h13v10h-13zM8 3v10"/><circle cx="8" cy="3" r="1" fill="currentColor"/><circle cx="8" cy="13" r="1" fill="currentColor"/>',
   resistencia_interna: '<path d="M1 8h3M4 4.5v7M6.5 6.2v3.6M6.5 8h1.5l.8-2 1.4 4 1.4-4 .8 2H15"/>',
+  diodo_led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2"/>',
+  carga_condensador: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
   // Archivo y controles
   file_save: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 12v1.5h11V12"/>',
   file_open: '<path d="M2 4h4l1.3 1.5H14V13H2z"/>',
