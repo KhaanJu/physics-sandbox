@@ -6,7 +6,8 @@
  * de cada experimento guiado coincide; y que las columnas de su tabla de datos existen.
  * Uso:   node tests/circuit_validation.mjs
  */
-import { solveCircuit, splitWiresAtTerminals, LED_VF } from "../js/circuit_solver.js";
+import { solveCircuit, splitWiresAtTerminals, LED_VF, actualR, batteryState } from "../js/circuit_solver.js";
+import { dmmDefaults, dmmModel, dmmReading, dmmPosition, DMM_POSITIONS } from "../js/circuit_dmm.js";
 import { CIRCUIT_EXPERIMENTS } from "../js/circuit_experiments.js";
 
 let total = 0, failed = 0, nid = 0;
@@ -190,7 +191,8 @@ for (const def of CIRCUIT_EXPERIMENTS) {
 console.log("■ Circuitos: tabla de datos de cada experimento");
 {
   const QTY = { battery: ["emf", "r", "V", "I", "P"], resistor: ["R", "V", "I", "P"], bulb: ["R", "V", "I", "P"], ammeter: ["I"], voltmeter: ["V"],
-    diode: ["V", "I", "P"], led: ["V", "I", "P"], capacitor: ["C", "V", "I", "Q"], ohmmeter: ["R"] };
+    diode: ["V", "I", "P"], led: ["V", "I", "P"], capacitor: ["C", "V", "I", "Q"], ohmmeter: ["R"],
+    psu: ["Vset", "Ilim", "V", "I", "P"], fuse: ["I"] };
   for (const def of CIRCUIT_EXPERIMENTS) {
     const els = def.build();
     const caps = els.some((x) => x.type === "capacitor");
@@ -198,6 +200,118 @@ console.log("■ Circuitos: tabla de datos de cada experimento");
     const d = def.data;
     check(`${def.title}: columnas y ejes de la tabla existen`, !!d && d.cols.length >= 2 && d.cols.every(ok) && d.cols.includes(d.x) && d.cols.includes(d.y) && d.x !== d.y, d ? d.cols.join(", ") : "sin data");
   }
+}
+
+
+console.log("■ Circuitos: modo realista (fuente, fusible, instrumentos reales)");
+{
+  // Fuente 12 V / 0,5 A con 10 Ω → CC: I = 0,5 A, V = 5 V. Con 47 Ω → CV: 12 V
+  const mk = (R) => {
+    const F = E("psu", [0, 2], [0, 0], { Vset: 12, Ilim: 0.5 });
+    const Rr = E("resistor", [0, 0], [0, 2], { R });
+    const s = solveCircuit([F, Rr]);
+    return { s, F: res(s, F), R: res(s, Rr) };
+  };
+  const a = mk(10), b = mk(47);
+  check("Fuente: 10 Ω pide 1,2 A → modo CC", a.F.mode === "CC" && near(Math.abs(a.R.I), 0.5), `I = ${Math.abs(a.R.I).toFixed(4)} A, ${a.F.mode}`);
+  check("Fuente en CC: V = Ilim·R = 5 V", near(Math.abs(a.R.V), 5), `V = ${Math.abs(a.R.V).toFixed(4)} V`);
+  check("Fuente: 47 Ω → modo CV con 12 V", b.F.mode === "CV" && near(Math.abs(b.R.V), 12), `V = ${Math.abs(b.R.V).toFixed(4)} V, ${b.F.mode}`);
+}
+{
+  // Fusible fundido abre el circuito
+  const bat = E("battery", [0, 2], [0, 0], { emf: 6, r: 0 });
+  const fu = E("fuse", [0, 0], [3, 0], { rating: 1, blown: true });
+  const R = E("resistor", [3, 0], [3, 2], { R: 10 });
+  const w = E("wire", [3, 2], [0, 2]);
+  const s = solveCircuit([bat, fu, R, w]);
+  check("Fusible fundido: I = 0", Math.abs(res(s, R).I) < 1e-6, `I = ${res(s, R).I.toExponential(2)} A`);
+  fu.blown = false;
+  const s2 = solveCircuit([bat, fu, R, w]);
+  check("Fusible sano: casi un cable (I ≈ 0,6 A)", near(Math.abs(res(s2, R).I), 6 / 10.05), `I = ${Math.abs(res(s2, R).I).toFixed(4)} A`);
+}
+{
+  // Efecto de carga: 10 V, 1 MΩ + 1 MΩ, voltímetro sobre R2
+  const bat = E("battery", [0, 2], [0, 0], { emf: 10, r: 0 });
+  const R1 = E("resistor", [0, 0], [3, 0], { R: 1e6, tol: 0, dev: 0 });
+  const R2 = E("resistor", [3, 0], [3, 2], { R: 1e6, tol: 0, dev: 0 });
+  const w = E("wire", [3, 2], [0, 2]);
+  const vm = E("voltmeter", [3, 0], [3, 2]);
+  const ideal = res(solveCircuit([bat, R1, R2, w, vm]), vm).V;
+  const real = res(solveCircuit([bat, R1, R2, w, vm], { real: true }), vm).V;
+  check("Voltímetro ideal: 5 V (sin efecto de carga)", near(ideal, 5, 1e-3), `V = ${ideal.toFixed(4)} V`);
+  check("Voltímetro real 10 MΩ: 4,762 V", near(real, 10 * (1 / (1e-6 + 1e-7)) / (1e6 + 1 / (1e-6 + 1e-7)), 1e-4), `V = ${real.toFixed(4)} V`);
+}
+{
+  // Amperímetro real de 0,1 Ω en serie con 1 Ω
+  const bat = E("battery", [0, 2], [0, 0], { emf: 1, r: 0 });
+  const am = E("ammeter", [0, 0], [3, 0]);
+  const R = E("resistor", [3, 0], [3, 2], { R: 1, tol: 0, dev: 0 });
+  const w = E("wire", [3, 2], [0, 2]);
+  const s = solveCircuit([bat, am, R, w], { real: true });
+  check("Amperímetro real 0,1 Ω: I = 1/1,1 A", near(res(s, am).I, 1 / 1.1), `I = ${res(s, am).I.toFixed(4)} A`);
+}
+{
+  const r = { type: "resistor", R: 100, tol: 0.05, dev: 0.6 };
+  check("Tolerancia: 100 Ω ±5 % con desvío 0,6 → 103 Ω (solo en modo realista)", near(actualR(r, true), 103) && near(actualR(r, false), 100), `${actualR(r, true)} / ${actualR(r, false)}`);
+  const full = batteryState({ type: "battery", emf: 9, r: 0, soc: 1 }, true);
+  const low = batteryState({ type: "battery", emf: 9, r: 0, soc: 0.05 }, true);
+  check("Pila llena: ε nominal; descargada: ε menor y r mayor", near(full.emf, 9) && low.emf < 8 && low.r > full.r, `${full.emf.toFixed(2)} V → ${low.emf.toFixed(2)} V, r ${low.r.toFixed(2)} Ω`);
+}
+
+console.log("■ Circuitos: multímetro digital (escalas manuales de 3½ dígitos)");
+{
+  // El multímetro entra al circuito como elemento Norton entre las puntas
+  const withDmm = (els, d, red, black, opts) => {
+    const m = dmmModel(d);
+    const all = els.slice();
+    let id = null;
+    if (m) { id = `dmm${nid++}`; all.push({ id, type: "norton", a: { x: red[0], y: red[1] }, b: { x: black[0], y: black[1] }, g: m.g, E: m.E }); }
+    const s = solveCircuit(all, opts);
+    return { s, id, read: dmmReading(d, id ? s.results.get(id) : null) };
+  };
+  const D = (o) => Object.assign(dmmDefaults(), { on: true }, o);
+  // 9 V, R1 470 Ω + R2 1 kΩ → V_R2 = 6,1224 V
+  const bat = E("battery", [0, 2], [0, 0], { emf: 9, r: 0 });
+  const R1 = E("resistor", [0, 0], [3, 0], { R: 470 });
+  const R2 = E("resistor", [3, 0], [3, 2], { R: 1000 });
+  const w = E("wire", [3, 2], [0, 2]);
+  const V = (range) => withDmm([bat, R1, R2, w], D({ dial: "V", range, jack: "v" }), [3, 0], [3, 2]).read;
+  check("V⎓ escala 20: «6.12» (dos decimales)", V(2).text === "6.12", V(2).text);
+  check("V⎓ escala 2: sólo «1» (fuera de escala)", V(1).text === "1" && V(1).over, V(1).text);
+  check("V⎓ escala 200: «6.1» (se pierde un decimal)", V(3).text === "6.1", V(3).text);
+  check("V⎓ escala 600: «6»", V(4).text === "6", V(4).text);
+  check("V⎓ escala 200m: «1»", V(0).text === "1", V(0).text);
+  const vNeg = withDmm([bat, R1, R2, w], D({ dial: "V", range: 2, jack: "v" }), [3, 2], [3, 0]).read;
+  check("Puntas al revés: «-6.12»", vNeg.text === "-6.12", vNeg.text);
+  // Ω sin tensión
+  const O = (range, R = 470) => withDmm([E("resistor", [0, 0], [3, 0], { R })], D({ dial: "ohm", range, jack: "v" }), [0, 0], [3, 0]).read;
+  check("Ω escala 2k sobre 470 Ω: «0.470»", O(1).text === "0.470", O(1).text);
+  check("Ω escala 200 sobre 470 Ω: «1» (no cabe)", O(0).text === "1", O(0).text);
+  check("Ω escala 2M sobre 470 Ω: «0.000» (escala demasiado alta)", O(4).text === "0.000", O(4).text);
+  check("Ω escala 20k sobre 4,7 kΩ: «4.70»", O(2, 4700).text === "4.70", O(2, 4700).text);
+  const open = withDmm([R1], D({ dial: "ohm", range: 4, jack: "v" }), [0, 0], [9, 9]).read;
+  check("Ω con puntas al aire: «1»", open.text === "1", open.text);
+  const cont = withDmm([E("wire", [0, 0], [3, 0])], D({ dial: "diode", jack: "v" }), [0, 0], [3, 0]).read;
+  check("Continuidad (▷|•))) en un cable): pita", cont.beep, `${cont.text} mV`);
+  // Corriente en serie: abre el circuito y lo cierra el multímetro (rojo en [0,0], negro en [1,0])
+  const R1b = E("resistor", [1, 0], [3, 0], { R: 470 });
+  const A = (range, jack = "ma") => withDmm([bat, R1b, R2, w], D({ dial: "A", range, jack }), [0, 0], [1, 0]).read;
+  check("A⎓ escala 20m (derivación 10 Ω): 6,08 mA → «6.08»", A(1).text === (1e3 * 9 / 1480).toFixed(2), A(1).text);
+  check("A⎓ escala 200m (derivación 1 Ω): «6.1»", A(2).text === "6.1", A(2).text);
+  check("A⎓ escala 2m: «1» (no cabe)", A(0).text === "1", A(0).text);
+  check("A⎓ escala 10A con la punta roja en mA: «0.00»", A(3, "ma").text === "0.00", A(3, "ma").text);
+  check("A⎓ escala 20m con la punta roja en VΩ: «0.00» (circuito abierto)", A(1, "v").text === "0.00", A(1, "v").text);
+  // Mal uso: borne mA en paralelo con la pila → la corriente supera el fusible de 200 mA
+  const bad = withDmm([bat, R1, R2, w], D({ dial: "V", range: 2, jack: "ma" }), [0, 0], [0, 2]);
+  const Ibad = bad.s.results.get(bad.id).I;
+  check("Borne mA en paralelo con 9 V: I > 0,2 A (funde el fusible)", Math.abs(Ibad) > 0.2, `I = ${Math.abs(Ibad).toFixed(2)} A`);
+  check("Fusible de mA fundido: el multímetro no conduce", dmmModel(D({ dial: "A", range: 1, jack: "ma", fuseMA: false })) === null);
+  // Prueba de diodo en mV
+  const di = withDmm([E("diode", [0, 0], [3, 0])], D({ dial: "diode", jack: "v" }), [0, 0], [3, 0]).read;
+  const diRev = withDmm([E("diode", [0, 0], [3, 0])], D({ dial: "diode", jack: "v" }), [3, 0], [0, 0]).read;
+  check("Prueba de diodo: «700» mV directa, «1» inversa", di.text === "700" && diRev.text === "1", `${di.text} / ${diRev.text}`);
+  check("Apagado: pantalla vacía", dmmReading(D({ dial: "off" }), { V: 5, I: 0 }).text === "");
+  check("Selector: 16 posiciones, de OFF a la última escala de Ω", DMM_POSITIONS.length === 16 && DMM_POSITIONS[0][0] === "off" && dmmPosition(D({ dial: "A", range: 1 })) === 7);
 }
 
 console.log(`\n${total - failed}/${total} comprobaciones correctas`);

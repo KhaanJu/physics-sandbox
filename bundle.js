@@ -34,6 +34,11 @@ const FEATURES = {
   // Espacio aparte «Circuitos» (js/circuit_*.js): circuitos de corriente continua con su propia hoja,
   // componentes, mediciones y experimentos. false lo quita por completo (y node build.js).
   circuits: true,
+  // Laboratorio realista dentro de «Circuitos» (js/circuit_dmm.js y el modo realista de js/circuit_lab.js):
+  // multímetro con puntas, fuente de laboratorio, fusible, instrumentos no ideales, resistencias con
+  // tolerancia y código de colores, componentes que se queman y pilas que se gastan.
+  // false lo quita (y node build.js); los circuitos siguen funcionando en modo ideal.
+  realLab: true,
   // Estilo minimalista (el del espacio «Circuitos») en toda la página: botones sin caja, sólo iconos y
   // símbolos de trazo fino en los menús (js/ui_minimal.js y el bloque «ESTILO MINIMALISTA» de style.css).
   // false devuelve el aspecto anterior (y node build.js).
@@ -1641,7 +1646,156 @@ const I18N_EN = {
   "Para repetir: abre S1, elige C1 y pulsa «Descargar». Cambia R o C y mide el nuevo τ.": "To repeat: open S1, select C1 and press “Discharge”. Change R or C and measure the new τ.",
   "S1 abierto": "S1 open",
   "cierra S1 para empezar la carga": "close S1 to start charging",
-  "se mantiene": "stays the same"
+  "se mantiene": "stays the same",
+  // Modo realista y multímetro
+  "Fuente de laboratorio": "Lab power supply",
+  "voltaje y límite de corriente": "voltage and current limit",
+  "Fusible": "Fuse",
+  "se funde si pasa demasiada corriente": "blows if too much current flows",
+  "Multímetro": "Multimeter",
+  "V, A, Ω y diodos, con puntas": "V, A, Ω and diodes, with probes",
+  "Fuente": "Supply",
+  "Fuente de laboratorio: fija el voltaje y la corriente máxima; si el circuito pide más, limita la corriente (CC)": "Lab power supply: sets the voltage and the maximum current; if the circuit draws more, it limits the current (CC)",
+  "Fusible: se funde y abre el circuito si la corriente supera su valor nominal": "Fuse: blows and opens the circuit if the current exceeds its rating",
+  "Multímetro digital: selector, bornes y dos puntas que se arrastran al circuito": "Digital multimeter: selector, jacks and two probes you drag onto the circuit",
+  "Modo realista": "Realistic mode",
+  "Modo realista: multímetro e instrumentos reales (10 MΩ, 0,1 Ω), resistencias con tolerancia y código de colores, componentes que se queman y pilas que se gastan": "Realistic mode: multimeter and real instruments (10 MΩ, 0.1 Ω), resistors with tolerance and color code, components that burn out and batteries that run down",
+  "Modo realista: instrumentos reales, tolerancias y componentes que se queman": "Realistic mode: real instruments, tolerances and components that burn out",
+  "Modo ideal: instrumentos y componentes ideales": "Ideal mode: ideal instruments and components",
+  "Se fundió el fusible": "Blown fuse",
+  "La pila": "Battery",
+  "se agotó": "is flat",
+  "la bombilla se fundió": "the bulb burned out",
+  "el LED se quemó": "the LED burned out",
+  "la resistencia se quemó": "the resistor burned out",
+  "CC (limita la corriente)": "CC (current limited)",
+  "CV (voltaje constante)": "CV (constant voltage)",
+  "Voltaje en bornes": "Terminal voltage",
+  "Capacidad (Ah)": "Capacity (Ah)",
+  "🔋 Recargar (100 %)": "🔋 Recharge (100 %)",
+  "⚠ Se está calentando: disipa más de su potencia máxima.": "⚠ It is overheating: it dissipates more than its power rating.",
+  "Fundido: no conduce.": "Blown: it does not conduct.",
+  "Fundida: el filamento se rompió.": "Burned out: the filament broke.",
+  "Quemado: ya no conduce.": "Burned out: it no longer conducts.",
+  "Reemplazar": "Replace",
+  "Una pila real se gasta: su fem baja al descargarse y su resistencia interna crece. Con poca capacidad se ve en unos minutos.": "A real battery runs down: its emf drops as it discharges and its internal resistance grows. With a small capacity you can see it within minutes.",
+  "Resistencia nominal (serie E12)": "Nominal resistance (E12 series)",
+  "Tolerancia": "Tolerance",
+  "Potencia máxima": "Power rating",
+  "Una resistencia real no vale exactamente lo que marca: mídela con el multímetro (sin tensión). Si disipa más del doble de su potencia máxima, se quema.": "A real resistor is not exactly its marked value: measure it with the multimeter (unpowered). If it dissipates more than twice its power rating, it burns out.",
+  "Voltaje (V)": "Voltage (V)",
+  "Límite de corriente": "Current limit",
+  "Como la fuente de un laboratorio: mantiene el voltaje (CV) mientras la corriente no pase del límite; si el circuito pide más, mantiene la corriente en el límite (CC) y baja el voltaje. Protege el circuito.": "Like a lab power supply: it holds the voltage (CV) as long as the current stays below the limit; if the circuit draws more, it holds the current at the limit (CC) and lowers the voltage. It protects the circuit.",
+  "Corriente nominal": "Current rating",
+  "Si la corriente supera su valor, el hilo se funde y abre el circuito. Protege lo que está después.": "If the current exceeds its rating, the wire melts and opens the circuit. It protects what comes after it.",
+  "fundido": "blown",
+  "fundida": "burned out",
+  "negro": "black",
+  "marrón": "brown",
+  "rojo": "red",
+  "naranja": "orange",
+  "amarillo": "yellow",
+  "verde": "green",
+  "azul": "blue",
+  "violeta": "violet",
+  "gris": "grey",
+  "blanco": "white",
+  "oro": "gold",
+  "plata": "silver",
+  "MULTÍMETRO": "MULTIMETER",
+  "Multímetro — toca para abrir": "Multimeter — tap to open",
+  "Quitar el multímetro": "Remove the multimeter",
+  "Escala: automática o manual (cada toque, la siguiente)": "Range: automatic or manual (each tap, the next one)",
+  "Congela la lectura en la pantalla": "Freezes the reading on the display",
+  "Apagado": "Off",
+  "Voltaje continuo": "DC voltage",
+  "Resistencia y continuidad (pita por debajo de 30 Ω)": "Resistance and continuity (beeps below 30 Ω)",
+  "Prueba de diodo: muestra su caída en directa": "Diode test: shows its forward drop",
+  "Corriente hasta 200 mA (punta roja en mA)": "Current up to 200 mA (red probe in mA)",
+  "Corriente hasta 10 A (punta roja en 10A)": "Current up to 10 A (red probe in 10A)",
+  "COM: punta negra (común)": "COM: black probe (common)",
+  "VΩ: punta roja para voltaje, resistencia y diodos": "VΩ: red probe for voltage, resistance and diodes",
+  "mA: punta roja para corrientes pequeñas (fusible de 200 mA)": "mA: red probe for small currents (200 mA fuse)",
+  "10A: punta roja para corrientes grandes (fusible de 10 A)": "10A: red probe for large currents (10 A fuse)",
+  "Cambiar fusible": "Replace fuse",
+  "Arrastra las puntas a dos puntos del circuito. Voltaje: en paralelo. Corriente: abre el circuito y ciérralo con el multímetro (en serie), con la punta roja en mA o 10A. Resistencia: con el circuito sin tensión.": "Drag the probes to two points of the circuit. Voltage: in parallel. Current: open the circuit and close it through the multimeter (in series), with the red probe in mA or 10A. Resistance: with the circuit unpowered.",
+  "¡Se fundió el fusible de 200 mA del multímetro! Con la punta roja en mA es casi un cable: nunca lo pongas en paralelo con una fuente.": "The multimeter's 200 mA fuse blew! With the red probe in mA it is almost a wire: never connect it in parallel with a source.",
+  "¡Se fundió el fusible de 10 A del multímetro! Con la punta roja en 10A es casi un cable: nunca lo pongas en paralelo con una fuente.": "The multimeter's 10 A fuse blew! With the red probe in 10A it is almost a wire: never connect it in parallel with a source.",
+  "Medir con el multímetro": "Measuring with the multimeter",
+  "Aprender a medir voltaje, corriente y resistencia con un multímetro digital, como en el laboratorio, y reconocer los errores típicos.": "Learn to measure voltage, current and resistance with a digital multimeter, as in the lab, and recognize the typical mistakes.",
+  "El multímetro tiene un selector (qué mide) y bornes (dónde va la punta roja; la negra siempre en COM). Voltaje: selector en V⎓, punta roja en VΩ y las puntas EN PARALELO con lo que se mide; su resistencia interna es de 10 MΩ, así que casi no altera el circuito. Corriente: punta roja en mA (o 10A), selector en mA y el multímetro EN SERIE: hay que abrir el circuito y cerrarlo a través del multímetro, porque por dentro es casi un cable (1 Ω). Si se pone en paralelo con una fuente, la corriente se dispara y se funde su fusible. Resistencia: selector en Ω y el componente SIN TENSIÓN (el óhmetro aplica su propia pequeña tensión de prueba). La pantalla tiene 3½ dígitos: hasta 1999; «OL» significa fuera de escala.": "The multimeter has a selector (what it measures) and jacks (where the red probe goes; the black one always in COM). Voltage: selector on V⎓, red probe in VΩ and the probes IN PARALLEL with what you measure; its internal resistance is 10 MΩ, so it barely disturbs the circuit. Current: red probe in mA (or 10A), selector on mA and the multimeter IN SERIES: you must open the circuit and close it through the multimeter, because inside it is almost a wire (1 Ω). If it is connected in parallel with a source, the current shoots up and its fuse blows. Resistance: selector on Ω and the component UNPOWERED (the ohmmeter applies its own small test voltage). The display has 3½ digits: up to 1999; “OL” means over range.",
+  "El multímetro ya mide el voltaje de R2 (V⎓, rojo arriba, negro abajo). Compáralo con la teoría.": "The multimeter is already measuring the voltage across R2 (V⎓, red on top, black below). Compare it with the theory.",
+  "Arrastra las puntas a los extremos de R1 y comprueba que V_R1 + V_R2 = ε.": "Drag the probes to the ends of R1 and check that V_R1 + V_R2 = ε.",
+  "Corriente: toca S1 para abrirlo, pasa la punta roja al borne mA, gira el selector a mA y pon las puntas en los dos bornes de S1 (roja del lado de la pila). El multímetro cierra el circuito y mide I.": "Current: tap S1 to open it, move the red probe to the mA jack, turn the selector to mA and put the probes on the two terminals of S1 (red on the battery side). The multimeter closes the circuit and measures I.",
+  "Error típico: con la punta roja en mA, toca los dos bornes de la pila: se funde el fusible. Pulsa «Cambiar fusible».": "Typical mistake: with the red probe in mA, touch both battery terminals: the fuse blows. Press “Replace fuse”.",
+  "Resistencia: con S1 abierto, gira a Ω, vuelve la punta roja a VΩ y toca los extremos de R1. En modo realista no marca 470 Ω exactos: es la tolerancia (±5 %, banda dorada).": "Resistance: with S1 open, turn to Ω, move the red probe back to VΩ and touch the ends of R1. In realistic mode it does not read exactly 470 Ω: that is the tolerance (±5 %, gold band).",
+  "Prueba a medir R1 con S1 cerrado: la lectura no tiene sentido, porque el circuito tiene tensión.": "Try measuring R1 with S1 closed: the reading makes no sense, because the circuit is powered.",
+  "Pantalla del multímetro": "Multimeter display",
+  "Efecto de carga del voltímetro": "Voltmeter loading effect",
+  "Comprobar que un voltímetro real altera lo que mide cuando las resistencias son grandes, y calcular el error.": "Check that a real voltmeter alters what it measures when the resistances are large, and calculate the error.",
+  "Un voltímetro ideal tiene resistencia infinita. Uno real, como un multímetro digital, tiene unos 10 MΩ: al conectarlo en paralelo con R2 queda R2 ∥ R_V, que es menor que R2, y el divisor de tensión cambia. Con resistencias pequeñas (Ω, kΩ) el efecto es despreciable; con resistencias de MΩ, el voltímetro marca bastante menos de lo que había antes de conectarlo. Es el «efecto de carga» del instrumento.": "An ideal voltmeter has infinite resistance. A real one, like a digital multimeter, has about 10 MΩ: connecting it in parallel with R2 gives R2 ∥ R_V, which is smaller than R2, and the voltage divider changes. With small resistances (Ω, kΩ) the effect is negligible; with MΩ resistances, the voltmeter reads noticeably less than what was there before connecting it. This is the instrument's “loading effect”.",
+  "En modo ideal V1 marca casi 5 V (la mitad de ε).": "In ideal mode V1 reads almost 5 V (half of ε).",
+  "Activa el «Modo realista» (botón de la resistencia con bandas, arriba): V1 pasa a tener 10 MΩ y marca unos 4,76 V. El error es casi del 5 %.": "Turn on “Realistic mode” (the banded-resistor button, at the top): V1 now has 10 MΩ and reads about 4.76 V. The error is almost 5 %.",
+  "Baja R1 y R2 a 1 kΩ (mismo valor las dos): el error desaparece. Regla: el voltímetro debe tener mucha más resistencia que lo que mide.": "Lower R1 and R2 to 1 kΩ (both the same value): the error disappears. Rule: the voltmeter must have much more resistance than what it measures.",
+  "Abre «Datos» y registra V1 frente a R2 para varios valores.": "Open “Data” and record V1 versus R2 for several values.",
+  "V sin voltímetro (ideal)": "V without voltmeter (ideal)",
+  "V con R_V = 10 MΩ (V1)": "V with R_V = 10 MΩ (V1)",
+  "V con voltímetro ideal (V1)": "V with ideal voltmeter (V1)",
+  "Error por efecto de carga": "Loading-effect error",
+  "Fuente de laboratorio y fusible": "Lab power supply and fuse",
+  "Usar una fuente de laboratorio con límite de corriente y ver cómo un fusible protege el circuito.": "Use a lab power supply with a current limit and see how a fuse protects the circuit.",
+  "Una fuente de laboratorio se ajusta con dos mandos: el voltaje y la corriente máxima. Mientras el circuito pida menos corriente que el límite, mantiene el voltaje (modo CV, voltaje constante). Si pide más, la fuente baja el voltaje lo necesario para que la corriente se quede en el límite (modo CC, corriente constante): así se protegen los componentes. Un fusible es la protección de último recurso: un hilo fino que se funde y abre el circuito si la corriente supera su valor nominal.": "A lab power supply has two knobs: the voltage and the maximum current. As long as the circuit draws less current than the limit, it holds the voltage (CV mode, constant voltage). If it draws more, the supply lowers the voltage just enough to keep the current at the limit (CC mode, constant current): this protects the components. A fuse is the last-resort protection: a thin wire that melts and opens the circuit if the current exceeds its rating.",
+  "CV: V = Vset, I = Vset/R  (si Vset/R < Ilim)": "CV: V = Vset, I = Vset/R  (if Vset/R < Ilim)",
+  "El fusible se funde si I > I_nominal": "The fuse blows if I > I_rated",
+  "La fuente pide 12 V pero limita a 0,5 A: con R1 = 10 Ω necesitaría 1,2 A, así que está en CC (luz roja) y da 0,5 A · 10 Ω = 5 V.": "The supply is set to 12 V but limited to 0.5 A: with R1 = 10 Ω it would need 1.2 A, so it is in CC (red light) and gives 0.5 A · 10 Ω = 5 V.",
+  "Sube R1 a 47 Ω: ahora bastan 0,26 A, la fuente pasa a CV (luz verde) y da sus 12 V.": "Raise R1 to 47 Ω: now 0.26 A is enough, the supply switches to CV (green light) and gives its 12 V.",
+  "Vuelve a 10 Ω y sube el límite a 2 A: pasan 1,2 A y el fusible de 1 A se funde. Elige FU1 y pulsa «Reemplazar».": "Go back to 10 Ω and raise the limit to 2 A: 1.2 A flows and the 1 A fuse blows. Select FU1 and press “Replace”.",
+  "En modo realista, prueba también una resistencia de 0,25 W con esta fuente: se quema.": "In realistic mode, also try a 0.25 W resistor with this supply: it burns out.",
+  "Modo de la fuente": "Supply mode",
+  "I = Ilim (A1)": "I = Ilim (A1)",
+  "bien": "OK",
+  "V_medido = ε·R2'/(R1 + R2')": "V_measured = ε·R2'/(R1 + R2')",
+  // Multímetro con escalas manuales
+  "El multímetro tiene un selector (qué mide y en qué escala) y bornes (dónde va la punta roja; la negra siempre en COM). Cada escala indica lo máximo que puede mostrar: en V⎓ «20» mide hasta 19,99 V con dos decimales y «2» hasta 1,999 V con tres. La pantalla no muestra unidades: se leen en el selector. Si la medida no cabe, sólo aparece un «1» a la izquierda: hay que subir de escala; se empieza por la más alta y se baja hasta tener más cifras. Voltaje: selector en V⎓, punta roja en VΩ y las puntas EN PARALELO con lo que se mide; su resistencia interna es de 10 MΩ, así que casi no altera el circuito. Corriente: punta roja en mA (o 10A), selector en una escala de A⎓ y el multímetro EN SERIE: hay que abrir el circuito y cerrarlo a través del multímetro, porque por dentro es casi un cable (de 100 Ω en la escala 2m a 1 Ω en 200m). Si se pone en paralelo con una fuente, la corriente se dispara y se funde su fusible. Resistencia: selector en Ω y el componente SIN TENSIÓN (el óhmetro aplica su propia pequeña tensión de prueba).": "The multimeter has a selector (what it measures and on which range) and jacks (where the red probe goes; the black one always in COM). Each range shows the most it can display: on V⎓ “20” measures up to 19.99 V with two decimals and “2” up to 1.999 V with three. The display shows no units: you read them on the selector. If the value does not fit, only a “1” appears on the left: you must go up a range; start with the highest and go down until you get more digits. Voltage: selector on V⎓, red probe in VΩ and the probes IN PARALLEL with what you measure; its internal resistance is 10 MΩ, so it barely disturbs the circuit. Current: red probe in mA (or 10A), selector on an A⎓ range and the multimeter IN SERIES: you must open the circuit and close it through the multimeter, because inside it is almost a wire (from 100 Ω on the 2m range to 1 Ω on 200m). If it is connected in parallel with a source, the current shoots up and its fuse blows. Resistance: selector on Ω and the component UNPOWERED (the ohmmeter applies its own small test voltage).",
+  "El multímetro ya mide el voltaje de R2 en la escala 20 de V⎓ (rojo arriba, negro abajo): la pantalla está en voltios. Compáralo con la teoría.": "The multimeter is already measuring the voltage across R2 on the 20 range of V⎓ (red on top, black below): the display is in volts. Compare it with the theory.",
+  "Gira a la escala 2: sólo aparece un «1», porque 6 V no caben en 1,999 V. Gira a 200: se pierde un decimal. Vuelve a 20.": "Turn to the 2 range: only a “1” appears, because 6 V does not fit in 1.999 V. Turn to 200: a decimal is lost. Go back to 20.",
+  "Corriente: toca S1 para abrirlo, pasa la punta roja al borne mA, gira el selector a 20m (A⎓) y pon las puntas en los dos bornes de S1 (roja del lado de la pila). El multímetro cierra el circuito y mide I en mA.": "Current: tap S1 to open it, move the red probe to the mA jack, turn the selector to 20m (A⎓) and put the probes on the two terminals of S1 (red on the battery side). The multimeter closes the circuit and measures I in mA.",
+  "Resistencia: con S1 abierto, gira a 2k (Ω), vuelve la punta roja a VΩ y toca los extremos de R1: la pantalla está en kΩ («0.4…»). En modo realista no marca 470 Ω exactos: es la tolerancia (±5 %, banda dorada).": "Resistance: with S1 open, turn to 2k (Ω), move the red probe back to VΩ and touch the ends of R1: the display is in kΩ (“0.4…”). In realistic mode it does not read exactly 470 Ω: that is the tolerance (±5 %, gold band).",
+  "Prueba de diodo (caída en mV) y continuidad (pita)": "Diode test (drop in mV) and continuity (beeps)",
+  "Voltaje continuo: hasta 199.9 mV": "DC voltage: up to 199.9 mV",
+  "Voltaje continuo: hasta 1.999 V": "DC voltage: up to 1.999 V",
+  "Resistencia: hasta 199.9 Ω": "Resistance: up to 199.9 Ω",
+  "Resistencia: hasta 1.999 kΩ": "Resistance: up to 1.999 kΩ",
+  "Resistencia: hasta 1.999 MΩ": "Resistance: up to 1.999 MΩ",
+  "Corriente: hasta 1.999 mA (punta roja en mA)": "Current: up to 1.999 mA (red probe in mA)",
+  "Corriente: hasta 19.99 A (punta roja en 10A)": "Current: up to 19.99 A (red probe in 10A)",
+  "Girar el selector (Mayús: al revés)": "Turn the selector (Shift: backwards)",
+  "Voltaje: puntas en paralelo. Corriente: en serie, roja en mA o 10A. Resistencia: sin tensión. Si sólo sale un «1», sube de escala.": "Voltage: probes in parallel. Current: in series, red in mA or 10A. Resistance: unpowered. If only a “1” shows, go up a range.",
+  "fuera de escala": "over range",
+  "AJUSTES DE CIRCUITOS": "CIRCUIT SETTINGS",
+  "Ajustes de Circuitos": "Circuit settings",
+  "Ajustes de Circuitos: colocación, dibujo, mediciones, idioma y tema": "Circuit settings: placement, drawing, measurements, language and theme",
+  "Ajustes — toca para abrir": "Settings — tap to open",
+  "Cifras decimales": "Decimal places",
+  "Colocar componentes": "Placing components",
+  "Dibujo": "Drawing",
+  "El idioma y el tema son los mismos en el laboratorio principal.": "Language and theme are shared with the main lab.",
+  "Multímetro e instrumentos reales, tolerancias y componentes que se queman": "Real multimeter and instruments, tolerances and components that burn out",
+  "Nombre y valor de cada componente junto a él": "Name and value of each component next to it",
+  "Pitido de continuidad": "Continuity beep",
+  "Puntos de corriente": "Current dots",
+  "Puntos de la hoja cuadriculada": "Dots of the grid paper",
+  "Puntos que avanzan con el sentido y la intensidad de la corriente": "Dots that move with the direction and strength of the current",
+  "Seguir colocando el mismo componente hasta elegir Seleccionar": "Keep placing the same component until you choose Select",
+  "Sonido del multímetro": "Multimeter sound",
+  "Valores en el esquema": "Values on the schematic",
+  "Al elegir un componente puedes colocar varios seguidos; Seleccionar o Esc terminan": "After choosing a component you can place several in a row; Select or Esc ends it",
+  "El multímetro pita en ▷|•))) cuando las puntas se tocan a través de un cable": "The multimeter beeps on ▷|•))) when the probes touch through a wire",
+  "Instrumentos reales, tolerancias, componentes que se queman y pilas que se gastan": "Real instruments, tolerances, components that burn out and batteries that run down",
+  "Los componentes se siguen colocando sobre la cuadrícula aunque no se vea": "Components still snap to the grid even when it is hidden",
+  "Sentido convencional: del borne + al − por fuera de la pila": "Conventional direction: from the + terminal to − outside the battery",
+  "Si los quitas, los valores siguen en el inspector y en Mediciones": "If you hide them, the values remain in the inspector and in Measurements",
+  "Volver a los valores de fábrica de los ajustes de Circuitos": "Restore the default Circuit settings",
 };
 
 
@@ -18714,6 +18868,14 @@ function initSettings(app) {
     panel.querySelectorAll("#st-theme .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.theme === (settings.theme || "light")));
   };
   app.syncSettingsUI = sync;
+  // El espacio «Circuitos» tiene su propia ventana de ajustes; el tema es común a los dos espacios
+  app.getTheme = () => settings.theme || "light";
+  app.setTheme = (t) => {
+    settings.theme = ["light", "dark", "auto"].includes(t) ? t : "light";
+    saveSettings(settings);
+    apply();
+    sync();
+  };
 
   panel.querySelectorAll("[data-setting]").forEach((c) => {
     c.addEventListener("change", () => {
@@ -18964,20 +19126,27 @@ function initEnergyBars(app) {
  *   resistor   resistencia R (Ω)
  *   bulb       bombilla óhmica R (Ω); su brillo es P / P_nominal
  *   switch     interruptor: cerrado = cable, abierto = sin conexión
- *   ammeter    amperímetro ideal (resistencia despreciable): mide la corriente que lo atraviesa
- *   voltmeter  voltímetro ideal (resistencia enorme): mide la diferencia de potencial entre a y b
+ *   ammeter    amperímetro: mide la corriente que lo atraviesa (ideal: resistencia despreciable)
+ *   voltmeter  voltímetro: mide la diferencia de potencial entre a y b (ideal: resistencia enorme)
  *   diode      diodo: conduce de a (ánodo) a b (cátodo) con una caída fija Vf; al revés no conduce
  *   led        diodo emisor de luz: igual, con la Vf de su color; brilla según la corriente
  *   capacitor  condensador C (F): con opts.dt se integra en el tiempo (carga y descarga); sin dt,
  *              régimen estacionario (no deja pasar corriente)
  *   ohmmeter   óhmetro: mide la resistencia entre sus bornes con las pilas apagadas (como uno real,
  *              que se usa sin tensión); en el circuito no conduce
+ *   psu        fuente de laboratorio: voltaje Vset con límite de corriente Ilim. a = −, b = +.
+ *              Modo CV (voltaje constante) mientras I < Ilim; si no, CC (corriente constante = Ilim)
+ *   fuse       fusible: un cable con corriente máxima «rating»; fundido (blown) no conduce
+ *   norton     (interno, no se guarda) conductancia g con fuente E: lo usa el multímetro
+ *
+ * Modo realista (opts.real): voltímetro de 10 MΩ y amperímetro de 0,1 Ω, resistencias con su
+ * tolerancia (R·(1 + tol·dev)), pilas que se descargan (soc) y componentes fundidos que no conducen.
  *
  * Método: análisis nodal modificado (las leyes de Kirchhoff escritas como un sistema lineal).
  *   - Ley de nodos: en cada nodo, Σ corrientes que salen = 0.
  *   - Cada pila añade una incógnita (su corriente) y una ecuación V(b) − V(a) = ε − I·r.
- *   - Diodos: modelo lineal a tramos (encendido: fuente Vf con resistencia casi nula; apagado: abierto);
- *     se prueba un estado, se resuelve y se corrige hasta que todos son coherentes.
+ *   - Diodos y fuentes de laboratorio: modelo lineal a tramos; se prueba un estado, se resuelve y se
+ *     corrige hasta que todos son coherentes.
  *   - Condensadores: modelo de Euler implícito, I = C·(V − V_anterior)/dt (una conductancia C/dt
  *     con una fuente), estable para cualquier dt.
  * Resultado de cada elemento: V = V(a) − V(b) (caída de potencial de a a b), I = corriente de a a b
@@ -18985,7 +19154,8 @@ function initEnergyBars(app) {
  * ============================================================================
  */
 
-const CIRCUIT_TYPES = ["wire", "battery", "resistor", "bulb", "switch", "ammeter", "voltmeter", "diode", "led", "capacitor", "ohmmeter"];
+const CIRCUIT_TYPES = ["wire", "battery", "resistor", "bulb", "switch", "ammeter", "voltmeter", "diode", "led", "capacitor", "ohmmeter", "psu", "fuse"];
+const SOLVER_TYPES = CIRCUIT_TYPES.concat(["norton"]);
 
 /** Caída en directa de cada color de LED (V) */
 const LED_VF = { red: 1.8, yellow: 2.0, green: 2.2, blue: 3.0 };
@@ -18993,6 +19163,9 @@ const LED_COLORS = { red: "#e53935", yellow: "#fdd835", green: "#43a047", blue: 
 const R_ON = 1e-3; // diodo encendido (ideal a efectos prácticos)
 const G_OFF = 1e-10; // diodo apagado, condensador en régimen estacionario, óhmetro
 const OHM_OPEN = 1e8; // Ω: por encima el óhmetro marca «circuito abierto»
+const R_VOLTMETER_REAL = 1e7; // Ω: voltímetro real (10 MΩ, como un multímetro digital)
+const R_AMMETER_REAL = 0.1; // Ω: amperímetro real (resistencia de su derivación)
+const R_FUSE = 0.05; // Ω: fusible sano
 
 /** Caída en directa de un diodo o LED */
 function forwardVoltage(e) {
@@ -19000,26 +19173,53 @@ function forwardVoltage(e) {
   return Math.max(0, Math.min(5, isFinite(+e.Vf) ? +e.Vf : 0.7));
 }
 
+/** Valor real de una resistencia: en modo realista, el nominal desviado dentro de su tolerancia */
+function actualR(e, real) {
+  const R = Math.max(1e-6, +e.R || 0);
+  if (!real || e.type !== "resistor") return R;
+  const tol = isFinite(+e.tol) ? +e.tol : 0.05;
+  const dev = isFinite(+e.dev) ? Math.max(-1, Math.min(1, +e.dev)) : 0;
+  return R * (1 + tol * dev);
+}
+
+/**
+ * Fem y resistencia interna de una pila según su carga (modo realista): la fem baja poco hasta el
+ * 10 % de carga y después cae; la resistencia interna crece al agotarse.
+ */
+function batteryState(e, real) {
+  const emf = +e.emf || 0, r = Math.max(0, +e.r || 0);
+  if (!real || e.soc === undefined) return { emf, r };
+  const soc = Math.max(0, Math.min(1, +e.soc));
+  const k = soc > 0.1 ? 0.9 + 0.1 * (soc - 0.1) / 0.9 : 0.9 * soc / 0.1;
+  return { emf: emf * k, r: r + (soc < 0.2 ? (0.2 - soc) * 10 : 0) };
+}
+
+/** ¿Está fundido? (los fusibles siempre; el resto sólo en modo realista) */
+const isBlown = (e, real) => !!e.blown && (e.type === "fuse" || real);
+
 const R_WIRE = 1e-6; // cables, interruptores cerrados y amperímetros (ideales a efectos prácticos)
-const R_VOLTMETER = 1e9; // voltímetro (no perturba el circuito)
+const R_VOLTMETER = 1e9; // voltímetro ideal (no perturba el circuito)
 const G_MIN = 1e-12; // conductancia mínima a tierra: evita sistemas singulares con partes sueltas
 const SHORT_CURRENT = 20; // A: por encima se avisa de cortocircuito
 
 const key = (p) => `${p.x},${p.y}`;
 
-/** Resistencia que el elemento presenta entre a y b (Infinity = no conduce; null = es una fuente) */
-function resistanceOf(e) {
+/** Resistencia que el elemento presenta entre a y b (Infinity = no conduce; null = no es resistivo) */
+function resistanceOf(e, real) {
   switch (e.type) {
     case "wire":
-    case "ammeter":
       return R_WIRE;
+    case "ammeter":
+      return real ? R_AMMETER_REAL : R_WIRE;
     case "switch":
       return e.closed ? R_WIRE : Infinity;
+    case "fuse":
+      return isBlown(e, real) ? Infinity : R_FUSE;
     case "resistor":
     case "bulb":
-      return Math.max(1e-6, +e.R || 0);
+      return isBlown(e, real) ? Infinity : actualR(e, real);
     case "voltmeter":
-      return R_VOLTMETER;
+      return real ? R_VOLTMETER_REAL : R_VOLTMETER;
     default:
       return null;
   }
@@ -19027,12 +19227,13 @@ function resistanceOf(e) {
 
 /**
  * Elementos que son «conductancia g con una fuente E en serie»: I(a→b) = g·(V(a) − V(b) − E).
- * Devuelve { g, E } o null (resistivo o pila).
+ * Devuelve { g, E } o null (resistivo o fuente).
  */
-function nortonOf(e, st, dt) {
+function nortonOf(e, st, dt, real) {
   switch (e.type) {
     case "diode":
     case "led":
+      if (isBlown(e, real)) return { g: G_OFF, E: 0 };
       return st.get(e.id) ? { g: 1 / R_ON, E: forwardVoltage(e) } : { g: G_OFF, E: 0 };
     case "capacitor": {
       const C = Math.max(1e-9, +e.C || 0);
@@ -19040,6 +19241,8 @@ function nortonOf(e, st, dt) {
     }
     case "ohmmeter":
       return { g: G_OFF, E: 0 };
+    case "norton":
+      return { g: Math.max(1e-15, +e.g || 0), E: +e.E || 0 };
     default:
       return null;
   }
@@ -19072,20 +19275,24 @@ function solveLinear(A, b) {
 }
 
 /**
- * Resuelve el circuito en régimen estacionario.
- * Devuelve { ok, nodeOf: Map(clave del punto → índice de nodo), V: potenciales, results: Map(id → {V, I, P}),
- *            short: bool (algún elemento con corriente de cortocircuito) }
+ * Resuelve el circuito.
+ * opts: { dt (s, integra condensadores), diodeOn (estados anteriores), real (modo realista), noOhm }
+ * Devuelve { ok, nodeOf: Map(clave del punto → índice de nodo), V: potenciales, results: Map(id → {V, I, P, …}),
+ *            short: bool (algún elemento con corriente de cortocircuito), diodeOn: Map }
  */
 function solveCircuit(elements, opts = {}) {
-  const els = (elements || []).filter((e) => e && CIRCUIT_TYPES.includes(e.type) && e.a && e.b && key(e.a) !== key(e.b));
+  const els = (elements || []).filter((e) => e && SOLVER_TYPES.includes(e.type) && e.a && e.b && key(e.a) !== key(e.b));
   const dt = +opts.dt > 0 ? +opts.dt : 0;
-  // Estado de los diodos: el de la solución anterior (si se da) o apagados; se corrige hasta que encaje
-  const diodes = els.filter((e) => e.type === "diode" || e.type === "led");
-  const st = new Map(diodes.map((e) => [e.id, !!(opts.diodeOn && opts.diodeOn.get(e.id))]));
+  const real = !!opts.real;
+  // Estado de diodos (encendido) y fuentes de laboratorio (true = limitando corriente, CC): el de la
+  // solución anterior o, si no, apagado / CV; se corrige hasta que todo encaje
+  const diodes = els.filter((e) => (e.type === "diode" || e.type === "led") && !isBlown(e, real));
+  const psus = els.filter((e) => e.type === "psu");
+  const st = new Map(diodes.concat(psus).map((e) => [e.id, !!(opts.diodeOn && opts.diodeOn.get(e.id))]));
   let sol = null;
   for (let it = 0; it < 40; it++) {
-    sol = solveLinearCircuit(els, st, dt);
-    if (!sol.ok || !diodes.length) break;
+    sol = solveLinearCircuit(els, st, dt, real);
+    if (!sol.ok || (!diodes.length && !psus.length)) break;
     let changed = false;
     for (const d of diodes) {
       const r = sol.results.get(d.id);
@@ -19093,16 +19300,23 @@ function solveCircuit(elements, opts = {}) {
       if (on && r.I < -1e-9) { st.set(d.id, false); changed = true; }
       else if (!on && r.V > forwardVoltage(d) + 1e-9) { st.set(d.id, true); changed = true; }
     }
+    for (const p of psus) {
+      const r = sol.results.get(p.id);
+      const cc = st.get(p.id);
+      const lim = psuLimits(p);
+      if (!cc && r.I > lim.Ilim * (1 + 1e-9)) { st.set(p.id, true); changed = true; }
+      else if (cc && -r.V > lim.Vset * (1 + 1e-9)) { st.set(p.id, false); changed = true; }
+    }
     if (!changed) break;
   }
   sol.diodeOn = st;
-  // Óhmetros: con las pilas apagadas (ε = 0, queda su r) y los condensadores en régimen estacionario,
-  // se aplica 1 V entre los bornes (+ en a, como la punta roja) y R = 1 V / I
+  // Óhmetros: con las pilas apagadas (ε = 0, queda su r), las fuentes desconectadas y los condensadores
+  // en régimen estacionario, se aplica 1 V entre los bornes (+ en a, como la punta roja) y R = 1 V / I
   if (!opts.noOhm) {
     for (const om of els.filter((e) => e.type === "ohmmeter")) {
-      const test = els.filter((e) => e.type !== "ohmmeter").map((e) => (e.type === "battery" ? { ...e, emf: 0 } : e));
+      const test = els.filter((e) => e.type !== "ohmmeter" && e.type !== "psu" && e.type !== "norton").map((e) => (e.type === "battery" ? { ...e, emf: 0, soc: undefined } : e));
       test.push({ id: "__ohm", type: "battery", a: om.b, b: om.a, emf: 1, r: 0 });
-      const t = solveCircuit(test, { noOhm: true });
+      const t = solveCircuit(test, { noOhm: true, real });
       const I = t.ok && t.results.get("__ohm") ? t.results.get("__ohm").I : 0;
       const R = I > 1e-12 ? 1 / I : Infinity;
       const r = sol.results.get(om.id);
@@ -19112,7 +19326,12 @@ function solveCircuit(elements, opts = {}) {
   return sol;
 }
 
-function solveLinearCircuit(els, st, dt) {
+/** Ajustes de una fuente de laboratorio */
+function psuLimits(e) {
+  return { Vset: Math.max(0, Math.min(60, +e.Vset || 0)), Ilim: Math.max(1e-4, Math.min(20, isFinite(+e.Ilim) ? +e.Ilim : 1)) };
+}
+
+function solveLinearCircuit(els, st, dt, real) {
   // Nodos: un índice por cada punto de la cuadrícula donde hay algún borne
   const nodeOf = new Map();
   const nodeIdx = (p) => {
@@ -19122,22 +19341,23 @@ function solveLinearCircuit(els, st, dt) {
   };
   for (const e of els) { nodeIdx(e.a); nodeIdx(e.b); }
   const N = nodeOf.size;
-  const sources = els.filter((e) => e.type === "battery");
+  // Fuentes de voltaje (incógnita extra = su corriente): pilas y fuentes de laboratorio en modo CV
+  const sources = els.filter((e) => e.type === "battery" || (e.type === "psu" && !st.get(e.id)));
   const M = N + sources.length;
   const results = new Map();
   if (N === 0) return { ok: true, nodeOf, V: [], results, short: false };
 
   // Partes del circuito sin conexión entre sí (p. ej. dos circuitos en la misma hoja): cada una tiene su
-  // propia tierra (V = 0), el borne − de su primera pila o, si no tiene pila, cualquiera de sus nodos
+  // propia tierra (V = 0), el borne − de su primera fuente o, si no tiene, cualquiera de sus nodos
   const parent = Array.from({ length: N }, (_, i) => i);
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   for (const e of els) {
-    const R = resistanceOf(e);
-    if (R !== null && !isFinite(R)) continue; // interruptor abierto: no une
+    const R = resistanceOf(e, real);
+    if (R !== null && !isFinite(R)) continue; // interruptor abierto o fundido: no une
     parent[find(nodeIdx(e.a))] = find(nodeIdx(e.b));
   }
   const groundOf = new Map();
-  for (const e of sources) { const r = find(nodeIdx(e.a)); if (!groundOf.has(r)) groundOf.set(r, nodeIdx(e.a)); }
+  for (const e of els.filter((x) => x.type === "battery" || x.type === "psu")) { const r = find(nodeIdx(e.a)); if (!groundOf.has(r)) groundOf.set(r, nodeIdx(e.a)); }
   for (let i = 0; i < N; i++) { const r = find(i); if (!groundOf.has(r)) groundOf.set(r, i); }
   const grounds = [...groundOf.values()];
   const A = Array.from({ length: M }, () => new Array(M).fill(0));
@@ -19148,12 +19368,19 @@ function solveLinearCircuit(els, st, dt) {
   };
   for (let i = 0; i < N; i++) A[i][i] += G_MIN;
   for (const e of els) {
-    const R = resistanceOf(e);
+    const R = resistanceOf(e, real);
     if (R !== null) {
       if (isFinite(R)) stampG(nodeIdx(e.a), nodeIdx(e.b), 1 / R);
       continue;
     }
-    const n = nortonOf(e, st, dt);
+    if (e.type === "psu" && st.get(e.id)) {
+      // CC: fuente de corriente Ilim que sale por el borne + (b) y vuelve por el − (a)
+      const I = psuLimits(e).Ilim;
+      z[nodeIdx(e.b)] += I;
+      z[nodeIdx(e.a)] -= I;
+      continue;
+    }
+    const n = nortonOf(e, st, dt, real);
     if (!n) continue;
     const a = nodeIdx(e.a), b = nodeIdx(e.b);
     stampG(a, b, n.g);
@@ -19161,15 +19388,16 @@ function solveLinearCircuit(els, st, dt) {
     z[a] += n.g * n.E;
     z[b] -= n.g * n.E;
   }
-  // Pilas: incógnita extra = corriente de a a b por dentro de la pila; V(b) − V(a) + r·I = ε
+  // Fuentes de voltaje: V(b) − V(a) + r·I = ε
   sources.forEach((e, s) => {
     const a = nodeIdx(e.a), b = nodeIdx(e.b), k = N + s;
-    A[a][k] += 1; // la corriente sale del nodo a (entra en la pila por el borne −)
+    const src = e.type === "psu" ? { emf: psuLimits(e).Vset, r: 0 } : batteryState(e, real);
+    A[a][k] += 1; // la corriente sale del nodo a (entra en la fuente por el borne −)
     A[b][k] -= 1; // y entra en el nodo b (sale por el borne +)
     A[k][b] += 1;
     A[k][a] -= 1;
-    A[k][k] += Math.max(0, +e.r || 0);
-    z[k] = +e.emf || 0;
+    A[k][k] += src.r;
+    z[k] = src.emf;
   });
   // Fija cada tierra: sustituye su ecuación de nodo (redundante) por V = 0
   for (const g of grounds) {
@@ -19186,20 +19414,23 @@ function solveLinearCircuit(els, st, dt) {
     const va = V[nodeIdx(e.a)], vb = V[nodeIdx(e.b)];
     const dv = va - vb;
     let I = 0;
-    if (e.type === "battery") I = x[N + sources.indexOf(e)];
+    const si = sources.indexOf(e);
+    if (si >= 0) I = x[N + si];
+    else if (e.type === "psu") I = psuLimits(e).Ilim;
     else {
-      const R = resistanceOf(e);
+      const R = resistanceOf(e, real);
       if (R !== null) I = isFinite(R) ? dv / R : 0;
       else {
-        const n = nortonOf(e, st, dt);
+        const n = nortonOf(e, st, dt, real);
         I = n ? n.g * (dv - n.E) : 0;
-        if (e.type === "ohmmeter" || (e.type === "capacitor" && !dt)) I = 0; // no conducen (salvo fugas despreciables)
+        if (e.type === "ohmmeter" || (e.type === "capacitor" && !dt) || ((e.type === "diode" || e.type === "led") && isBlown(e, real))) I = 0; // no conducen (salvo fugas despreciables)
       }
     }
     if (e.type !== "voltmeter" && Math.abs(I) > SHORT_CURRENT) short = true;
     const r = { V: dv, I, P: dv * I };
     if (e.type === "capacitor") r.Q = (+e.C || 0) * dv;
-    if (e.type === "diode" || e.type === "led") r.on = !!st.get(e.id);
+    if (e.type === "diode" || e.type === "led") r.on = !!st.get(e.id) && !isBlown(e, real);
+    if (e.type === "psu") r.mode = st.get(e.id) ? "CC" : "CV";
     results.set(e.id, r);
   }
   return { ok: true, nodeOf, V, results, short };
@@ -19251,6 +19482,7 @@ function splitWiresAtTerminals(elements, newId) {
  * ============================================================================
  */
 
+const ceTr = (t) => (typeof I18N !== "undefined" ? I18N.t(t) : t);
 
 const P = (x, y) => ({ x, y });
 
@@ -19608,6 +19840,140 @@ const CIRCUIT_EXPERIMENTS = [
         return rows;
       }
     }
+  },
+  {
+    id: "multimetro",
+    real: true, // del modo realista: se oculta con FEATURES.realLab = false
+    data: { cols: ["R1.V", "R2.V", "R2.I"], x: "R2.I", y: "R2.V" },
+    title: "Medir con el multímetro",
+    icon: "⎓",
+    // Multímetro ya conectado: selector en V⎓ escala 20, punta roja arriba de R2 y negra abajo
+    dmm: { dial: "V", range: 2, jack: "v", red: [8, 0], black: [8, 5] },
+    build: () => [
+      el("battery", "ε1", [0, 5], [0, 1], { emf: 9, r: 0 }),
+      wire([0, 1], [0, 0]),
+      el("switch", "S1", [0, 0], [3, 0], { closed: true }),
+      el("resistor", "R1", [3, 0], [6, 0], { R: 470 }),
+      wire([6, 0], [8, 0]),
+      el("resistor", "R2", [8, 0], [8, 5], { R: 1000 }),
+      wire([8, 5], [0, 5])
+    ],
+    guide: {
+      objetivo: "Aprender a medir voltaje, corriente y resistencia con un multímetro digital, como en el laboratorio, y reconocer los errores típicos.",
+      teoria: "El multímetro tiene un selector (qué mide y en qué escala) y bornes (dónde va la punta roja; la negra siempre en COM). Cada escala indica lo máximo que puede mostrar: en V⎓ «20» mide hasta 19,99 V con dos decimales y «2» hasta 1,999 V con tres. La pantalla no muestra unidades: se leen en el selector. Si la medida no cabe, sólo aparece un «1» a la izquierda: hay que subir de escala; se empieza por la más alta y se baja hasta tener más cifras. Voltaje: selector en V⎓, punta roja en VΩ y las puntas EN PARALELO con lo que se mide; su resistencia interna es de 10 MΩ, así que casi no altera el circuito. Corriente: punta roja en mA (o 10A), selector en una escala de A⎓ y el multímetro EN SERIE: hay que abrir el circuito y cerrarlo a través del multímetro, porque por dentro es casi un cable (de 100 Ω en la escala 2m a 1 Ω en 200m). Si se pone en paralelo con una fuente, la corriente se dispara y se funde su fusible. Resistencia: selector en Ω y el componente SIN TENSIÓN (el óhmetro aplica su propia pequeña tensión de prueba).",
+      ecuaciones: ["I = ε/(R1 + R2)", "V_R2 = ε·R2/(R1 + R2)", "V_R1 + V_R2 = ε"],
+      pasos: [
+        "El multímetro ya mide el voltaje de R2 en la escala 20 de V⎓ (rojo arriba, negro abajo): la pantalla está en voltios. Compáralo con la teoría.",
+        "Gira a la escala 2: sólo aparece un «1», porque 6 V no caben en 1,999 V. Gira a 200: se pierde un decimal. Vuelve a 20.",
+        "Arrastra las puntas a los extremos de R1 y comprueba que V_R1 + V_R2 = ε.",
+        "Corriente: toca S1 para abrirlo, pasa la punta roja al borne mA, gira el selector a 20m (A⎓) y pon las puntas en los dos bornes de S1 (roja del lado de la pila). El multímetro cierra el circuito y mide I en mA.",
+        "Error típico: con la punta roja en mA, toca los dos bornes de la pila: se funde el fusible. Pulsa «Cambiar fusible».",
+        "Resistencia: con S1 abierto, gira a 2k (Ω), vuelve la punta roja a VΩ y toca los extremos de R1: la pantalla está en kΩ («0.4…»). En modo realista no marca 470 Ω exactos: es la tolerancia (±5 %, banda dorada).",
+        "Prueba a medir R1 con S1 cerrado: la lectura no tiene sentido, porque el circuito tiene tensión."
+      ],
+      live(ws) {
+        const e = ws.byName("ε1"), R1 = ws.byName("R1"), R2 = ws.byName("R2"), S = ws.byName("S1");
+        if (!e || !R1 || !R2 || !S) return [];
+        const on = S.closed;
+        const I = on ? e.emf / (R1.R + R2.R) : 0;
+        const r1 = ws.reading("R1"), r2 = ws.reading("R2");
+        const rows = [
+          { label: "I = ε/(R1 + R2)", theo: f(I * 1000, "mA", 2), meas: f(r2 && r2.I * 1000, "mA", 2) },
+          { label: "V en R1", theo: f(I * R1.R, "V"), meas: f(r1 && r1.V, "V") },
+          { label: "V en R2", theo: f(I * R2.R, "V"), meas: f(r2 && r2.V, "V") }
+        ];
+        if (ws.dmm && ws.dmm.visible) rows.push({ label: "Pantalla del multímetro", theo: "—", meas: ws.dmm.reading.over ? `«${ws.dmm.reading.text}»: ${ceTr("fuera de escala")}` : `${ws.dmm.reading.text} ${ws.dmm.reading.unit}`.trim() || "—", info: true });
+        return rows;
+      }
+    }
+  },
+  {
+    id: "efecto_carga",
+    real: true, // del modo realista: se oculta con FEATURES.realLab = false
+    data: { cols: ["R2.R", "V1.V"], x: "R2.R", y: "V1.V" },
+    title: "Efecto de carga del voltímetro",
+    icon: "⇉",
+    build: () => [
+      el("battery", "ε1", [0, 5], [0, 1], { emf: 10, r: 0 }),
+      wire([0, 1], [0, 0]),
+      el("resistor", "R1", [0, 0], [4, 0], { R: 1e6, tol: 0.01, dev: 0 }),
+      wire([4, 0], [6, 0]),
+      el("resistor", "R2", [6, 0], [6, 5], { R: 1e6, tol: 0.01, dev: 0 }),
+      wire([6, 5], [0, 5]),
+      wire([6, 0], [9, 0]),
+      el("voltmeter", "V1", [9, 0], [9, 5]),
+      wire([9, 5], [6, 5])
+    ],
+    guide: {
+      objetivo: "Comprobar que un voltímetro real altera lo que mide cuando las resistencias son grandes, y calcular el error.",
+      teoria: "Un voltímetro ideal tiene resistencia infinita. Uno real, como un multímetro digital, tiene unos 10 MΩ: al conectarlo en paralelo con R2 queda R2 ∥ R_V, que es menor que R2, y el divisor de tensión cambia. Con resistencias pequeñas (Ω, kΩ) el efecto es despreciable; con resistencias de MΩ, el voltímetro marca bastante menos de lo que había antes de conectarlo. Es el «efecto de carga» del instrumento.",
+      ecuaciones: ["V_ideal = ε·R2/(R1 + R2)", "R2' = R2·R_V/(R2 + R_V)", "V_medido = ε·R2'/(R1 + R2')"],
+      pasos: [
+        "En modo ideal V1 marca casi 5 V (la mitad de ε).",
+        "Activa el «Modo realista» (botón de la resistencia con bandas, arriba): V1 pasa a tener 10 MΩ y marca unos 4,76 V. El error es casi del 5 %.",
+        "Baja R1 y R2 a 1 kΩ (mismo valor las dos): el error desaparece. Regla: el voltímetro debe tener mucha más resistencia que lo que mide.",
+        "Abre «Datos» y registra V1 frente a R2 para varios valores."
+      ],
+      live(ws) {
+        const e = ws.byName("ε1"), R1 = ws.byName("R1"), R2 = ws.byName("R2");
+        if (!e || !R1 || !R2) return [];
+        const Rv = ws.real ? R_VOLTMETER_REAL : 1e9;
+        const ideal = (e.emf * R2.R) / (R1.R + R2.R);
+        const R2p = (R2.R * Rv) / (R2.R + Rv);
+        const loaded = (e.emf * R2p) / (R1.R + R2p);
+        const V1 = ws.reading("V1");
+        return [
+          { label: "V sin voltímetro (ideal)", theo: f(ideal, "V"), meas: "—", info: true },
+          { label: ws.real ? "V con R_V = 10 MΩ (V1)" : "V con voltímetro ideal (V1)", theo: f(loaded, "V"), meas: f(V1 && V1.V, "V") },
+          { label: "Error por efecto de carga", theo: f((100 * (ideal - loaded)) / ideal, "%", 2), meas: V1 ? f((100 * (ideal - V1.V)) / ideal, "%", 2) : "—", info: true }
+        ];
+      }
+    }
+  },
+  {
+    id: "fuente_laboratorio",
+    real: true, // del modo realista: se oculta con FEATURES.realLab = false
+    data: { cols: ["R1.R", "A1.I", "V1.V"], x: "R1.R", y: "V1.V" },
+    title: "Fuente de laboratorio y fusible",
+    icon: "⏻",
+    build: () => [
+      el("psu", "F1", [0, 5], [0, 1], { Vset: 12, Ilim: 0.5 }),
+      wire([0, 1], [0, 0]),
+      el("ammeter", "A1", [0, 0], [3, 0]),
+      el("fuse", "FU1", [3, 0], [5, 0], { rating: 1 }),
+      wire([5, 0], [8, 0]),
+      el("resistor", "R1", [8, 0], [8, 5], { R: 10 }),
+      wire([8, 5], [0, 5]),
+      wire([8, 0], [11, 0]),
+      el("voltmeter", "V1", [11, 0], [11, 5]),
+      wire([11, 5], [8, 5])
+    ],
+    guide: {
+      objetivo: "Usar una fuente de laboratorio con límite de corriente y ver cómo un fusible protege el circuito.",
+      teoria: "Una fuente de laboratorio se ajusta con dos mandos: el voltaje y la corriente máxima. Mientras el circuito pida menos corriente que el límite, mantiene el voltaje (modo CV, voltaje constante). Si pide más, la fuente baja el voltaje lo necesario para que la corriente se quede en el límite (modo CC, corriente constante): así se protegen los componentes. Un fusible es la protección de último recurso: un hilo fino que se funde y abre el circuito si la corriente supera su valor nominal.",
+      ecuaciones: ["CV: V = Vset, I = Vset/R  (si Vset/R < Ilim)", "CC: I = Ilim, V = Ilim·R", "El fusible se funde si I > I_nominal"],
+      pasos: [
+        "La fuente pide 12 V pero limita a 0,5 A: con R1 = 10 Ω necesitaría 1,2 A, así que está en CC (luz roja) y da 0,5 A · 10 Ω = 5 V.",
+        "Sube R1 a 47 Ω: ahora bastan 0,26 A, la fuente pasa a CV (luz verde) y da sus 12 V.",
+        "Vuelve a 10 Ω y sube el límite a 2 A: pasan 1,2 A y el fusible de 1 A se funde. Elige FU1 y pulsa «Reemplazar».",
+        "En modo realista, prueba también una resistencia de 0,25 W con esta fuente: se quema."
+      ],
+      live(ws) {
+        const F = ws.byName("F1"), R = ws.byName("R1"), FU = ws.byName("FU1");
+        if (!F || !R || !FU) return [];
+        const { Vset, Ilim } = psuLimits(F);
+        const need = Vset / R.R;
+        const cc = need > Ilim;
+        const I = FU.blown ? 0 : cc ? Ilim : need;
+        const A1 = ws.reading("A1"), V1 = ws.reading("V1"), rf = ws.reading("F1");
+        return [
+          { label: "Modo de la fuente", theo: FU.blown ? "—" : cc ? "CC" : "CV", meas: rf ? rf.mode : "—", info: true },
+          { label: cc ? "I = Ilim (A1)" : "I = Vset/R (A1)", theo: f(I, "A"), meas: f(A1 && A1.I, "A") },
+          { label: cc ? "V = Ilim·R (V1)" : "V = Vset (V1)", theo: f(I * R.R, "V"), meas: f(V1 && V1.V, "V") },
+          { label: "Fusible", theo: `${FU.rating} A`, meas: FU.blown ? "fundido" : "bien", info: true }
+        ];
+      }
+    }
   }
 ];
 
@@ -19644,9 +20010,11 @@ const CD_QTY = {
   capacitor: [["C", "C", "F", true], ["V", "V", "V"], ["I", "I", "A"], ["Q", "Q", "C"]],
   ammeter: [["I", "I", "A"]],
   voltmeter: [["V", "V", "V"]],
-  ohmmeter: [["R", "R", "Ω"]]
+  ohmmeter: [["R", "R", "Ω"]],
+  psu: [["Vset", "Vset", "V", true], ["Ilim", "Ilim", "A", true], ["V", "V", "V"], ["I", "I", "A"], ["P", "P", "W"]],
+  fuse: [["I", "I", "A"]]
 };
-const CD_ORDER = ["battery", "resistor", "bulb", "diode", "led", "capacitor", "ammeter", "voltmeter", "ohmmeter"];
+const CD_ORDER = ["psu", "fuse", "battery", "resistor", "bulb", "diode", "led", "capacitor", "ammeter", "voltmeter", "ohmmeter"];
 const CD_TIME = { name: "t", type: "time" }; // el tiempo (con condensadores el circuito cambia solo)
 const CD_SAMPLE = 0.25; // s entre puntos automáticos mientras se cargan los condensadores
 const CD_MAX_ROWS = 500;
@@ -19763,6 +20131,9 @@ class CircuitData {
       .sort((p, q) => CD_ORDER.indexOf(p.type) - CD_ORDER.indexOf(q.type) || String(p.name).localeCompare(String(q.name), undefined, { numeric: true }));
     const seen = new Set();
     if (this.ws.hasCaps && this.ws.hasCaps()) out.push({ key: "t", el: CD_TIME, q: "t", sym: "t", unit: "s", param: false });
+    // Lectura del multímetro (su unidad depende del selector)
+    const dmm = this.ws.dmm;
+    if (dmm && dmm.visible) out.push({ key: "DMM.L", el: { name: "DMM", type: "dmm" }, q: "L", sym: "lectura", unit: dmm.unitLabel(), param: false });
     for (const el of els) {
       if (seen.has(el.name)) continue; // nombres repetidos: sólo el primero
       seen.add(el.name);
@@ -19773,6 +20144,7 @@ class CircuitData {
 
   label(key) {
     if (key === "t") return "t (s)";
+    if (key === "DMM.L") return `DMM (${this.ws.dmm ? this.ws.dmm.unitLabel() : ""})`;
     const [name, q] = key.split(".");
     const el = this.ws.byName(name);
     const def = el && CD_QTY[el.type] ? CD_QTY[el.type].find((d) => d[0] === q) : null;
@@ -19782,15 +20154,16 @@ class CircuitData {
   /** Valor actual de una magnitud (pilas: V entre bornes y P que entregan, como en «Mediciones») */
   value(key) {
     if (key === "t") return this.ws.simTime;
+    if (key === "DMM.L") return this.ws.dmm ? this.ws.dmm.value() : undefined;
     const [name, q] = key.split(".");
     const el = this.ws.byName(name);
     if (!el) return undefined;
-    if (el.type !== "ohmmeter" && (q === "emf" || q === "r" || q === "R" || q === "C")) return el[q];
+    if (el.type !== "ohmmeter" && (q === "emf" || q === "r" || q === "R" || q === "C" || q === "Vset" || q === "Ilim")) return el[q];
     const r = this.ws.result(el);
     if (!r) return undefined;
     if (q === "R") return isFinite(r.R) ? r.R : undefined; // óhmetro («OL» no se representa)
     if (q === "Q") return r.Q;
-    const bat = el.type === "battery";
+    const bat = el.type === "battery" || el.type === "psu";
     if (q === "V") return bat ? -r.V : r.V;
     if (q === "I") return r.I;
     if (q === "P") return bat ? -r.P : r.P;
@@ -19896,7 +20269,7 @@ class CircuitData {
   }
 
   renderTable() {
-    this.cols = this.cols.filter((k) => (k === "t" ? this.ws.hasCaps() : this.ws.byName(k.split(".")[0])));
+    this.cols = this.cols.filter((k) => (k === "t" ? this.ws.hasCaps() : k === "DMM.L" ? this.ws.dmm && this.ws.dmm.visible : this.ws.byName(k.split(".")[0])));
     this.$("cwd-head").innerHTML = `<tr><th>#</th>${this.cols.map((k) => `<th>${cdEsc(this.label(k))}</th>`).join("")}<th></th></tr>`;
     const body = this.rows.map((r, i) => `<tr><td class="cwd-n">${i + 1}</td>${this.cols.map((k) => `<td>${cdFmt(r[k])}</td>`).join("")}<td><button type="button" class="cwd-del" data-del="${i}" title="Quitar este punto" aria-label="Quitar este punto">✕</button></td></tr>`).join("");
     this.$("cwd-rows").innerHTML = `<tr class="cwd-live" id="cwd-live">${this.liveCells()}</tr>` + body;
@@ -20036,6 +20409,443 @@ class CircuitData {
     const exp = this.ws.experiment;
     this.paint(ctx, W / 1.6, H / 1.6, `${cdTr(this.label(this.y))} ${cdTr("frente a")} ${cdTr(this.label(this.x))}${exp ? " · " + cdTr(exp.title) : ""}`);
     c.toBlob((blob) => { if (blob) saveFile(blob, `${this.fileBase()}.png`, "image/png"); }, "image/png");
+  }
+}
+
+
+/* ==========================================================================
+   FILE: js/circuit_dmm.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * circuit_dmm.js — Multímetro digital del espacio «Circuitos»
+ *
+ * Un instrumento como el de un laboratorio de estudiantes (tipo DT830 / UT33): selector giratorio
+ * con una posición por ESCALA (V⎓ 200m·2·20·200·600, A⎓ 2m·20m·200m·10A, Ω 200·2k·20k·200k·2M y
+ * diodo·continuidad), bornes COM / VΩ / mA / 10A y dos puntas (roja y negra) que se arrastran a
+ * cualquier punto del circuito. No es un componente: se toca el circuito con las puntas.
+ *
+ * Se comporta como uno real:
+ *  - El número de la escala es el máximo que puede mostrar (3½ dígitos: hasta 1999 cuentas) y el punto
+ *    decimal queda fijo. Si la medida no cabe, la pantalla muestra sólo un «1» a la izquierda: hay que
+ *    subir de escala. En una escala demasiado alta se pierden cifras. La pantalla no muestra unidades:
+ *    se leen en el selector.
+ *  - En V es una resistencia de 10 MΩ entre las puntas (casi no perturba).
+ *  - Con la punta roja en mA es una derivación de 100 Ω, 10 Ω o 1 Ω según la escala (2m, 20m, 200m) y en
+ *    10A de 0,01 Ω, SEA CUAL SEA el selector: para medir corriente hay que abrir el circuito y cerrarlo con
+ *    el multímetro (en serie). Puesto en paralelo con una fuente, la corriente se dispara y se funde su
+ *    fusible (200 mA o 10 A).
+ *  - En Ω aplica una pequeña tensión de prueba y calcula R: sólo es correcto con el circuito sin tensión.
+ *  - En ▷|•))) muestra la caída de un diodo en mV y pita si hay continuidad.
+ *
+ * Las funciones dmmModel y dmmReading son puras (se prueban en tests/circuit_validation.mjs).
+ * Forma parte del modo realista del espacio de circuitos (FEATURES.realLab).
+ * ============================================================================
+ */
+
+const DMM_RIN = 1e7; // Ω: resistencia de entrada en voltios
+const DMM_SHUNT_MA = [100, 10, 1]; // Ω: derivación del borne mA en las escalas 2m, 20m y 200m
+const DMM_SHUNT_A = 0.01; // Ω: derivación del borne 10A
+const DMM_FUSE = { ma: 0.2, a: 10 }; // A: fusibles de esos bornes
+const OHM_TEST = { Vt: 1, Rs: 1000 }; // óhmetro: fuente de prueba de 1 V con 1 kΩ en serie
+const DIODE_TEST = { Vt: 3, Rs: 2700 }; // prueba de diodo: ~1 mA
+const DMM_BEEP_OHM = 30; // Ω: por debajo pita la continuidad
+const DMM_COUNTS = 1999; // 3½ dígitos
+
+/**
+ * Escalas de cada función, en el orden del selector: rótulo, factor de pantalla k (valor mostrado = SI·k)
+ * y decimales fijos. Fuera de escala si |SI·k|·10^dec > 1999 cuentas.
+ */
+const DMM_RANGES = {
+  V: [{ label: "200m", k: 1e3, dec: 1, unit: "mV" }, { label: "2", k: 1, dec: 3, unit: "V" }, { label: "20", k: 1, dec: 2, unit: "V" }, { label: "200", k: 1, dec: 1, unit: "V" }, { label: "600", k: 1, dec: 0, unit: "V" }],
+  A: [{ label: "2m", k: 1e3, dec: 3, unit: "mA" }, { label: "20m", k: 1e3, dec: 2, unit: "mA" }, { label: "200m", k: 1e3, dec: 1, unit: "mA" }, { label: "10A", k: 1, dec: 2, unit: "A" }],
+  ohm: [{ label: "200", k: 1, dec: 1, unit: "Ω" }, { label: "2k", k: 1e-3, dec: 3, unit: "kΩ" }, { label: "20k", k: 1e-3, dec: 2, unit: "kΩ" }, { label: "200k", k: 1e-3, dec: 1, unit: "kΩ" }, { label: "2M", k: 1e-6, dec: 3, unit: "MΩ" }],
+  diode: [{ label: "▷|•)))", k: 1e3, dec: 0, unit: "mV" }]
+};
+/** Escala con la que se empieza en cada función (si el estado guardado no trae una válida) */
+const DMM_DEFAULT_RANGE = { V: 2, A: 2, ohm: 1, diode: 0 };
+
+/**
+ * Posiciones del selector en el sentido de las agujas del reloj, empezando por OFF arriba:
+ * [función, índice de escala]. Ángulo de cada una = i·360/n.
+ */
+const DMM_POSITIONS = [["off", 0]]
+  .concat([4, 3, 2, 1, 0].map((i) => ["V", i]))
+  .concat([0, 1, 2, 3].map((i) => ["A", i]))
+  .concat([["diode", 0]])
+  .concat([4, 3, 2, 1, 0].map((i) => ["ohm", i]));
+const DMM_GROUPS = [["V", "V⎓"], ["A", "A⎓"], ["ohm", "Ω"]];
+const DMM_JACKS = [["a", "10A"], ["ma", "mA"], ["com", "COM"], ["v", "VΩ"]];
+
+function dmmDefaults() {
+  return { on: false, dial: "V", range: DMM_DEFAULT_RANGE.V, jack: "v", hold: false, fuseMA: true, fuseA: true, red: null, black: null };
+}
+
+/** Índice de la posición actual del selector */
+function dmmPosition(d) {
+  const i = DMM_POSITIONS.findIndex(([f, r]) => f === d.dial && (f === "off" || r === d.range));
+  return i < 0 ? 0 : i;
+}
+
+/**
+ * Lo que el multímetro es para el circuito entre la punta roja (a) y la negra (b):
+ * { g, E } (conductancia con fuente: I(a→b) = g·(V − E)) o null si no conduce.
+ */
+function dmmModel(d) {
+  if (!d || !d.on) return null;
+  if (d.jack === "ma") {
+    if (!d.fuseMA) return null;
+    // En una escala de mA, su derivación; en cualquier otra posición, la más baja (1 Ω)
+    const R = d.dial === "A" && d.range < 3 ? DMM_SHUNT_MA[d.range] : DMM_SHUNT_MA[2];
+    return { g: 1 / R, E: 0 };
+  }
+  if (d.jack === "a") return d.fuseA ? { g: 1 / DMM_SHUNT_A, E: 0 } : null;
+  if (d.dial === "V") return { g: 1 / DMM_RIN, E: 0 };
+  if (d.dial === "ohm") return { g: 1 / OHM_TEST.Rs, E: OHM_TEST.Vt };
+  if (d.dial === "diode") return { g: 1 / DIODE_TEST.Rs, E: DIODE_TEST.Vt };
+  return null;
+}
+
+/**
+ * Lectura del multímetro a partir del resultado de su elemento (r = { V, I } o null si las puntas no tocan
+ * el circuito). Devuelve { si (valor en unidades SI, ±Infinity = fuera de escala), text (lo que muestra la
+ * pantalla: «1» solo = fuera de escala), unit (la de la escala), over, beep }.
+ */
+function dmmReading(d, r) {
+  const list = d && DMM_RANGES[d.dial];
+  if (!d || !d.on || !list) return { si: NaN, text: "", unit: "", over: false, beep: false };
+  const rg = list[Math.max(0, Math.min(list.length - 1, d.range | 0))];
+  const V = r ? r.V : 0, I = r ? r.I : 0;
+  let si = 0, beep = false;
+  switch (d.dial) {
+    case "V": si = V; break;
+    case "A":
+      // 10A sólo mide con la punta roja en 10A; las escalas de mA, con la punta roja en mA
+      si = r && (d.range === 3 ? d.jack === "a" && d.fuseA : d.jack === "ma" && d.fuseMA) ? I : 0;
+      break;
+    case "ohm":
+      if (d.jack !== "v" || !r || V >= OHM_TEST.Vt * (1 - 1e-9)) si = Infinity;
+      else si = (OHM_TEST.Rs * V) / (OHM_TEST.Vt - V);
+      break;
+    case "diode":
+      si = d.jack !== "v" || !r || V > 2 ? Infinity : V;
+      beep = isFinite(si) && si >= 0 && (DIODE_TEST.Rs * si) / (DIODE_TEST.Vt - si) < DMM_BEEP_OHM;
+      break;
+  }
+  const counts = isFinite(si) ? Math.round(Math.abs(si) * rg.k * 10 ** rg.dec) : Infinity;
+  const over = counts > DMM_COUNTS;
+  let text;
+  if (over) text = si < 0 && isFinite(si) ? "-1" : "1"; // un «1» solo a la izquierda: fuera de escala
+  else {
+    text = ((Math.sign(si) * counts) / 10 ** rg.dec).toFixed(rg.dec);
+    if (/^-0\.?0*$/.test(text)) text = text.slice(1);
+  }
+  return { si: over ? (si < 0 ? -Infinity : Infinity) : si, text, unit: rg.unit, over, beep };
+}
+
+/* ------------------------------------------------------------------ interfaz */
+const dTr = (s) => (typeof I18N !== "undefined" ? I18N.t(s) : s);
+const DMM_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="1.5" width="10" height="13" rx="1.5"/><rect x="5" y="3.5" width="6" height="3"/><circle cx="8" cy="10.5" r="2"/><path d="M8 10.5 9.2 9.3"/></svg>';
+const LS_DMM = "lab.dmm";
+
+const dmmEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+/** Posición sobre la esfera del selector: ángulo (0 = arriba, sentido horario) y radio en % del cuadro */
+const dialXY = (deg, r) => `left:${(50 + Math.sin((deg * Math.PI) / 180) * r).toFixed(1)}%;top:${(50 - Math.cos((deg * Math.PI) / 180) * r).toFixed(1)}%`;
+function posTitle(f, r) {
+  if (f === "off") return "Apagado";
+  if (f === "diode") return "Prueba de diodo (caída en mV) y continuidad (pita)";
+  const rg = DMM_RANGES[f][r];
+  // La escala de 600 V muestra hasta 1999 cuentas, pero el aparato sólo admite 600 V
+  const max = f === "V" && rg.label === "600" ? "600 V" : `${(DMM_COUNTS / 10 ** rg.dec).toFixed(rg.dec)} ${rg.unit}`;
+  if (f === "V") return `Voltaje continuo: hasta ${max}`;
+  if (f === "ohm") return `Resistencia: hasta ${max}`;
+  return r === 3 ? `Corriente: hasta ${max} (punta roja en 10A)` : `Corriente: hasta ${max} (punta roja en mA)`;
+}
+
+class CircuitDMM {
+  constructor(ws) {
+    this.ws = ws;
+    this.d = dmmDefaults();
+    this.reading = dmmReading(this.d, null);
+    this.result = null;
+    try {
+      const raw = JSON.parse(localStorage.getItem(LS_DMM) || "null");
+      if (raw && typeof raw === "object") this.load(raw);
+    } catch (e) { /* sin almacenamiento */ }
+    this.build();
+    this.sync();
+  }
+
+  static icon() { return DMM_ICON; }
+
+  /** Copia validada de un estado guardado */
+  load(raw) {
+    const d = dmmDefaults();
+    const pt = (p) => (p && isFinite(p.x) && isFinite(p.y) && Math.abs(p.x) < 1e5 && Math.abs(p.y) < 1e5 ? { x: +p.x, y: +p.y } : null);
+    d.on = !!raw.on;
+    let dial = raw.dial === "mA" ? "A" : raw.dial; // estados guardados de la versión con escala automática
+    if (dial === "off" || DMM_RANGES[dial]) d.dial = dial;
+    const list = DMM_RANGES[d.dial];
+    const rr = Math.round(+raw.range);
+    d.range = list && isFinite(rr) && rr >= 0 && rr < list.length ? rr : raw.dial === "mA" ? 2 : DMM_DEFAULT_RANGE[d.dial] || 0;
+    if (["v", "ma", "a"].includes(raw.jack)) d.jack = raw.jack;
+    d.fuseMA = raw.fuseMA !== false;
+    d.fuseA = raw.fuseA !== false;
+    d.red = pt(raw.red);
+    d.black = pt(raw.black);
+    this.d = d;
+  }
+
+  /** Gira el selector a una posición (índice de DMM_POSITIONS) */
+  turnTo(i) {
+    const n = DMM_POSITIONS.length;
+    const [f, r] = DMM_POSITIONS[((i % n) + n) % n];
+    this.d.dial = f;
+    this.d.range = r;
+    this.d.hold = false;
+    this.changed();
+  }
+
+  persist() {
+    try { localStorage.setItem(LS_DMM, JSON.stringify(this.d)); } catch (e) { /* sin almacenamiento */ }
+  }
+
+  build() {
+    const p = document.createElement("aside");
+    p.className = "hud-panel cw-panel cw-dmm is-hidden";
+    p.id = "cw-dmm";
+    p.setAttribute("aria-label", "Multímetro");
+    p.innerHTML = `
+      <div class="panel-header cw-panel-header"><div class="panel-header-left"><span class="panel-bubble" title="Multímetro — toca para abrir">${DMM_ICON}</span><span class="panel-header-title">MULTÍMETRO</span></div>
+        <div class="panel-header-right"><button type="button" class="panel-ctrl-btn" data-min="cw-dmm" title="Minimizar / Expandir">—</button><button type="button" class="panel-ctrl-btn" data-close="cw-dmm" title="Quitar el multímetro">✕</button></div></div>
+      <div class="panel-body dmm-body">
+        <div class="dmm-lcd" aria-live="polite"><div class="dmm-flags"><span id="dmm-f-hold">HOLD</span><span id="dmm-f-beep">•)))</span></div>
+          <div class="dmm-val"><span id="dmm-val"></span></div></div>
+        <div class="dmm-keys"><button type="button" class="dmm-key" id="dmm-hold" title="Congela la lectura en la pantalla">HOLD</button></div>
+        <div class="dmm-dial" id="dmm-dial">
+          ${DMM_GROUPS.map(([f, lbl]) => { const idx = DMM_POSITIONS.map(([g], i) => (g === f ? i : -1)).filter((i) => i >= 0); const a = ((idx[0] + idx[idx.length - 1]) / 2) * (360 / DMM_POSITIONS.length); return `<span class="dmm-group dmm-group-${f}" style="${dialXY(a, 47)}">${lbl}</span>`; }).join("")}
+          ${DMM_POSITIONS.map(([f, r], i) => { const a = i * (360 / DMM_POSITIONS.length); const lbl = f === "off" ? "OFF" : DMM_RANGES[f][r].label; return `<button type="button" class="dmm-pos dmm-pos-${f}" data-pos="${i}" style="${dialXY(a, 35)}" title="${dmmEsc(posTitle(f, r))}">${lbl}</button>`; }).join("")}
+          <button type="button" class="dmm-knob" id="dmm-knob" title="Girar el selector (Mayús: al revés)"><span class="dmm-pointer" id="dmm-pointer"></span></button>
+        </div>
+        <div class="dmm-jacks">${DMM_JACKS.map(([id, lbl]) => `<button type="button" class="dmm-jack${id === "com" ? " is-com" : ""}" data-jack="${id}" title="${id === "com" ? "COM: punta negra (común)" : id === "v" ? "VΩ: punta roja para voltaje, resistencia y diodos" : id === "ma" ? "mA: punta roja para corrientes pequeñas (fusible de 200 mA)" : "10A: punta roja para corrientes grandes (fusible de 10 A)"}"><span class="dmm-hole"></span><span>${lbl}</span></button>`).join("")}</div>
+        <button type="button" class="schematic-btn btn-clear-full dmm-fuses is-hidden" id="dmm-fuses">Cambiar fusible</button>
+        <p class="cw-help">Voltaje: puntas en paralelo. Corriente: en serie, roja en mA o 10A. Resistencia: sin tensión. Si sólo sale un «1», sube de escala.</p>
+      </div>`;
+    this.ws.root.appendChild(p);
+    this.panel = p;
+    const $ = (id) => p.querySelector("#" + id);
+    this.$ = $;
+    $("dmm-dial").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pos]");
+      if (b) { this.turnTo(+b.dataset.pos); return; }
+      // La perilla: cada toque, una posición en el sentido de las agujas (con Mayús, al revés)
+      if (e.target.closest("#dmm-knob")) this.turnTo(dmmPosition(this.d) + (e.shiftKey ? -1 : 1));
+    });
+    $("dmm-dial").addEventListener("wheel", (e) => {
+      e.preventDefault();
+      this.turnTo(dmmPosition(this.d) + (e.deltaY > 0 ? 1 : -1));
+    }, { passive: false });
+    p.querySelector(".dmm-jacks").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-jack]");
+      if (!b || b.dataset.jack === "com") return;
+      this.d.jack = b.dataset.jack;
+      this.changed();
+    });
+    $("dmm-hold").addEventListener("click", () => { this.d.hold = !this.d.hold; this.sync(); });
+    $("dmm-fuses").addEventListener("click", () => { this.d.fuseMA = true; this.d.fuseA = true; this.changed(); });
+  }
+
+  get visible() { return this.d.on; }
+
+  show() {
+    if (!this.d.on) {
+      this.d.on = true;
+      // Puntas sueltas, a la derecha del multímetro
+      if (!this.d.red || !this.d.black) {
+        const c = this.ws.viewCenter();
+        this.d.red = { x: c.x - 1.6, y: c.y + 2.4 };
+        this.d.black = { x: c.x - 2.6, y: c.y + 2.9 };
+      }
+    }
+    this.panel.classList.remove("is-hidden", "is-minimized");
+    this.changed();
+  }
+
+  hide() {
+    this.d.on = false;
+    this.panel.classList.add("is-hidden");
+    this.stopBeep();
+    this.changed();
+  }
+
+  /** Cambió el selector, un borne o una punta: recalcular */
+  changed() {
+    this.persist();
+    this.ws.solve();
+    this.ws.render();
+  }
+
+  /* --------------------------------------------------------- en el circuito */
+  /** Elemento del multímetro para el motor, o [] si las puntas no tocan dos puntos del circuito */
+  elements(probeNode) {
+    const d = this.d;
+    if (!d.on || !d.red || !d.black) return [];
+    const a = probeNode(d.red), b = probeNode(d.black);
+    const m = dmmModel(d);
+    if (!a || !b || !m || (a.x === b.x && a.y === b.y)) return [];
+    return [{ id: "__dmm", type: "norton", a, b, g: m.g, E: m.E }];
+  }
+
+  /** Tras resolver: lectura y fusibles. Devuelve un aviso si se fundió alguno (hay que volver a resolver) */
+  afterSolve(sol) {
+    const r = sol && sol.results ? sol.results.get("__dmm") || null : null;
+    this.result = r;
+    let msg = null;
+    if (r && this.d.on) {
+      if (this.d.jack === "ma" && this.d.fuseMA && Math.abs(r.I) > DMM_FUSE.ma) { this.d.fuseMA = false; msg = "¡Se fundió el fusible de 200 mA del multímetro! Con la punta roja en mA es casi un cable: nunca lo pongas en paralelo con una fuente."; }
+      if (this.d.jack === "a" && this.d.fuseA && Math.abs(r.I) > DMM_FUSE.a) { this.d.fuseA = false; msg = "¡Se fundió el fusible de 10 A del multímetro! Con la punta roja en 10A es casi un cable: nunca lo pongas en paralelo con una fuente."; }
+      if (msg) this.persist();
+    }
+    if (!this.d.hold || msg) this.reading = dmmReading(this.d, r);
+    this.sync();
+    return msg;
+  }
+
+  /** Valor numérico de la lectura (para la tabla de datos) */
+  value() {
+    const v = this.reading.si;
+    return isFinite(v) ? v : undefined;
+  }
+
+  unitLabel() {
+    return { V: "V", A: "A", ohm: "Ω", diode: "V", off: "" }[this.d.dial] || "";
+  }
+
+  sync() {
+    const d = this.d, $ = this.$;
+    this.panel.classList.toggle("is-hidden", !d.on);
+    this.panel.classList.toggle("is-off", d.dial === "off");
+    $("dmm-val").textContent = this.reading.text;
+    // Fuera de escala: el «1» va pegado a la izquierda, como en la pantalla de uno real
+    $("dmm-val").parentElement.classList.toggle("is-over", !!this.reading.over);
+    $("dmm-f-hold").classList.toggle("on", d.hold && d.dial !== "off");
+    $("dmm-fuses").classList.toggle("is-hidden", d.fuseMA && d.fuseA);
+    const pos = dmmPosition(d);
+    $("dmm-pointer").parentElement.style.transform = `rotate(${pos * (360 / DMM_POSITIONS.length)}deg)`;
+    this.panel.querySelectorAll("[data-pos]").forEach((b) => b.classList.toggle("active", +b.dataset.pos === pos));
+    this.panel.querySelectorAll("[data-jack]").forEach((b) => b.classList.toggle("has-red", b.dataset.jack === d.jack));
+    const beep = this.reading.beep && !d.hold;
+    $("dmm-f-beep").classList.toggle("on", d.dial === "diode");
+    const sound = !this.ws.cset || this.ws.cset.sound !== false; // ajuste «Sonido del multímetro»
+    if (beep && d.on && sound) this.startBeep(); else this.stopBeep();
+  }
+
+  /* Pitido de continuidad (WebAudio) */
+  startBeep() {
+    if (this._osc) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this._ac = this._ac || new AC();
+      const o = this._ac.createOscillator(), g = this._ac.createGain();
+      o.frequency.value = 2700;
+      g.gain.value = 0.03;
+      o.connect(g).connect(this._ac.destination);
+      o.start();
+      this._osc = o;
+    } catch (e) { /* sin audio */ }
+  }
+
+  stopBeep() {
+    if (!this._osc) return;
+    try { this._osc.stop(); } catch (e) { /* ya parado */ }
+    this._osc = null;
+  }
+
+  /* -------------------------------------------------------------- puntas */
+  /** Origen de cada cable en la pantalla: su borne (o la burbuja si está minimizado) */
+  jackScreen(which) {
+    const min = this.panel.classList.contains("is-minimized");
+    const el = min ? this.panel.querySelector(".panel-bubble") : this.panel.querySelector(`[data-jack="${which === "black" ? "com" : this.d.jack}"] .dmm-hole`);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (!r.width) return null;
+    // En coordenadas del lienzo (el espacio puede estar apartado de la cámara del teléfono)
+    const cv = this.ws.root.querySelector(".cw-canvas");
+    const o = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
+    return { x: r.left + r.width / 2 - o.left, y: r.top + r.height / 2 - o.top };
+  }
+
+  /** Punta (y mango) bajo el puntero, en coordenadas de pantalla */
+  hitProbe(s, toScreen) {
+    if (!this.d.on) return null;
+    let best = null, bd = 16;
+    for (const which of ["red", "black"]) {
+      const p = this.d[which];
+      if (!p) continue;
+      const geo = this.probeGeometry(which, toScreen);
+      if (!geo) continue;
+      // Distancia al segmento punta–mango
+      const { T, H } = geo;
+      const vx = H.x - T.x, vy = H.y - T.y, L2 = vx * vx + vy * vy || 1;
+      const t = Math.max(0, Math.min(1, ((s.x - T.x) * vx + (s.y - T.y) * vy) / L2));
+      const dd = Math.hypot(s.x - (T.x + vx * t), s.y - (T.y + vy * t));
+      if (dd < bd) { bd = dd; best = which; }
+    }
+    return best;
+  }
+
+  probeGeometry(which, toScreen) {
+    const p = this.d[which];
+    if (!p) return null;
+    const T = toScreen(p);
+    const O = this.jackScreen(which) || { x: T.x - 60, y: T.y + 120 };
+    let ux = O.x - T.x, uy = O.y - T.y;
+    const L = Math.hypot(ux, uy) || 1;
+    ux /= L; uy /= L;
+    // La punta apunta un poco hacia abajo para que se vea el mango
+    const bx = ux * 0.6 - 0.25, by = uy * 0.6 + 0.75;
+    const bl = Math.hypot(bx, by) || 1;
+    const u = { x: bx / bl, y: by / bl };
+    const N = { x: T.x + u.x * 7, y: T.y + u.y * 7 };
+    const H = { x: T.x + u.x * 36, y: T.y + u.y * 36 };
+    return { T, N, H, O, u };
+  }
+
+  /** Cables y puntas, en coordenadas de pantalla (encima del circuito) */
+  drawProbes(ctx, toScreen, attached) {
+    if (!this.d.on) return;
+    for (const which of ["black", "red"]) {
+      const geo = this.probeGeometry(which, toScreen);
+      if (!geo) continue;
+      const { T, N, H, O, u } = geo;
+      const col = which === "red" ? "#c62828" : "#1b1b1b";
+      // Cable con caída
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(H.x, H.y);
+      const sag = Math.min(120, Math.hypot(O.x - H.x, O.y - H.y) * 0.35);
+      ctx.bezierCurveTo(H.x + u.x * 40, H.y + u.y * 40 + sag, O.x, O.y + sag, O.x, O.y);
+      ctx.stroke();
+      // Aguja metálica
+      ctx.strokeStyle = "#8a8a8a";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(T.x, T.y); ctx.lineTo(N.x, N.y); ctx.stroke();
+      // Mango
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(N.x + u.x * 3, N.y + u.y * 3); ctx.lineTo(H.x, H.y); ctx.stroke();
+      ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.moveTo(N.x + u.x * 2, N.y + u.y * 2); ctx.lineTo(N.x + u.x * 4, N.y + u.y * 4); ctx.stroke();
+      // Contacto: un anillo verde si toca un punto del circuito
+      if (attached(which)) {
+        ctx.strokeStyle = "#2e7d32";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(T.x, T.y, 5.5, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
   }
 }
 
@@ -20308,6 +21118,8 @@ class CircuitTour {
 
 
 
+
+
 const GRID = 40; // px de mundo por celda de la cuadrícula
 const MAX_ELEMENTS = 2000;
 
@@ -20324,14 +21136,49 @@ const C_TOOLS = [
 ];
 const C_DEFAULTS = {
   wire: {}, battery: { emf: 6, r: 0 }, resistor: { R: 10 }, bulb: { R: 10, Pnom: 3.6 }, switch: { closed: true }, ammeter: {}, voltmeter: {},
-  diode: { Vf: 0.7 }, led: { color: "red" }, capacitor: { C: 0.5 }, ohmmeter: {}
+  diode: { Vf: 0.7 }, led: { color: "red" }, capacitor: { C: 0.5 }, ohmmeter: {},
+  psu: { Vset: 12, Ilim: 1 }, fuse: { rating: 1 }
 };
-const C_PREFIX = { battery: "ε", resistor: "R", bulb: "L", switch: "S", ammeter: "A", voltmeter: "V", wire: "", diode: "D", led: "LED", capacitor: "C", ohmmeter: "Ω" };
+// Modo realista (FEATURES.realLab): propiedades extra de los componentes
+const REAL_LAB = !(typeof FEATURES !== "undefined" && FEATURES.realLab === false);
+// Sin el modo realista no se ofrecen sus experimentos (usan la fuente, el fusible y el multímetro)
+const C_EXPERIMENTS = CIRCUIT_EXPERIMENTS.filter((e) => REAL_LAB || !e.real);
+Object.assign(C_DEFAULTS.resistor, { tol: 0.05, Pmax: 25 });
+Object.assign(C_DEFAULTS.battery, { cap: 2, soc: 1 });
+const LS_REAL = "lab.circuitReal";
+/** Ajustes propios del espacio de circuitos (ventana «Ajustes» de su barra superior) */
+const LS_CSET = "lab.circuitSettings";
+const C_SET_DEFAULTS = { continuous: true, flow: true, labels: true, grid: true, decimals: 3, sound: true };
+let cwDecimals = 3; // cifras decimales de las mediciones (tabla, lecturas e inspector)
+/** Serie E12 de valores comerciales de 1 Ω a 1 MΩ */
+const E12 = (() => {
+  const base = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+  const out = [];
+  for (let d = 0; d <= 5; d++) for (const b of base) out.push(+(b * Math.pow(10, d)).toPrecision(2));
+  out.push(1e6);
+  return out;
+})();
+const nearestE12 = (R) => E12.reduce((best, v) => (Math.abs(Math.log(v / R)) < Math.abs(Math.log(best / R)) ? v : best), E12[0]);
+/** Código de colores (4 bandas): dígitos, multiplicador y tolerancia */
+const BAND_COLORS = ["#111111", "#7b3f00", "#d32f2f", "#f57c00", "#fbc02d", "#388e3c", "#1565c0", "#7b1fa2", "#9e9e9e", "#ffffff"];
+const BAND_NAMES = ["negro", "marrón", "rojo", "naranja", "amarillo", "verde", "azul", "violeta", "gris", "blanco"];
+const TOL_BANDS = { 0.01: ["#7b3f00", "marrón"], 0.02: ["#d32f2f", "rojo"], 0.05: ["#c9a227", "oro"], 0.1: ["#b0b0b0", "plata"] };
+function colorBands(R) {
+  if (!(R > 0)) return null;
+  let exp = Math.floor(Math.log10(R)) - 1;
+  let two = Math.round(R / Math.pow(10, exp));
+  if (two >= 100) { two = Math.round(two / 10); exp++; }
+  if (exp < -2 || exp > 9) return null;
+  const d1 = Math.floor(two / 10), d2 = two % 10;
+  const mult = exp === -1 ? ["#c9a227", "oro"] : exp === -2 ? ["#b0b0b0", "plata"] : [BAND_COLORS[exp], BAND_NAMES[exp]];
+  return [[BAND_COLORS[d1], BAND_NAMES[d1]], [BAND_COLORS[d2], BAND_NAMES[d2]], mult];
+}
+const C_PREFIX = { battery: "ε", resistor: "R", bulb: "L", switch: "S", ammeter: "A", voltmeter: "V", wire: "", diode: "D", led: "LED", capacitor: "C", ohmmeter: "Ω", psu: "F", fuse: "FU" };
 const C_TYPE_NAME = {
   wire: "Cable", battery: "Pila", resistor: "Resistencia", bulb: "Bombilla", switch: "Interruptor", ammeter: "Amperímetro", voltmeter: "Voltímetro",
-  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro"
+  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro", psu: "Fuente", fuse: "Fusible"
 };
-const C_ORDER = ["battery", "resistor", "bulb", "diode", "led", "capacitor", "switch", "ammeter", "voltmeter", "ohmmeter", "wire"];
+const C_ORDER = ["psu", "battery", "resistor", "bulb", "diode", "led", "capacitor", "switch", "fuse", "ammeter", "voltmeter", "ohmmeter", "wire"];
 const LED_IMAX = 0.05; // A: por encima, un LED real se fundiría (se avisa)
 const LED_INOM = 0.02; // A: brillo máximo
 const LED_COLOR_NAME = { red: "Rojo", yellow: "Amarillo", green: "Verde", blue: "Azul" };
@@ -20340,6 +21187,7 @@ const LED_COLOR_NAME = { red: "Rojo", yellow: "Amarillo", green: "Verde", blue: 
 const C_MENU = [
   { title: "Fuentes y cargas", items: [
     ["battery", "Pila", "fem ε y resistencia interna r"],
+    ...(REAL_LAB ? [["psu", "Fuente de laboratorio", "voltaje y límite de corriente"]] : []),
     ["resistor", "Resistencia", "conductor óhmico: V = I·R"],
     ["bulb", "Bombilla", "brilla según la potencia"]
   ] },
@@ -20349,12 +21197,14 @@ const C_MENU = [
   ] },
   { title: "Almacenamiento y control", items: [
     ["capacitor", "Condensador", "se carga y se descarga (RC)"],
-    ["switch", "Interruptor", "abre o cierra el circuito"]
+    ["switch", "Interruptor", "abre o cierra el circuito"],
+    ...(REAL_LAB ? [["fuse", "Fusible", "se funde si pasa demasiada corriente"]] : [])
   ] },
   { title: "Medidores", items: [
     ["ammeter", "Amperímetro", "corriente, en serie"],
     ["voltmeter", "Voltímetro", "voltaje, en paralelo"],
-    ["ohmmeter", "Óhmetro", "resistencia, sin tensión"]
+    ["ohmmeter", "Óhmetro", "resistencia, sin tensión"],
+    ...(REAL_LAB ? [["dmm", "Multímetro", "V, A, Ω y diodos, con puntas"]] : [])
   ] }
 ];
 const C_MENU_TITLE = {
@@ -20367,7 +21217,10 @@ const C_MENU_TITLE = {
   switch: "Interruptor: con «Seleccionar», tócalo para abrirlo o cerrarlo",
   ammeter: "Amperímetro: se conecta en serie y mide la corriente",
   voltmeter: "Voltímetro: se conecta en paralelo y mide la diferencia de potencial",
-  ohmmeter: "Óhmetro: mide la resistencia entre sus bornes, con las pilas apagadas (como uno real)"
+  ohmmeter: "Óhmetro: mide la resistencia entre sus bornes, con las pilas apagadas (como uno real)",
+  psu: "Fuente de laboratorio: fija el voltaje y la corriente máxima; si el circuito pide más, limita la corriente (CC)",
+  fuse: "Fusible: se funde y abre el circuito si la corriente supera su valor nominal",
+  dmm: "Multímetro digital: selector, bornes y dos puntas que se arrastran al circuito"
 };
 
 /** Iconos de la paleta (SVG en línea con el trazo de la interfaz) */
@@ -20385,10 +21238,17 @@ const C_ICONS = {
   led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2M12.3 2.5H14v1.7"/>',
   capacitor: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
   add: '<path d="M8 3v10M3 8h10"/>',
+  psu: '<rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M4 6h5M11.5 5.5v2M10.5 6.5h2M4 10.5h1.5M10.5 10.5h2"/>',
+  fuse: '<path d="M1 8h3M12 8h3"/><rect x="4" y="5.5" width="8" height="5"/><path d="M4 8h8"/>',
+  dmm: '<rect x="3" y="1.5" width="10" height="13" rx="1.5"/><rect x="5" y="3.5" width="6" height="3"/><circle cx="8" cy="10.5" r="2"/><path d="M8 10.5 9.2 9.3"/>',
+  real: '<path d="M1 8h2.5M12.5 8H15"/><rect x="3.5" y="5" width="9" height="6" rx="2.5"/><path d="M6.2 5v6M8.4 5v6M10.6 5v6"/>',
   delete: '<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'
 };
 /** Iconos de la barra superior y del selector de espacio */
 const CW_UI_ICONS = {
+  gear: '<path d="M13.05 6.75 14.93 7.01v1.98l-1.88.26-.6 1.43 1.15 1.52-1.4 1.4-1.52-1.15-1.43.6-.26 1.88H7.01l-.26-1.88-1.43-.6-1.52 1.15-1.4-1.4 1.15-1.52-.6-1.43-1.88-.26V7.01l1.88-.26.6-1.43L2.4 3.8l1.4-1.4 1.52 1.15 1.43-.6.26-1.88h1.98l.26 1.88 1.43.6L12.2 2.4l1.4 1.4-1.15 1.52z"/><circle cx="8" cy="8" r="2.2"/>',
+  // Modo realista: una resistencia de verdad, con sus bandas de colores
+  real: '<path d="M1 8h2.5M12.5 8H15"/><rect x="3.5" y="5" width="9" height="6" rx="2.5"/><path d="M6.2 5v6M8.4 5v6M10.6 5v6"/>',
   flask: '<path d="M6 2.5h4M7 2.5v4L3.6 12.6a1 1 0 0 0 .9 1.4h7a1 1 0 0 0 .9-1.4L9 6.5v-4M5 10h6"/>',
   save: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 12v1.5h11V12"/>',
   open: '<path d="M2 4h4l1.3 1.5H14V13H2z"/>',
@@ -20413,7 +21273,7 @@ const svgIcon = (id) => `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"
 const bubbleIcon = (k) => `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${k === "table" ? '<rect x="2" y="3" width="12" height="10"/><path d="M2 6.5h12M6 3v10"/>' : '<path d="M3 2.5h7.5L13 5v8.5H3z"/><path d="M5.5 7h5M5.5 9.5h5"/>'}</svg>`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const tr = (s) => (typeof I18N !== "undefined" ? I18N.t(s) : s);
-const fmtNum = (v, dec = 3) => (v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) < 0.5 * Math.pow(10, -dec) ? 0 : v).toFixed(dec).replace(/^-/, "−"));
+const fmtNum = (v, dec = cwDecimals) => (v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) < 0.5 * Math.pow(10, -dec) ? 0 : v).toFixed(dec).replace(/^-/, "−"));
 const samePt = (p, q) => p.x === q.x && p.y === q.y;
 
 let C_ID = 0;
@@ -20439,6 +21299,15 @@ function sanitizeElements(raw) {
     if ("Vf" in d) e.Vf = num(r.Vf, 0, 5, d.Vf);
     if ("color" in d) e.color = LED_VF[r.color] !== undefined ? r.color : d.color;
     if ("C" in d) e.C = num(r.C, 1e-6, 100, d.C);
+    if ("tol" in d) e.tol = [0.01, 0.02, 0.05, 0.1].includes(r.tol) ? r.tol : d.tol;
+    if ("Pmax" in d) e.Pmax = num(r.Pmax, 0.05, 1000, d.Pmax);
+    if (r.type === "resistor") e.dev = num(r.dev, -1, 1, Math.random() * 2 - 1);
+    if ("cap" in d) e.cap = num(r.cap, 0.001, 100, d.cap);
+    if ("soc" in d) e.soc = num(r.soc, 0, 1, d.soc);
+    if ("Vset" in d) e.Vset = num(r.Vset, 0, 60, d.Vset);
+    if ("Ilim" in d) e.Ilim = num(r.Ilim, 0.001, 20, d.Ilim);
+    if ("rating" in d) e.rating = num(r.rating, 0.01, 100, d.rating);
+    if (r.blown === true && ["resistor", "bulb", "led", "diode", "fuse"].includes(r.type)) e.blown = true;
     els.push(e);
   }
   return els;
@@ -20472,12 +21341,19 @@ class CircuitWorkspace {
     this.drag = null;
     this.pointers = new Map();
     this._lastFrame = 0;
+    this.cset = Object.assign({}, C_SET_DEFAULTS);
+    try { const raw = JSON.parse(lsGet(LS_CSET) || "{}"); if (raw && typeof raw === "object") for (const k of Object.keys(C_SET_DEFAULTS)) if (typeof raw[k] === typeof C_SET_DEFAULTS[k]) this.cset[k] = raw[k]; } catch (e) { /* ajustes dañados: los de fábrica */ }
+    if (![2, 3, 4].includes(this.cset.decimals)) this.cset.decimals = 3;
+    cwDecimals = this.cset.decimals;
     this.buildDOM();
     this.data = new CircuitData(this); // tabla de datos y gráfica X–Y
     this.tour = new CircuitTour(this); // tutorial interactivo
+    this.real = REAL_LAB && lsGet(LS_REAL) === "1"; // modo realista
+    this.dmm = REAL_LAB ? new CircuitDMM(this) : null; // multímetro con puntas
     this.bindEvents();
     this.injectEntryPoints();
     this.restoreSaved();
+    this.syncReal();
     this.$("cw-pot").setAttribute("aria-pressed", String(!!this.showPot));
     this.$("cw-pot").classList.toggle("active", !!this.showPot);
     this.solve();
@@ -20493,7 +21369,7 @@ class CircuitWorkspace {
     try {
       const d = JSON.parse(raw);
       this.elements = sanitizeElements(d && d.elements);
-      this.experiment = d && d.experiment ? CIRCUIT_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
+      this.experiment = d && d.experiment ? C_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
       this.showPot = !!(d && d.pot);
     } catch (e) { /* guardado dañado: se empieza vacío */ }
   }
@@ -20520,9 +21396,11 @@ class CircuitWorkspace {
         <button type="button" class="cw-btn" id="cw-redo" title="Rehacer [Ctrl+Y]" aria-label="Rehacer">${uiIcon("redo")}</button>
         <span class="cw-sep"></span>
         <button type="button" class="cw-btn" id="cw-pot" aria-pressed="false" title="Mapa de potencial: colorea los cables según su potencial eléctrico y muestra V en cada tramo [P]" aria-label="Mapa de potencial">${uiIcon("pot")}</button>
+        ${REAL_LAB ? `<button type="button" class="cw-btn" id="cw-real" aria-pressed="false" title="Modo realista: multímetro e instrumentos reales (10 MΩ, 0,1 Ω), resistencias con tolerancia y código de colores, componentes que se queman y pilas que se gastan" aria-label="Modo realista">${uiIcon("real")}</button>` : ""}
         <button type="button" class="cw-btn" id="cw-clear" title="Quitar todos los elementos" aria-label="Limpiar">${uiIcon("clear")}</button>
         <button type="button" class="cw-btn" id="cw-data-btn" aria-pressed="false" title="Tabla de datos y gráfica: registra puntos mientras cambias un valor" aria-label="Datos">${CircuitData.icon()}</button>
         <button type="button" class="cw-btn" id="cw-guide-btn" title="Guía del experimento y teoría vs. medición" aria-label="Guía">${uiIcon("guide")}</button>
+        <button type="button" class="cw-btn" id="cw-settings-btn" aria-pressed="false" title="Ajustes de Circuitos: colocación, dibujo, mediciones, idioma y tema" aria-label="Ajustes">${uiIcon("gear")}</button>
       </div>
       <div class="cw-palette" id="cw-palette" role="toolbar" aria-label="Componentes">
         ${C_TOOLS.filter((t) => t.id === "select" || t.id === "wire").map((t) => `<button type="button" class="cw-tool${t.id === "select" ? " active" : ""}" data-tool="${t.id}" title="${esc(t.title)}">${svgIcon(t.id)}<span>${esc(t.label)}</span></button>`).join("")}
@@ -20552,6 +21430,39 @@ class CircuitWorkspace {
           <div class="panel-header-right"><button type="button" class="panel-ctrl-btn" data-min="cw-guide" title="Minimizar / Expandir">—</button><button type="button" class="panel-ctrl-btn" data-close="cw-guide" title="Cerrar">✕</button></div></div>
         <div class="panel-body guide-body" id="cw-guide-body"></div>
       </aside>
+      <aside class="hud-panel cw-panel cw-settings is-hidden" id="cw-settings" aria-label="Ajustes de Circuitos">
+        <div class="panel-header cw-panel-header"><div class="panel-header-left"><span class="panel-bubble" title="Ajustes — toca para abrir">${uiIcon("gear")}</span><span class="panel-header-title">AJUSTES DE CIRCUITOS</span></div>
+          <div class="panel-header-right"><button type="button" class="panel-ctrl-btn" data-min="cw-settings" title="Minimizar / Expandir">—</button><button type="button" class="panel-ctrl-btn" data-close="cw-settings" title="Cerrar [Esc]">✕</button></div></div>
+        <div class="panel-body rf-body">
+          <section class="rf-section">
+          <div class="rf-head"><span>Colocar componentes</span></div>
+          <label class="st-row" title="Al elegir un componente puedes colocar varios seguidos; Seleccionar o Esc terminan"><span><b>Colocación continua</b><small>Seguir colocando el mismo componente hasta elegir Seleccionar</small></span><input type="checkbox" class="st-switch" data-cset="continuous"></label>
+          </section>
+          <section class="rf-section">
+          <div class="rf-head"><span>Dibujo</span></div>
+          <label class="st-row" title="Sentido convencional: del borne + al − por fuera de la pila"><span><b>Puntos de corriente</b><small>Puntos que avanzan con el sentido y la intensidad de la corriente</small></span><input type="checkbox" class="st-switch" data-cset="flow"></label>
+          <label class="st-row" title="Si los quitas, los valores siguen en el inspector y en Mediciones"><span><b>Valores en el esquema</b><small>Nombre y valor de cada componente junto a él</small></span><input type="checkbox" class="st-switch" data-cset="labels"></label>
+          <label class="st-row" title="Los componentes se siguen colocando sobre la cuadrícula aunque no se vea"><span><b>Cuadrícula</b><small>Puntos de la hoja cuadriculada</small></span><input type="checkbox" class="st-switch" data-cset="grid"></label>
+          </section>
+          <section class="rf-section">
+          <div class="rf-head"><span>Mediciones</span></div>
+          <div class="control-label"><span>Cifras decimales</span></div>
+          <div class="rf-seg rf-seg-3" id="cw-st-dec" role="group" aria-label="Cifras decimales"><button type="button" class="preset-btn" data-dec="2">2</button><button type="button" class="preset-btn" data-dec="3">3</button><button type="button" class="preset-btn" data-dec="4">4</button></div>
+          ${REAL_LAB ? `          <label class="st-row" title="El multímetro pita en ▷|•))) cuando las puntas se tocan a través de un cable"><span><b>Sonido del multímetro</b><small>Pitido de continuidad</small></span><input type="checkbox" class="st-switch" data-cset="sound"></label>
+          <label class="st-row" title="Instrumentos reales, tolerancias, componentes que se queman y pilas que se gastan"><span><b>Modo realista</b><small>Multímetro e instrumentos reales, tolerancias y componentes que se queman</small></span><input type="checkbox" class="st-switch" id="cw-st-real"></label>` : ""}
+          </section>
+          <section class="rf-section">
+          <div class="rf-head"><span>Idioma</span></div>
+          <div class="rf-seg rf-seg-2" id="cw-st-lang" role="group" aria-label="Idioma"><button type="button" class="preset-btn" data-lang="es" lang="es">Español</button><button type="button" class="preset-btn" data-lang="en" lang="en">English</button></div>
+          </section>
+          <section class="rf-section">
+          <div class="rf-head"><span>Tema</span></div>
+          <div class="rf-seg rf-seg-3" id="cw-st-theme" role="group" aria-label="Tema de color"><button type="button" class="preset-btn" data-theme="light" title="Fondo claro">Claro</button><button type="button" class="preset-btn" data-theme="dark" title="Fondo oscuro: descansa la vista y ahorra batería en pantallas OLED">Oscuro</button><button type="button" class="preset-btn" data-theme="auto" title="Igual que el sistema operativo">Sistema</button></div>
+          <p class="cw-help">El idioma y el tema son los mismos en el laboratorio principal.</p>
+          </section>
+          <button type="button" class="schematic-btn btn-clear-full st-reset" id="cw-st-reset" title="Volver a los valores de fábrica de los ajustes de Circuitos">Restablecer ajustes</button>
+        </div>
+      </aside>
       <button type="button" class="cw-paste is-hidden" id="cw-paste" title="Pegar lo copiado en el centro de la vista [Ctrl+V]">${uiIcon("paste")}<span>Pegar</span></button>
       <div class="cw-warning is-hidden" id="cw-warn" role="alert"></div>
       <div class="cw-hint" id="cw-hint"></div>
@@ -20568,7 +21479,7 @@ class CircuitWorkspace {
     const $ = (id) => root.querySelector("#" + id);
     this.$ = $;
     // Menú de experimentos de circuitos
-    $("cw-exp-menu").innerHTML = CIRCUIT_EXPERIMENTS.map((e) => `<button type="button" class="dropdown-item" data-cexp="${e.id}" title="${esc(e.guide.objetivo)}"><span class="item-icon">${esc(e.icon)}</span><span class="item-text">${esc(e.title)}</span></button>`).join("");
+    $("cw-exp-menu").innerHTML = C_EXPERIMENTS.map((e) => `<button type="button" class="dropdown-item" data-cexp="${e.id}" title="${esc(e.guide.objetivo)}"><span class="item-icon">${esc(e.icon)}</span><span class="item-text">${esc(e.title)}</span></button>`).join("");
   }
 
   /** Accesos desde el laboratorio principal: botón en la barra y columna «Circuitos» en Experimentos */
@@ -20607,20 +21518,8 @@ class CircuitWorkspace {
         app.panelMinTop = (left, width) => Math.max(base(left, width), this.switchClearTop(left, width));
       }
     }
-    const menu = document.getElementById("experiments-menu");
-    if (menu && !menu.querySelector(".cw-menu-col")) {
-      const col = document.createElement("div");
-      col.className = "menu-area-column cw-menu-col";
-      col.innerHTML = `<div class="menu-area-title">Circuitos</div><div class="menu-category"><div class="menu-category-title">Corriente continua</div>${CIRCUIT_EXPERIMENTS.map((e) => `<button class="dropdown-item" data-cexp="${e.id}" type="button" title="${esc(e.guide.objetivo)}"><span class="item-icon">${esc(e.icon)}</span><span class="item-text">${esc(e.title)}</span></button>`).join("")}</div>`;
-      menu.appendChild(col);
-      col.querySelectorAll("[data-cexp]").forEach((b) => b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const dd = document.getElementById("dropdown-experiments");
-        if (dd) dd.classList.remove("is-open");
-        this.enter();
-        this.loadExperiment(b.dataset.cexp);
-      }));
-    }
+    // Los experimentos y componentes de circuitos sólo aparecen en su propio espacio (menú «Experimentos» de
+    // Circuitos), no en los menús del laboratorio principal.
   }
 
   /* ------------------------------------------------------- entrar / salir */
@@ -20710,7 +21609,9 @@ class CircuitWorkspace {
     if (!hits()) return;
     sw.classList.remove("is-compact");
     sw.classList.add("is-below");
-    sw.style.top = `${Math.round(t.bottom + 8)}px`;
+    // Dentro del espacio de circuitos, relativo a él (puede estar apartado de la cámara del teléfono)
+    const oy = this.active && sw.parentElement === this.root ? this.root.getBoundingClientRect().top : 0;
+    sw.style.top = `${Math.round(t.bottom + 8 - oy)}px`;
   }
 
   /** Borde superior mínimo para que una ventana en [left, left + width] no quede bajo el selector */
@@ -20737,8 +21638,9 @@ class CircuitWorkspace {
     if (!r.width) return;
     const minTop = this.switchClearTop(r.left, r.width);
     if (minTop && r.top < minTop) {
-      panel.style.left = `${Math.round(r.left)}px`;
-      panel.style.top = `${minTop}px`;
+      const o = this.root.getBoundingClientRect();
+      panel.style.left = `${Math.round(r.left - o.left)}px`;
+      panel.style.top = `${minTop - Math.round(o.top)}px`;
       panel.style.right = "auto";
       panel.style.bottom = "auto";
     }
@@ -20755,12 +21657,15 @@ class CircuitWorkspace {
   bindEvents() {
     const $ = this.$;
     $("cw-pot").addEventListener("click", () => this.togglePot());
+    if ($("cw-real")) $("cw-real").addEventListener("click", () => this.toggleReal());
     $("cw-palette").addEventListener("click", (e) => {
       if (e.target.closest("#cw-add-btn")) { this.toggleAddMenu(); return; }
+      if (e.target.closest('[data-tool="dmm"]')) { this.toggleAddMenu(false); if (this.dmm) this.dmm.show(); return; }
       const b = e.target.closest("[data-tool]");
       if (b) this.setTool(b.dataset.tool);
     });
     document.addEventListener("pointerdown", (e) => { if (!$("cw-add-dd").contains(e.target)) this.toggleAddMenu(false); });
+    window.addEventListener("resize", () => this.fitAddMenu());
     const dd = $("cw-exp-dd");
     $("cw-exp-btn").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -20794,6 +21699,15 @@ class CircuitWorkspace {
       this.renderGuide();
     });
     $("cw-data-btn").addEventListener("click", () => { this.data.toggle(); this.syncDataBtn(); });
+    // Ajustes de Circuitos
+    $("cw-settings-btn").addEventListener("click", () => this.toggleSettings());
+    const st = $("cw-settings");
+    st.querySelectorAll("[data-cset]").forEach((c) => c.addEventListener("change", () => { this.cset[c.dataset.cset] = c.checked; this.saveCset(); }));
+    st.querySelectorAll("#cw-st-dec [data-dec]").forEach((b) => b.addEventListener("click", () => { this.cset.decimals = +b.dataset.dec; this.saveCset(); }));
+    st.querySelectorAll("#cw-st-lang [data-lang]").forEach((b) => b.addEventListener("click", () => { if (typeof I18N !== "undefined") I18N.setLang(b.dataset.lang); this.syncSettings(); }));
+    st.querySelectorAll("#cw-st-theme [data-theme]").forEach((b) => b.addEventListener("click", () => { if (this.app.setTheme) this.app.setTheme(b.dataset.theme); this.syncSettings(); this.render(); }));
+    if ($("cw-st-real")) $("cw-st-real").addEventListener("change", (e) => { if (!!e.target.checked !== !!this.real) this.toggleReal(); this.syncSettings(); });
+    $("cw-st-reset").addEventListener("click", () => { this.cset = Object.assign({}, C_SET_DEFAULTS); this.saveCset(); });
     $("cw-paste").addEventListener("click", () => this.paste(this.viewCenter()));
     $("cw-zoom-in").addEventListener("click", () => this.zoomAt(1.2));
     $("cw-zoom-out").addEventListener("click", () => this.zoomAt(1 / 1.2));
@@ -20801,13 +21715,16 @@ class CircuitWorkspace {
     this.root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => {
       $(b.dataset.close).classList.add("is-hidden");
       if (b.dataset.close === "cw-inspector") this.select(null);
+      if (b.dataset.close === "cw-dmm" && this.dmm) this.dmm.hide();
       if (b.dataset.close === "cw-data") this.syncDataBtn();
+      if (b.dataset.close === "cw-settings") this.syncSettings();
     }));
     this.root.querySelectorAll("[data-min]").forEach((b) => b.addEventListener("click", () => {
       const p = $(b.dataset.min);
       p.classList.toggle("is-minimized");
       b.textContent = p.classList.contains("is-minimized") ? "□" : "—";
       if (p === this.data.panel) this.data.refresh();
+      this.render(); // los cables del multímetro salen de su ventana o de su burbuja
       requestAnimationFrame(() => this.keepPanelClear(p));
     }));
     this.root.querySelectorAll(".cw-panel-header").forEach((h) => this.makeDraggable(h.closest(".cw-panel"), h));
@@ -20853,7 +21770,7 @@ class CircuitWorkspace {
       else if (k === "enter" && this.data.open && !(t && (t.tagName === "BUTTON" || t.tagName === "SELECT"))) { e.preventDefault(); this.data.record(true); }
       else if (/^[1-9]$/.test(k) && C_TOOLS[+k - 1]) this.setTool(C_TOOLS[+k - 1].id);
       else if (k === "escape" && this.$("cw-add-dd").classList.contains("is-open")) this.toggleAddMenu(false);
-      else if (k === "escape") { this.setTool("select"); this.select(null); this.drag = null; this.render(); }
+      else if (k === "escape") { this.setTool("select"); this.select(null); this.drag = null; if (!this.$("cw-settings").classList.contains("is-hidden")) this.toggleSettings(false); this.render(); }
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("keyup", onKey, true);
@@ -20864,20 +21781,22 @@ class CircuitWorkspace {
     let start = null;
     header.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button")) return;
-      const r = panel.getBoundingClientRect();
-      start = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, moved: false };
+      // Posición dentro del espacio (que puede estar apartado de la cámara del teléfono)
+      const r = panel.getBoundingClientRect(), o = this.root.getBoundingClientRect();
+      start = { x: e.clientX, y: e.clientY, l: r.left - o.left, t: r.top - o.top, moved: false };
       try { header.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ }
     });
     header.addEventListener("pointermove", (e) => {
       if (!start) return;
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) start.moved = true;
       if (!start.moved) return;
-      const l = Math.max(0, Math.min(window.innerWidth - 60, start.l + e.clientX - start.x));
-      const t = Math.max(0, Math.min(window.innerHeight - 30, start.t + e.clientY - start.y));
+      const l = Math.max(0, Math.min(this.root.clientWidth - 60, start.l + e.clientX - start.x));
+      const t = Math.max(0, Math.min(this.root.clientHeight - 30, start.t + e.clientY - start.y));
       panel.style.left = `${l}px`;
       panel.style.top = `${t}px`;
       panel.style.right = "auto";
       panel.style.bottom = "auto";
+      if (this.dmm && panel === this.dmm.panel) this.render();
     });
     const end = () => { start = null; };
     header.addEventListener("pointerup", () => {
@@ -20912,6 +21831,27 @@ class CircuitWorkspace {
     dd.classList.toggle("is-open", on);
     this.$("cw-palette").classList.toggle("is-menu-open", on);
     this.$("cw-add-btn").setAttribute("aria-expanded", String(on));
+    if (on) this.fitAddMenu();
+  }
+
+  /**
+   * El menú «Agregar» cuelga de la paleta: en pantallas bajas no cabe hacia abajo. Primero se reparte en cuatro
+   * columnas (y, si aún no cabe, sin subtítulos) y después se sube lo necesario para que quede entero en pantalla.
+   */
+  fitAddMenu() {
+    const m = this.root.querySelector(".cw-add-menu");
+    if (!m || !this.$("cw-add-dd").classList.contains("is-open")) return;
+    m.classList.remove("is-wide", "is-tight");
+    m.style.top = "";
+    if (getComputedStyle(m).position === "fixed") return; // móvil: ya va anclado sobre la barra inferior
+    const vh = window.innerHeight, pad = 8;
+    const room = () => vh - 2 * pad;
+    // scrollHeight: el alto de todo el contenido (el cuadro puede estar recortado por max-height)
+    if (m.scrollHeight > room()) m.classList.add("is-wide");
+    if (m.scrollHeight > room()) m.classList.add("is-tight");
+    const r = m.getBoundingClientRect();
+    const shift = Math.min(r.bottom - (vh - pad), r.top - pad); // subir lo justo, sin salirse por arriba
+    if (shift > 0) m.style.top = `${parseFloat(getComputedStyle(m).top) - shift}px`;
   }
 
   setTool(id) {
@@ -21059,7 +21999,7 @@ class CircuitWorkspace {
   copy() {
     const items = this.selection();
     if (!items.length) { showToast("Elige primero lo que quieres copiar", 1800); return; }
-    this.clip = items.map((e) => { const o = JSON.parse(JSON.stringify(e)); delete o.id; delete o._phase; delete o._vC; delete o._v0; return o; });
+    this.clip = items.map((e) => { const o = stripTransient(JSON.parse(JSON.stringify(e))); delete o.id; return o; });
     this.$("cw-paste").classList.remove("is-hidden");
     showToast(items.length === 1 ? "1 elemento copiado" : `${items.length} elementos copiados`, 1500);
   }
@@ -21099,7 +22039,9 @@ class CircuitWorkspace {
     const added = [];
     for (const src of items) {
       const o = JSON.parse(JSON.stringify(src));
-      delete o.id; delete o._phase; delete o._vC; delete o._v0;
+      stripTransient(o);
+      delete o.id;
+      delete o.dev; // otra resistencia «física»: otra desviación dentro de la tolerancia
       const type = o.type;
       if (!C_DEFAULTS[type]) continue;
       // El nombre se conserva si está libre; si no, el siguiente de su tipo (R1 → R2…)
@@ -21137,6 +22079,15 @@ class CircuitWorkspace {
       return;
     }
     if (this.pointers.size > 2) return;
+    // Puntas del multímetro: se agarran con cualquier herramienta
+    const probe = this.dmm && this.dmm.hitProbe(s, (p) => this.gridToScreen(p));
+    if (probe) {
+      this.drag = { kind: "probe", which: probe };
+      this.downAt = s;
+      this.moved = false;
+      this.canvas.style.cursor = "grabbing";
+      return;
+    }
     const w = this.toWorld(s.x, s.y);
     const g = this.toGrid(w);
     const hit = this.hitTest(w);
@@ -21176,6 +22127,7 @@ class CircuitWorkspace {
     if (!d) {
       const w = this.toWorld(s.x, s.y);
       this.hoverPt = this.toGrid(w);
+      if (this.dmm && e.pointerType !== "touch" && this.dmm.hitProbe(s, (p) => this.gridToScreen(p))) { this.canvas.style.cursor = "grab"; return; }
       if (this.tool === "select" || this.tool === "delete") {
         const hit = e.pointerType === "touch" ? null : this.hitTest(w);
         const hv = hit ? hit.el : null;
@@ -21202,7 +22154,14 @@ class CircuitWorkspace {
     }
     if (this.downAt && Math.hypot(s.x - this.downAt.x, s.y - this.downAt.y) > 4) this.moved = true;
     const g = this.toGrid(this.toWorld(s.x, s.y));
-    if (d.kind === "box") {
+    if (d.kind === "probe") {
+      // La punta sigue al puntero y se engancha al punto del circuito más cercano
+      const w = this.toWorld(s.x, s.y);
+      const f = { x: w.x / GRID, y: w.y / GRID };
+      const sn = { x: Math.round(f.x), y: Math.round(f.y) };
+      this.dmm.d[d.which] = Math.hypot(f.x - sn.x, f.y - sn.y) < 0.42 && this.probeNode(sn) ? sn : f;
+      this.solve();
+    } else if (d.kind === "box") {
       d.w1 = this.toWorld(s.x, s.y);
     } else if (d.kind === "gmove" && this.moved) {
       const dx = g.x - d.g0.x, dy = g.y - d.g0.y;
@@ -21242,6 +22201,7 @@ class CircuitWorkspace {
     if (d.kind === "pinch") { if (this.pointers.size === 0) this.drag = null; return; }
     this.drag = null;
     clearTimeout(d.lpT);
+    if (d.kind === "probe") { this.dmm.persist(); this.canvas.style.cursor = ""; this.render(); return; }
     if (cancel) { this.render(); return; }
     if (d.kind === "box") {
       const x0 = Math.min(d.w0.x, d.w1.x) / GRID, x1 = Math.max(d.w0.x, d.w1.x) / GRID;
@@ -21258,6 +22218,8 @@ class CircuitWorkspace {
       let el = null;
       for (const sg of segs) el = this.addElement(d.type, sg.a, sg.b);
       if (d.type !== "wire") this.select(el);
+      // Sin colocación continua, tras colocar un componente se vuelve a Seleccionar
+      if (d.type !== "wire" && !this.cset.continuous) this.setTool("select");
       this.changed(true);
       return;
     }
@@ -21289,6 +22251,74 @@ class CircuitWorkspace {
     if (d.free || a.x === c.x || a.y === c.y) return [{ a, b: c }];
     const corner = (d.axis || "h") === "h" ? { x: c.x, y: a.y } : { x: a.x, y: c.y };
     return [{ a, b: corner }, { a: corner, b: c }];
+  }
+
+  /* ------------------------------------------------------------ ajustes */
+  toggleSettings(open) {
+    const p = this.$("cw-settings");
+    const on = open === undefined ? p.classList.contains("is-hidden") : open;
+    p.classList.toggle("is-hidden", !on);
+    if (on) {
+      p.classList.remove("is-minimized");
+      const mb = p.querySelector('[data-min="cw-settings"]');
+      if (mb) mb.textContent = "—";
+      // Teléfono: las demás ventanas abiertas ocupan la misma franja de abajo; se recogen en su burbuja
+      if (window.matchMedia && window.matchMedia("(max-width: 640px)").matches) {
+        this.root.querySelectorAll(".cw-panel:not(.is-hidden):not(.is-minimized)").forEach((o) => {
+          if (o === p) return;
+          const b = o.querySelector(`[data-min="${o.id}"]`);
+          if (b) b.click();
+        });
+      }
+      requestAnimationFrame(() => this.keepPanelClear(p));
+    }
+    this.syncSettings();
+  }
+
+  /** Guarda los ajustes y los aplica (decimales, dibujo) */
+  saveCset() {
+    lsSet(LS_CSET, JSON.stringify(this.cset));
+    cwDecimals = this.cset.decimals;
+    this.syncSettings();
+    this.renderMeasurements && this.renderMeasurements();
+    if (this.selected) this.renderInspector();
+    this.render();
+  }
+
+  /** Refleja los ajustes en los controles de su ventana y en el botón de la barra */
+  syncSettings() {
+    const p = this.$("cw-settings");
+    if (!p) return;
+    const open = !p.classList.contains("is-hidden");
+    this.$("cw-settings-btn").classList.toggle("active", open);
+    this.$("cw-settings-btn").setAttribute("aria-pressed", String(open));
+    p.querySelectorAll("[data-cset]").forEach((c) => { c.checked = !!this.cset[c.dataset.cset]; });
+    p.querySelectorAll("#cw-st-dec [data-dec]").forEach((b) => b.classList.toggle("active", +b.dataset.dec === this.cset.decimals));
+    const lang = typeof I18N !== "undefined" ? I18N.lang : "es";
+    p.querySelectorAll("#cw-st-lang [data-lang]").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
+    const theme = this.app.getTheme ? this.app.getTheme() : "light";
+    p.querySelectorAll("#cw-st-theme [data-theme]").forEach((b) => b.classList.toggle("active", b.dataset.theme === theme));
+    if (this.$("cw-st-real")) this.$("cw-st-real").checked = !!this.real;
+  }
+
+  /** Modo realista: instrumentos reales, tolerancias, componentes que se queman y pilas que se gastan */
+  toggleReal() {
+    this.real = !this.real;
+    lsSet(LS_REAL, this.real ? "1" : "0");
+    this.syncReal();
+    this.solve();
+    this.renderInspector();
+    this.render();
+    showToast(this.real ? "Modo realista: instrumentos reales, tolerancias y componentes que se queman" : "Modo ideal: instrumentos y componentes ideales", 2600);
+  }
+
+  syncReal() {
+    const b = this.$("cw-real");
+    if (!b) return;
+    b.classList.toggle("active", this.real);
+    b.setAttribute("aria-pressed", String(this.real));
+    this.root.classList.toggle("cw-is-real", this.real);
+    this.syncSettings && this.$("cw-settings") && this.syncSettings();
   }
 
   togglePot() {
@@ -21323,6 +22353,7 @@ class CircuitWorkspace {
   addElement(type, a, b, props = {}) {
     const el = { id: newId(), type, name: props.name || this.nextName(type), a: { ...a }, b: { ...b }, ...C_DEFAULTS[type], ...props };
     el.name = props.name !== undefined ? props.name : el.name;
+    if (type === "resistor" && !isFinite(el.dev)) el.dev = Math.random() * 2 - 1; // desviación de esta resistencia concreta
     this.elements.push(el);
     return el;
   }
@@ -21365,20 +22396,120 @@ class CircuitWorkspace {
    * Con condensadores el circuito evoluciona en el tiempo: aquí se calcula el estado de este instante
    * (sin avanzar la carga); frame() es quien avanza el tiempo.
    */
+  /** El tiempo corre: con condensadores o en modo realista (pilas que se gastan, componentes que se calientan) */
+  timeRuns() {
+    return this.hasCaps() || this.real;
+  }
+
+  /** Elementos para el motor: los del circuito y el multímetro (si sus puntas tocan el circuito) */
+  solverElements() {
+    return this.dmm ? this.elements.concat(this.dmm.elements((p) => this.probeNode(p))) : this.elements;
+  }
+
   solve() {
-    const prev = this.solution && this.solution.diodeOn;
-    this.solution = solveCircuit(this.elements, { dt: this.hasCaps() ? 1 / 60 : 0, diodeOn: prev });
+    for (let i = 0; i < 4; i++) {
+      const prev = this.solution && this.solution.diodeOn;
+      this.solution = solveCircuit(this.solverElements(), { dt: this.hasCaps() ? 1 / 60 : 0, diodeOn: prev, real: this.real });
+      if (!this.checkFuses()) break; // se fundió un fusible: el circuito cambió
+    }
     this.afterSolve();
   }
 
-  /** Paso de tiempo dt (s): los condensadores se cargan o descargan */
+  /**
+   * Fusibles (del circuito y del multímetro): se funden al instante si la corriente supera su valor.
+   * Devuelve true si alguno se fundió.
+   */
+  checkFuses() {
+    let blown = false;
+    if (this.dmm) {
+      const msg = this.dmm.afterSolve(this.solution);
+      if (msg) { showToast(msg, 6000); blown = true; }
+    }
+    for (const e of this.elements) {
+      if (e.type !== "fuse" || e.blown) continue;
+      const r = this.result(e);
+      if (r && Math.abs(r.I) > (e.rating || 1)) {
+        e.blown = true;
+        blown = true;
+        showToast(`${tr("Se fundió el fusible")} ${e.name} (${fmtShort(Math.abs(r.I))} A > ${fmtShort(e.rating)} A)`, 4000);
+        this.scheduleCommit();
+      }
+    }
+    return blown;
+  }
+
+  /** Un componente se quemó o se fundió: se guarda como un paso (se puede deshacer) */
+  scheduleCommit() {
+    clearTimeout(this._failT);
+    this._failT = setTimeout(() => { this.renderInspector(); this.commit(); }, 0);
+  }
+
+  /** Paso de tiempo dt (s): condensadores, pilas que se gastan y componentes que se queman */
   step(dt) {
     const prev = this.solution && this.solution.diodeOn;
-    const sol = solveCircuit(this.elements, { dt, diodeOn: prev });
+    const sol = solveCircuit(this.solverElements(), { dt, diodeOn: prev, real: this.real });
     if (!sol.ok) return;
     for (const e of this.elements) if (e.type === "capacitor") { const r = sol.results.get(e.id); if (r) e._vC = r.V; }
     this.simTime += dt;
     this.solution = sol;
+    if (this.real) this.stepReal(dt);
+    if (this.checkFuses()) this.solve();
+  }
+
+  /** Modo realista: descarga de las pilas y componentes que se queman si se pasan de su límite */
+  stepReal(dt) {
+    let failed = null;
+    for (const e of this.elements) {
+      const r = this.result(e);
+      if (!r) continue;
+      if (e.type === "battery" && e.soc > 0 && Math.abs(r.I) > 1e-9) {
+        e.soc = Math.max(0, e.soc - (Math.abs(r.I) * dt) / (3600 * Math.max(0.001, e.cap || 2)));
+        if (e.soc === 0) failed = `${tr("La pila")} ${e.name} ${tr("se agotó")}`;
+      }
+      if (e.blown) { if (e._smoke > 0) { e._smoke -= dt; this._dirty = true; } continue; }
+      // Exceso: bombilla > 1,5·P nominal; resistencia > 2·P máxima; LED > 50 mA
+      const over = e.type === "bulb" ? Math.abs(r.P) > 1.5 * (e.Pnom || 1)
+        : e.type === "resistor" ? Math.abs(r.P) > 2 * (e.Pmax || 25)
+        : e.type === "led" ? Math.abs(r.I) > LED_IMAX : false;
+      e._ov = over ? (e._ov || 0) + dt : 0;
+      const limit = e.type === "resistor" ? 1.2 : 0.35; // s: una resistencia tarda algo más en quemarse
+      if (e._ov > limit) {
+        e.blown = true;
+        e._smoke = 2.5;
+        failed = `${e.name}: ${tr(e.type === "bulb" ? "la bombilla se fundió" : e.type === "led" ? "el LED se quemó" : "la resistencia se quemó")}`;
+      }
+    }
+    if (failed) {
+      showToast(failed, 4000);
+      this.solve();
+      this.scheduleCommit();
+    }
+  }
+
+  /**
+   * Punto del circuito que toca una punta del multímetro: un borne, o un punto en medio de un cable
+   * (se toma un extremo del cable: tiene el mismo potencial). null si no toca nada.
+   */
+  probeNode(p) {
+    if (!p) return null;
+    const x = Math.round(p.x), y = Math.round(p.y);
+    if (Math.abs(p.x - x) > 1e-6 || Math.abs(p.y - y) > 1e-6) return null;
+    const q = { x, y };
+    for (const e of this.elements) if (samePt(e.a, q) || samePt(e.b, q)) return q;
+    for (const w of this.elements) {
+      if (w.type !== "wire") continue;
+      const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+      if ((q.x - w.a.x) * dy - (q.y - w.a.y) * dx !== 0) continue;
+      const t = dx !== 0 ? (q.x - w.a.x) / dx : (q.y - w.a.y) / dy;
+      if (t > 0 && t < 1) return { ...w.a };
+    }
+    return null;
+  }
+
+  /** De coordenadas de cuadrícula a pantalla */
+  gridToScreen(p) {
+    const c = this.camera;
+    return { x: p.x * GRID * c.zoom + c.x, y: p.y * GRID * c.zoom + c.y };
   }
 
   /** Tras calcular: tablas, guía, datos y aviso de cortocircuito */
@@ -21409,7 +22540,7 @@ class CircuitWorkspace {
 
   /* -------------------------------------------------------- deshacer */
   serialize() {
-    return JSON.stringify({ experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => { const o = { ...e }; delete o._phase; delete o._vC; delete o._v0; return o; }) });
+    return JSON.stringify({ experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => stripTransient({ ...e })) });
   }
 
   commit() {
@@ -21438,7 +22569,7 @@ class CircuitWorkspace {
   restore(s) {
     const d = JSON.parse(s);
     this.elements = d.elements;
-    this.experiment = d.experiment ? CIRCUIT_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
+    this.experiment = d.experiment ? C_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
     this.current = s;
     this.selected = null;
     this.group = [];
@@ -21469,7 +22600,7 @@ class CircuitWorkspace {
 
   /* -------------------------------------------------------- experimentos */
   loadExperiment(id) {
-    const def = CIRCUIT_EXPERIMENTS.find((e) => e.id === id);
+    const def = C_EXPERIMENTS.find((e) => e.id === id);
     if (!def) return;
     this.elements = [];
     for (const p of def.build()) this.addElement(p.type, p.a, p.b, p);
@@ -21484,6 +22615,17 @@ class CircuitWorkspace {
     this.renderGuide();
     if (compactScreen()) g.classList.add("is-minimized");
     this.data.preset(def);
+    // Experimentos que traen el multímetro conectado
+    if (def.dmm && this.dmm) {
+      Object.assign(this.dmm.d, { on: true, dial: def.dmm.dial, jack: def.dmm.jack, range: def.dmm.range ?? 0, hold: false, red: { x: def.dmm.red[0], y: def.dmm.red[1] }, black: { x: def.dmm.black[0], y: def.dmm.black[1] } });
+      this.dmm.panel.classList.remove("is-hidden");
+      if (compactScreen()) this.dmm.panel.classList.add("is-minimized");
+      this.dmm.changed();
+    } else if (this.dmm && (this.dmm.d.red || this.dmm.d.black)) {
+      // Las puntas no quedan sobre puntos al azar del circuito nuevo: vuelven a colgar del multímetro
+      this.dmm.d.red = this.dmm.d.black = null;
+      this.dmm.changed();
+    }
   }
 
   /* -------------------------------------------------------- archivos */
@@ -21495,7 +22637,7 @@ class CircuitWorkspace {
       saved: new Date().toISOString(),
       workspace: "circuits",
       experiment: this.experiment ? this.experiment.id : null,
-      circuit: { elements: this.elements.map((e) => { const o = { ...e }; delete o._phase; delete o._vC; delete o._v0; delete o.id; return o; }) },
+      circuit: { elements: this.elements.map((e) => { const o = stripTransient({ ...e }); delete o.id; return o; }) },
       view: { camera: { ...this.camera } },
       nodes: [], connectors: [], instruments: []
     };
@@ -21525,7 +22667,7 @@ class CircuitWorkspace {
     const els = sanitizeElements(raw);
     this.enter();
     this.elements = els;
-    this.experiment = data.experiment ? CIRCUIT_EXPERIMENTS.find((x) => x.id === data.experiment) || null : null;
+    this.experiment = data.experiment ? C_EXPERIMENTS.find((x) => x.id === data.experiment) || null : null;
     this.selected = null;
     this.setTool("select");
     this.changed(true);
@@ -21555,9 +22697,12 @@ class CircuitWorkspace {
         : el.type === "ohmmeter" ? [["Lectura R", fmtOhm(res.R), ""]]
         : el.type === "capacitor" ? [["Voltaje V", fmtNum(res.V), "V"], ["Carga Q = C·V", fmtNum(res.Q), "C"], ["Corriente I", fmtNum(res.I), "A"], ["Tiempo t", fmtNum(this.simTime, 2), "s"]]
         : el.type === "diode" || el.type === "led" ? [["Estado", tr(res.on ? "conduce" : "no conduce"), ""], ["Voltaje V", fmtNum(res.V), "V"], ["Corriente I", fmtNum(res.I), "A"], ["Potencia P", fmtNum(res.P), "W"]]
-        : el.type === "wire" ? [["Corriente I", fmtNum(res.I), "A"]]
+        : el.type === "wire" || el.type === "fuse" ? [["Corriente I", fmtNum(res.I), "A"]]
+        : el.type === "psu" ? [["Modo", res.mode === "CC" ? tr("CC (limita la corriente)") : tr("CV (voltaje constante)"), ""], ["Voltaje en bornes", fmtNum(-res.V), "V"], ["Corriente que entrega", fmtNum(res.I), "A"], ["Potencia que entrega", fmtNum(-res.P), "W"]]
         : [[bat ? "Voltaje entre bornes" : "Voltaje V", fmtNum(bat ? -res.V : res.V), "V"], [bat ? "Corriente que entrega" : "Corriente I", fmtNum(res.I), "A"], [bat ? "Potencia que entrega" : "Potencia P", fmtNum(bat ? -res.P : res.P), "W"]];
       let html = rows.map(([l, v, u]) => `<div class="mini-row"><span>${esc(l)}:</span> <span>${esc(v)} ${u}</span></div>`).join("");
+      if (this.real && el.type === "battery") html += `<div class="mini-row"><span>${esc(tr("Carga"))}:</span> <span>${Math.round(100 * (el.soc ?? 1))} % · ε = ${fmtNum(batteryState(el, true).emf, 2)} V</span></div>`;
+      if (this.real && el.type === "resistor" && !el.blown && Math.abs(res.P) > (el.Pmax || 25)) html += `<div class="cw-alert">${esc(tr("⚠ Se está calentando: disipa más de su potencia máxima."))}</div>`;
       if (el.type === "led" && Math.abs(res.I) > LED_IMAX) html += `<div class="cw-alert">${esc(tr("⚠ Corriente excesiva (más de 50 mA): un LED real se fundiría. Pon una resistencia en serie."))}</div>`;
       return html;
     };
@@ -21574,17 +22719,41 @@ class CircuitWorkspace {
         <div class="cw-field"><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${el[key]}"><input type="number" class="cw-num" data-k="${key}" min="${min}" step="${step}" value="${+el[key]}"></div>
       </div>`;
     let html = "";
+    if (el.blown && (el.type === "fuse" || this.real)) html += `<div class="cw-alert">${esc(tr(el.type === "fuse" ? "Fundido: no conduce." : el.type === "bulb" ? "Fundida: el filamento se rompió." : "Quemado: ya no conduce."))}</div><button type="button" class="schematic-btn btn-clear-full" data-act="replace">↺ ${esc(tr("Reemplazar"))}</button>`;
     if (el.type === "battery") {
       html += field("emf", "Fuerza electromotriz (ε)", "V", 0, 24, 0.5);
       html += field("r", "Resistencia interna (r)", "Ω", 0, 10, 0.1);
+      if (this.real) {
+        html += field("cap", "Capacidad (Ah)", "Ah", 0.01, 5, 0.01);
+        html += `<button type="button" class="schematic-btn btn-clear-full" data-act="recharge">🔋 Recargar (100 %)</button>`;
+        html += `<p class="cw-help">${esc(tr("Una pila real se gasta: su fem baja al descargarse y su resistencia interna crece. Con poca capacidad se ve en unos minutos."))}</p>`;
+      }
       html += `<button type="button" class="schematic-btn btn-clear-full" data-act="flip">⇅ Invertir polaridad</button>`;
     } else if (el.type === "resistor") {
-      html += field("R", "Resistencia (R)", "Ω", 1, 200, 1);
+      if (this.real) {
+        // Valores comerciales (serie E12) y código de colores: el valor real difiere dentro de la tolerancia
+        const idx = E12.indexOf(nearestE12(el.R));
+        const bands = colorBands(el.R) || [];
+        const tb = TOL_BANDS[el.tol ?? 0.05] || TOL_BANDS[0.05];
+        html += `<div class="control-group"><div class="control-label"><span>${esc(tr("Resistencia nominal (serie E12)"))}</span><span class="param-val">${fmtOhm(el.R)}</span></div>
+          <div class="cw-field"><input type="range" data-e12 min="0" max="${E12.length - 1}" step="1" value="${idx}"></div></div>
+          <div class="cw-bands">${bands.concat([tb]).map(([c, n]) => `<span class="cw-band" style="background:${c}" title="${esc(tr(n))}"></span>`).join("")}<span class="cw-band-txt">${bands.concat([tb]).map(([, n]) => esc(tr(n))).join(" · ")}</span></div>
+          <div class="control-group"><div class="control-label"><span>${esc(tr("Tolerancia"))}</span></div><div class="rf-seg rf-seg-4 cw-seg">${[0.01, 0.02, 0.05, 0.1].map((t) => `<button type="button" class="preset-btn${(el.tol ?? 0.05) === t ? " active" : ""}" data-tol="${t}">±${t * 100} %</button>`).join("")}</div></div>
+          <div class="control-group"><div class="control-label"><span>${esc(tr("Potencia máxima"))}</span></div><div class="rf-seg rf-seg-4 cw-seg">${[0.25, 1, 5, 25].map((w) => `<button type="button" class="preset-btn${(el.Pmax ?? 25) === w ? " active" : ""}" data-pmax="${w}">${w} W</button>`).join("")}</div></div>
+          <p class="cw-help">${esc(tr("Una resistencia real no vale exactamente lo que marca: mídela con el multímetro (sin tensión). Si disipa más del doble de su potencia máxima, se quema."))}</p>`;
+      } else html += field("R", "Resistencia (R)", "Ω", 1, 200, 1);
     } else if (el.type === "bulb") {
       html += field("R", "Resistencia del filamento (R)", "Ω", 1, 100, 1);
       html += field("Pnom", "Potencia nominal (brillo máximo)", "W", 0.5, 20, 0.1);
     } else if (el.type === "switch") {
       html += `<button type="button" class="schematic-btn btn-clear-full" data-act="toggle">${el.closed ? "Cerrado: toca para abrir" : "Abierto: toca para cerrar"}</button>`;
+    } else if (el.type === "psu") {
+      html += field("Vset", "Voltaje (V)", "V", 0, 30, 0.1);
+      html += field("Ilim", "Límite de corriente", "A", 0.01, 5, 0.01);
+      html += `<p class="cw-help">${esc(tr("Como la fuente de un laboratorio: mantiene el voltaje (CV) mientras la corriente no pase del límite; si el circuito pide más, mantiene la corriente en el límite (CC) y baja el voltaje. Protege el circuito."))}</p>`;
+    } else if (el.type === "fuse") {
+      html += `<div class="control-group"><div class="control-label"><span>${esc(tr("Corriente nominal"))}</span></div><div class="rf-seg rf-seg-4 cw-seg">${[0.1, 0.5, 1, 5].map((a) => `<button type="button" class="preset-btn${(el.rating ?? 1) === a ? " active" : ""}" data-rating="${a}">${a} A</button>`).join("")}</div></div>`;
+      html += `<p class="cw-help">${esc(tr("Si la corriente supera su valor, el hilo se funde y abre el circuito. Protege lo que está después."))}</p>`;
     } else if (el.type === "diode") {
       html += field("Vf", "Caída en directa (Vf)", "V", 0.1, 1.5, 0.05);
       html += `<button type="button" class="schematic-btn btn-clear-full" data-act="flip">⇅ Invertir polaridad</button>`;
@@ -21617,7 +22786,7 @@ class CircuitWorkspace {
         const v = parseFloat(inp.value);
         if (!isFinite(v)) return;
         const k = inp.dataset.k;
-        const lo = k === "emf" ? -1000 : k === "r" ? 0 : 0.001;
+        const lo = k === "emf" ? -1000 : k === "r" || k === "Vset" ? 0 : 0.001;
         el[k] = Math.max(lo, Math.min(1e6, v));
         body.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== inp) o.value = el[k]; });
         this.changed(false);
@@ -21640,7 +22809,27 @@ class CircuitWorkspace {
       if (act === "flip") { [el.a, el.b] = [el.b, el.a]; this.changed(true); return; }
       if (act === "toggle") { el.closed = !el.closed; this.renderInspector(); this.changed(true); }
       if (act === "discharge") { el._vC = 0; this.resetTime(); this.solve(); this.render(); }
+      if (act === "recharge") { el.soc = 1; this.renderInspector(); this.changed(true); }
+      if (act === "replace") { delete el.blown; el._ov = 0; el._smoke = 0; if (el.type === "resistor") el.dev = Math.random() * 2 - 1; this.renderInspector(); this.changed(true); }
     }));
+    const e12 = body.querySelector("[data-e12]");
+    if (e12) e12.addEventListener("input", () => {
+      el.R = E12[+e12.value] || el.R;
+      body.querySelector(".param-val").textContent = fmtOhm(el.R);
+      const bands = (colorBands(el.R) || []).concat([TOL_BANDS[el.tol ?? 0.05] || TOL_BANDS[0.05]]);
+      const box = body.querySelector(".cw-bands");
+      if (box) box.innerHTML = bands.map(([c, n]) => `<span class="cw-band" style="background:${c}" title="${esc(tr(n))}"></span>`).join("") + `<span class="cw-band-txt">${bands.map(([, n]) => esc(tr(n))).join(" · ")}</span>`;
+      this.changed(false);
+      clearTimeout(this._commitT);
+      this._commitT = setTimeout(() => this.commit(), 400);
+    });
+    for (const [attr, key] of [["data-tol", "tol"], ["data-pmax", "Pmax"], ["data-rating", "rating"]]) {
+      body.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener("click", () => {
+        el[key] = +b.getAttribute(attr);
+        this.renderInspector();
+        this.changed(true);
+      }));
+    }
     body.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => {
       el.color = b.dataset.color;
       this.renderInspector();
@@ -21678,7 +22867,7 @@ class CircuitWorkspace {
     if (!items.length) { body.innerHTML = `<tr class="table-empty-row"><td colspan="4">${esc(tr("Sin elementos"))}</td></tr>`; return; }
     body.innerHTML = items.map((e) => {
       const r = this.result(e) || { V: 0, I: 0, P: 0 };
-      const bat = e.type === "battery";
+      const bat = e.type === "battery" || e.type === "psu";
       const V = bat ? -r.V : r.V, P = bat ? -r.P : r.P;
       const cells = e.type === "voltmeter" ? [fmtNum(V), "—", "—"] : e.type === "ammeter" ? ["—", fmtNum(r.I), "—"] : e.type === "ohmmeter" ? [fmtOhm(r.R), "—", "—"] : e.type === "switch" ? [fmtNum(V), fmtNum(r.I), "—"] : [fmtNum(V), fmtNum(r.I), fmtNum(P)];
       const sel = e === this.selected ? " class=\"is-sel\"" : "";
@@ -21750,7 +22939,7 @@ class CircuitWorkspace {
     const dt = this._lastFrame ? Math.min(0.05, (t - this._lastFrame) / 1000) : 0;
     this._lastFrame = t;
     // Condensadores: el tiempo corre (tablas y gráfica se refrescan unas 8 veces por segundo)
-    if (dt > 0 && this.hasCaps() && !(this.drag && this.drag.kind !== "pan" && this.drag.kind !== "pinch")) {
+    if (dt > 0 && this.timeRuns() && !(this.drag && this.drag.kind !== "pan" && this.drag.kind !== "pinch")) {
       this.step(dt);
       this._dirty = true;
       if (!this._uiT || t - this._uiT > 120) {
@@ -21762,7 +22951,7 @@ class CircuitWorkspace {
     }
     // Puntos de corriente: avanzan a una rapidez proporcional a la corriente (sentido convencional, de a a b)
     let moving = false;
-    if (this.solution && !this.solution.short) {
+    if (this.cset.flow && this.solution && !this.solution.short) {
       for (const e of this.elements) {
         if (e.type === "voltmeter" || e.type === "ohmmeter") continue;
         const r = this.result(e);
@@ -21794,7 +22983,7 @@ class CircuitWorkspace {
     const x0 = ((c.x % g) + g) % g, y0 = ((c.y % g) + g) % g;
     ctx.fillStyle = "rgba(17,17,17,0.22)";
     const rr = Math.max(0.8, 1.2 * c.zoom);
-    for (let x = x0; x < W; x += g) for (let y = y0; y < H; y += g) ctx.fillRect(x - rr / 2, y - rr / 2, rr, rr);
+    if (this.cset.grid) for (let x = x0; x < W; x += g) for (let y = y0; y < H; y += g) ctx.fillRect(x - rr / 2, y - rr / 2, rr, rr);
 
     ctx.save();
     ctx.translate(c.x, c.y);
@@ -21824,7 +23013,7 @@ class CircuitWorkspace {
     const order = [...this.elements].sort((p, q) => (p.type === "wire" ? 0 : 1) - (q.type === "wire" ? 0 : 1));
     for (const e of order) this.drawElement(ctx, e);
     // Puntos de corriente
-    if (this.solution && !this.solution.short) for (const e of order) this.drawCurrent(ctx, e);
+    if (this.cset.flow && this.solution && !this.solution.short) for (const e of order) this.drawCurrent(ctx, e);
     // Nodos
     for (const [k, n] of deg) {
       const [x, y] = k.split(",").map(Number);
@@ -21840,7 +23029,7 @@ class CircuitWorkspace {
       }
     }
     // Etiquetas y lecturas
-    for (const e of order) this.drawLabel(ctx, e);
+    if (this.cset.labels) for (const e of order) this.drawLabel(ctx, e);
     if (this._pot) this.drawPotLabels(ctx);
     // Vista previa al colocar
     const d = this.drag;
@@ -21864,6 +23053,7 @@ class CircuitWorkspace {
     }
     ctx.restore();
     if (this._pot) this.drawPotLegend(ctx);
+    if (this.dmm) this.dmm.drawProbes(ctx, (p) => this.gridToScreen(p), (which) => !!this.probeNode(this.dmm.d[which]));
   }
 
   /** Potencial de cada tramo de cable (un rótulo por grupo de puntos unidos por cables) */
@@ -21956,6 +23146,33 @@ class CircuitWorkspace {
         break;
       case "resistor": {
         const half = Math.min(22, m - 4);
+        if (this.real && !ghost) {
+          // Modo realista: el componente como es, con su código de colores
+          lead(half - 2);
+          const hot = res && !e.blown ? Math.max(0, Math.min(1, (Math.abs(res.P) / (e.Pmax || 25) - 1))) : 0;
+          if (hot > 0) {
+            const glow = ctx.createRadialGradient(m, 0, 3, m, 0, half + 14);
+            glow.addColorStop(0, `rgba(255, 87, 34, ${0.25 + 0.5 * hot})`);
+            glow.addColorStop(1, "rgba(255, 87, 34, 0)");
+            ctx.fillStyle = glow;
+            ctx.beginPath(); ctx.arc(m, 0, half + 14, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = e.blown ? "#3a2a1a" : "#e8d3a8";
+          ctx.lineWidth = 1.4;
+          roundRect(ctx, m - half + 2, -6.5, 2 * half - 4, 13, 5);
+          ctx.fill(); ctx.stroke();
+          if (!e.blown) {
+            const bands = (colorBands(e.R) || []).map(([c]) => c).concat([(TOL_BANDS[e.tol ?? 0.05] || TOL_BANDS[0.05])[0]]);
+            const xs = [m - half + 9, m - half + 15, m - half + 21, m + half - 9];
+            // En modo oscuro la página entera se invierte: las bandas se invierten antes para que se vean con su color real
+            const dark = document.documentElement.classList.contains("theme-dark");
+            if (dark) ctx.filter = "invert(1) hue-rotate(180deg)";
+            bands.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(xs[i] - 2, -6, 4, 12); });
+            if (dark) ctx.filter = "none";
+          }
+          this.drawSmoke(ctx, e, m);
+          break;
+        }
         lead(half);
         ctx.beginPath();
         ctx.moveTo(m - half, 0);
@@ -21984,6 +23201,15 @@ class CircuitWorkspace {
       case "bulb": {
         const R = 14;
         lead(R);
+        if (e.blown && this.real) {
+          // Fundida: vidrio gris y filamento roto
+          ctx.fillStyle = "#d8d8d8";
+          ctx.beginPath(); ctx.arc(m, 0, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          const s2 = R * 0.7;
+          ctx.beginPath(); ctx.moveTo(m - s2, -s2); ctx.lineTo(m - 2, -2); ctx.moveTo(m + 2, 2); ctx.lineTo(m + s2, s2); ctx.moveTo(m - s2, s2); ctx.lineTo(m + s2, -s2); ctx.stroke();
+          this.drawSmoke(ctx, e, m);
+          break;
+        }
         const P = res ? Math.abs(res.P) : 0;
         const k = Math.max(0, Math.min(1, P / Math.max(1e-6, e.Pnom || 1)));
         if (k > 0.004) {
@@ -21997,6 +23223,47 @@ class CircuitWorkspace {
         ctx.beginPath(); ctx.arc(m, 0, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         const s = R * 0.7;
         ctx.beginPath(); ctx.moveTo(m - s, -s); ctx.lineTo(m + s, s); ctx.moveTo(m - s, s); ctx.lineTo(m + s, -s); ctx.stroke();
+        break;
+      }
+      case "psu": {
+        // Fuente de laboratorio: caja con pantalla (V y A) e indicador CV/CC
+        const w2 = Math.min(30, m - 4);
+        lead(w2);
+        ctx.fillStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.fillRect(m - w2, -16, 2 * w2, 32); ctx.strokeRect(m - w2, -16, 2 * w2, 32);
+        ctx.save();
+        ctx.translate(m, 0);
+        ctx.rotate(-Math.atan2(B.y - A.y, B.x - A.x));
+        const lim = psuLimits(e);
+        const cc = res && res.mode === "CC";
+        ctx.fillStyle = "#111";
+        ctx.fillRect(-22, -12, 44, 16);
+        ctx.font = 'bold 7.5px "SF Mono", monospace';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = "#9cff8a";
+        ctx.fillText(`${fmtShort(res ? -res.V : lim.Vset)}V ${fmtShort(res ? res.I : 0)}A`, 0, -4);
+        ctx.fillStyle = cc ? "#e53935" : "#43a047";
+        ctx.beginPath(); ctx.arc(-14, 9, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#333";
+        ctx.font = 'bold 7px "SF Mono", monospace';
+        ctx.fillText(cc ? "CC" : "CV", -4, 9.5);
+        ctx.fillStyle = "#c62828";
+        ctx.fillText("+", 15, 9.5);
+        ctx.restore();
+        break;
+      }
+      case "fuse": {
+        const w2 = Math.min(14, m - 3);
+        lead(w2);
+        ctx.fillStyle = "#ffffff";
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(m - w2, -5.5, 2 * w2, 11); ctx.strokeRect(m - w2, -5.5, 2 * w2, 11);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        if (e.blown) { ctx.moveTo(m - w2, 0); ctx.lineTo(m - 3, 0); ctx.lineTo(m - 1, -3); ctx.moveTo(m + 1, 3); ctx.lineTo(m + 3, 0); ctx.lineTo(m + w2, 0); }
+        else { ctx.moveTo(m - w2, 0); ctx.lineTo(m + w2, 0); }
+        ctx.stroke();
         break;
       }
       case "switch": {
@@ -22014,7 +23281,8 @@ class CircuitWorkspace {
       case "diode":
       case "led": {
         const h = 8; // medio alto del triángulo
-        const lit = e.type === "led" && res && res.on ? Math.max(0, Math.min(1, Math.abs(res.I) / LED_INOM)) : 0;
+        const lit = e.type === "led" && res && res.on && !(e.blown && this.real) ? Math.max(0, Math.min(1, Math.abs(res.I) / LED_INOM)) : 0;
+        if (e.blown && this.real) this.drawSmoke(ctx, e, m);
         const col = e.type === "led" ? LED_COLORS[e.color] || LED_COLORS.red : null;
         if (lit > 0.01) {
           const glow = ctx.createRadialGradient(m, 0, 2, m, 0, 14 + 22 * lit);
@@ -22089,6 +23357,26 @@ class CircuitWorkspace {
     ctx.restore();
   }
 
+  /** Humo de un componente quemado (unos segundos) */
+  drawSmoke(ctx, e, m) {
+    if (!(e._smoke > 0)) return;
+    const k = e._smoke / 2.5;
+    const t = 2.5 - e._smoke;
+    ctx.save();
+    // Hacia arriba en la hoja, aunque el componente esté girado
+    ctx.translate(m, 0);
+    ctx.rotate(-Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x));
+    ctx.translate(-m, 0);
+    for (let i = 0; i < 5; i++) {
+      const tt = (t * 1.4 + i * 0.35) % 1.6;
+      ctx.fillStyle = `rgba(90, 90, 90, ${0.35 * k * (1 - tt / 1.6)})`;
+      ctx.beginPath();
+      ctx.arc(m + Math.sin(i * 2.1 + t * 3) * 5, -10 - tt * 26, 4 + tt * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   drawCurrent(ctx, e) {
     if (e.type === "voltmeter" || e.type === "ohmmeter") return;
     const r = this.result(e);
@@ -22114,13 +23402,15 @@ class CircuitWorkspace {
     let nx = -(B.y - A.y) / L, ny = (B.x - A.x) / L;
     if (ny > 0.01 || (Math.abs(ny) <= 0.01 && nx < 0)) { nx = -nx; ny = -ny; }
     const horiz = Math.abs(B.y - A.y) < Math.abs(B.x - A.x);
-    const off = e.type === "bulb" ? 30 : e.type === "led" ? 32 : 26;
+    const off = e.type === "bulb" ? 30 : e.type === "led" ? 32 : e.type === "psu" ? 30 : 26;
     const cx = (A.x + B.x) / 2 + nx * off, cy = (A.y + B.y) / 2 + ny * off;
     const res = this.result(e);
     let main = "", sub = "";
-    if (e.type === "battery") main = `${e.name} ${fmtShort(e.emf)} V${e.r ? ` · r = ${fmtShort(e.r)} Ω` : ""}`;
-    else if (e.type === "resistor") main = `${e.name} ${fmtShort(e.R)} Ω`;
-    else if (e.type === "bulb") main = `${e.name} ${fmtShort(e.R)} Ω`;
+    if (e.type === "battery") main = `${e.name} ${fmtShort(e.emf)} V${e.r ? ` · r = ${fmtShort(e.r)} Ω` : ""}${this.real && (e.soc ?? 1) < 0.995 ? ` · ${Math.round(100 * e.soc)} %` : ""}`;
+    else if (e.type === "resistor") main = this.real ? `${e.name}${e.blown ? " ✕" : ""}` : `${e.name} ${fmtShort(e.R)} Ω`;
+    else if (e.type === "psu") main = `${e.name} ${fmtShort(psuLimits(e).Vset)} V · ${fmtShort(psuLimits(e).Ilim)} A`;
+    else if (e.type === "fuse") main = `${e.name} ${fmtShort(e.rating)} A${e.blown ? " · " + tr("fundido") : ""}`;
+    else if (e.type === "bulb") main = `${e.name} ${fmtShort(e.R)} Ω${e.blown && this.real ? " · " + tr("fundida") : ""}`;
     else if (e.type === "switch") main = `${e.name} ${tr(e.closed ? "cerrado" : "abierto")}`;
     else if (e.type === "ammeter") { main = e.name; sub = res ? `${fmtNum(res.I)} A` : "—"; }
     else if (e.type === "voltmeter") { main = e.name; sub = res ? `${fmtNum(res.V, 2)} V` : "—"; }
@@ -22164,6 +23454,22 @@ function fmtOhm(R) {
 function hexA(hex, a) {
   const n = parseInt(String(hex).slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** Quita el estado pasajero (_fase, _vC, _ov…): no se guarda ni se copia */
+function stripTransient(o) {
+  for (const k of Object.keys(o)) if (k[0] === "_") delete o[k];
+  return o;
 }
 
 function fmtShort(v) {
@@ -22247,6 +23553,9 @@ const UI_SYMBOLS = {
   resistencia_interna: '<path d="M1 8h3M4 4.5v7M6.5 6.2v3.6M6.5 8h1.5l.8-2 1.4 4 1.4-4 .8 2H15"/>',
   diodo_led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2"/>',
   carga_condensador: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
+  multimetro: '<rect x="3.5" y="1.5" width="9" height="13" rx="1.5"/><path d="M5.5 3.5h5v3h-5z"/><circle cx="8" cy="10.5" r="2"/><path d="M8 10.5l1.2-1.2"/>',
+  efecto_carga: '<path d="M1 4h14M1 12h14M5 4v8M11 4v8"/><circle cx="11" cy="8" r="1.8"/>',
+  fuente_laboratorio: '<rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M4 6h4v2.5H4z"/><circle cx="11" cy="6.5" r="1"/><circle cx="5" cy="11" r=".6" fill="currentColor"/><circle cx="11" cy="11" r=".6" fill="currentColor"/>',
   // Archivo y controles
   file_save: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 12v1.5h11V12"/>',
   file_open: '<path d="M2 4h4l1.3 1.5H14V13H2z"/>',
@@ -25317,7 +26626,9 @@ class PhysicsSandboxApp {
     // Pantallas verticales (teléfonos): la hoja de 14 × 9 m quedaría diminuta; se encuadra el montaje
     const R = this.renderer;
     const W = R.width, H = R.height;
-    if (!(H > W * 1.15) || !this.input || !this.input.alignPointsOf) return;
+    // También en teléfonos en horizontal (poca altura): la hoja entera quedaría diminuta
+    const shortLandscape = H < 520 && W > H;
+    if (!(H > W * 1.15 || shortLandscape) || !this.input || !this.input.alignPointsOf) return;
     const pts = [];
     for (const n of this.engine.nodes) {
       const r = (n.radius || 20) + 40;
@@ -25330,12 +26641,25 @@ class PhysicsSandboxApp {
     for (const i of this.engine.instruments) {
       if (i.hidden) continue;
       if (i.layout) { const p = i.position; pts.push({ x: p.x - 340, y: p.y - 200 }, { x: p.x + 260, y: p.y + 200 }); continue; }
+      // Lanzador: también su trayectoria prevista, para que el proyectil no salga de la vista al disparar
+      if (typeof i.getMuzzle === "function" && typeof i.getDir === "function" && isFinite(i.speed)) {
+        const m = i.getMuzzle(), d = i.getDir(), ppm = this.engine.pixelsPerMeter || 100;
+        const g = (this.engine.gravity && this.engine.gravity.y) || 981;
+        const sh = R.sheet; // hasta el suelo de la hoja (o un poco por debajo del lanzador)
+        const yEnd = sh && isFinite(sh.height) ? sh.height - (sh.padding || 0) : i.position.y + 80;
+        const vx = d.x * i.speed * ppm, vy = d.y * i.speed * ppm;
+        for (let t = 0; t < 10; t += 0.05) {
+          const x = m.x + vx * t, y = m.y + vy * t + 0.5 * g * t * t;
+          pts.push({ x, y: y - 20 });
+          if (t > 0 && y > yEnd) break;
+        }
+      }
       for (const p of this.input.alignPointsOf(i)) pts.push({ x: p.x - 40, y: p.y - 60 }, { x: p.x + 40, y: p.y + 60 });
     }
     if (pts.length < 2) return;
     const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
     const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
-    const top = 70, bottom = 150; // barra de herramientas / barra de tiempo
+    const top = 70, bottom = shortLandscape ? 110 : 150; // barra de herramientas / barra de tiempo
     const z = Math.max(R.camera.minZoom, Math.min(1.4, (W - 24) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
     R.camera.zoom = z;
     R.camera.x = W / 2 - (z * (x0 + x1)) / 2;

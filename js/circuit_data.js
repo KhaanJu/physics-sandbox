@@ -28,9 +28,11 @@ const CD_QTY = {
   capacitor: [["C", "C", "F", true], ["V", "V", "V"], ["I", "I", "A"], ["Q", "Q", "C"]],
   ammeter: [["I", "I", "A"]],
   voltmeter: [["V", "V", "V"]],
-  ohmmeter: [["R", "R", "Ω"]]
+  ohmmeter: [["R", "R", "Ω"]],
+  psu: [["Vset", "Vset", "V", true], ["Ilim", "Ilim", "A", true], ["V", "V", "V"], ["I", "I", "A"], ["P", "P", "W"]],
+  fuse: [["I", "I", "A"]]
 };
-const CD_ORDER = ["battery", "resistor", "bulb", "diode", "led", "capacitor", "ammeter", "voltmeter", "ohmmeter"];
+const CD_ORDER = ["psu", "fuse", "battery", "resistor", "bulb", "diode", "led", "capacitor", "ammeter", "voltmeter", "ohmmeter"];
 const CD_TIME = { name: "t", type: "time" }; // el tiempo (con condensadores el circuito cambia solo)
 const CD_SAMPLE = 0.25; // s entre puntos automáticos mientras se cargan los condensadores
 const CD_MAX_ROWS = 500;
@@ -147,6 +149,9 @@ export class CircuitData {
       .sort((p, q) => CD_ORDER.indexOf(p.type) - CD_ORDER.indexOf(q.type) || String(p.name).localeCompare(String(q.name), undefined, { numeric: true }));
     const seen = new Set();
     if (this.ws.hasCaps && this.ws.hasCaps()) out.push({ key: "t", el: CD_TIME, q: "t", sym: "t", unit: "s", param: false });
+    // Lectura del multímetro (su unidad depende del selector)
+    const dmm = this.ws.dmm;
+    if (dmm && dmm.visible) out.push({ key: "DMM.L", el: { name: "DMM", type: "dmm" }, q: "L", sym: "lectura", unit: dmm.unitLabel(), param: false });
     for (const el of els) {
       if (seen.has(el.name)) continue; // nombres repetidos: sólo el primero
       seen.add(el.name);
@@ -157,6 +162,7 @@ export class CircuitData {
 
   label(key) {
     if (key === "t") return "t (s)";
+    if (key === "DMM.L") return `DMM (${this.ws.dmm ? this.ws.dmm.unitLabel() : ""})`;
     const [name, q] = key.split(".");
     const el = this.ws.byName(name);
     const def = el && CD_QTY[el.type] ? CD_QTY[el.type].find((d) => d[0] === q) : null;
@@ -166,15 +172,16 @@ export class CircuitData {
   /** Valor actual de una magnitud (pilas: V entre bornes y P que entregan, como en «Mediciones») */
   value(key) {
     if (key === "t") return this.ws.simTime;
+    if (key === "DMM.L") return this.ws.dmm ? this.ws.dmm.value() : undefined;
     const [name, q] = key.split(".");
     const el = this.ws.byName(name);
     if (!el) return undefined;
-    if (el.type !== "ohmmeter" && (q === "emf" || q === "r" || q === "R" || q === "C")) return el[q];
+    if (el.type !== "ohmmeter" && (q === "emf" || q === "r" || q === "R" || q === "C" || q === "Vset" || q === "Ilim")) return el[q];
     const r = this.ws.result(el);
     if (!r) return undefined;
     if (q === "R") return isFinite(r.R) ? r.R : undefined; // óhmetro («OL» no se representa)
     if (q === "Q") return r.Q;
-    const bat = el.type === "battery";
+    const bat = el.type === "battery" || el.type === "psu";
     if (q === "V") return bat ? -r.V : r.V;
     if (q === "I") return r.I;
     if (q === "P") return bat ? -r.P : r.P;
@@ -280,7 +287,7 @@ export class CircuitData {
   }
 
   renderTable() {
-    this.cols = this.cols.filter((k) => (k === "t" ? this.ws.hasCaps() : this.ws.byName(k.split(".")[0])));
+    this.cols = this.cols.filter((k) => (k === "t" ? this.ws.hasCaps() : k === "DMM.L" ? this.ws.dmm && this.ws.dmm.visible : this.ws.byName(k.split(".")[0])));
     this.$("cwd-head").innerHTML = `<tr><th>#</th>${this.cols.map((k) => `<th>${cdEsc(this.label(k))}</th>`).join("")}<th></th></tr>`;
     const body = this.rows.map((r, i) => `<tr><td class="cwd-n">${i + 1}</td>${this.cols.map((k) => `<td>${cdFmt(r[k])}</td>`).join("")}<td><button type="button" class="cwd-del" data-del="${i}" title="Quitar este punto" aria-label="Quitar este punto">✕</button></td></tr>`).join("");
     this.$("cwd-rows").innerHTML = `<tr class="cwd-live" id="cwd-live">${this.liveCells()}</tr>` + body;

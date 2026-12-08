@@ -16,7 +16,9 @@
  * ============================================================================
  */
 
-import { solveCircuit, splitWiresAtTerminals, CIRCUIT_TYPES, SHORT_CURRENT, LED_VF, LED_COLORS, forwardVoltage } from "./circuit_solver.js";
+import { solveCircuit, splitWiresAtTerminals, CIRCUIT_TYPES, SHORT_CURRENT, LED_VF, LED_COLORS, forwardVoltage, psuLimits, batteryState } from "./circuit_solver.js";
+import { CircuitDMM } from "./circuit_dmm.js";
+import { FEATURES } from "./features.js";
 import { CIRCUIT_EXPERIMENTS } from "./circuit_experiments.js";
 import { encodeShare, SHARE_PREFIX, PHYS_FORMAT, PHYS_VERSION, sceneFileName } from "./scene_io.js";
 import { saveFile, showToast } from "./table.js";
@@ -39,14 +41,49 @@ const C_TOOLS = [
 ];
 const C_DEFAULTS = {
   wire: {}, battery: { emf: 6, r: 0 }, resistor: { R: 10 }, bulb: { R: 10, Pnom: 3.6 }, switch: { closed: true }, ammeter: {}, voltmeter: {},
-  diode: { Vf: 0.7 }, led: { color: "red" }, capacitor: { C: 0.5 }, ohmmeter: {}
+  diode: { Vf: 0.7 }, led: { color: "red" }, capacitor: { C: 0.5 }, ohmmeter: {},
+  psu: { Vset: 12, Ilim: 1 }, fuse: { rating: 1 }
 };
-const C_PREFIX = { battery: "ε", resistor: "R", bulb: "L", switch: "S", ammeter: "A", voltmeter: "V", wire: "", diode: "D", led: "LED", capacitor: "C", ohmmeter: "Ω" };
+// Modo realista (FEATURES.realLab): propiedades extra de los componentes
+const REAL_LAB = !(typeof FEATURES !== "undefined" && FEATURES.realLab === false);
+// Sin el modo realista no se ofrecen sus experimentos (usan la fuente, el fusible y el multímetro)
+const C_EXPERIMENTS = CIRCUIT_EXPERIMENTS.filter((e) => REAL_LAB || !e.real);
+Object.assign(C_DEFAULTS.resistor, { tol: 0.05, Pmax: 25 });
+Object.assign(C_DEFAULTS.battery, { cap: 2, soc: 1 });
+const LS_REAL = "lab.circuitReal";
+/** Ajustes propios del espacio de circuitos (ventana «Ajustes» de su barra superior) */
+const LS_CSET = "lab.circuitSettings";
+const C_SET_DEFAULTS = { continuous: true, flow: true, labels: true, grid: true, decimals: 3, sound: true };
+let cwDecimals = 3; // cifras decimales de las mediciones (tabla, lecturas e inspector)
+/** Serie E12 de valores comerciales de 1 Ω a 1 MΩ */
+const E12 = (() => {
+  const base = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+  const out = [];
+  for (let d = 0; d <= 5; d++) for (const b of base) out.push(+(b * Math.pow(10, d)).toPrecision(2));
+  out.push(1e6);
+  return out;
+})();
+const nearestE12 = (R) => E12.reduce((best, v) => (Math.abs(Math.log(v / R)) < Math.abs(Math.log(best / R)) ? v : best), E12[0]);
+/** Código de colores (4 bandas): dígitos, multiplicador y tolerancia */
+const BAND_COLORS = ["#111111", "#7b3f00", "#d32f2f", "#f57c00", "#fbc02d", "#388e3c", "#1565c0", "#7b1fa2", "#9e9e9e", "#ffffff"];
+const BAND_NAMES = ["negro", "marrón", "rojo", "naranja", "amarillo", "verde", "azul", "violeta", "gris", "blanco"];
+const TOL_BANDS = { 0.01: ["#7b3f00", "marrón"], 0.02: ["#d32f2f", "rojo"], 0.05: ["#c9a227", "oro"], 0.1: ["#b0b0b0", "plata"] };
+function colorBands(R) {
+  if (!(R > 0)) return null;
+  let exp = Math.floor(Math.log10(R)) - 1;
+  let two = Math.round(R / Math.pow(10, exp));
+  if (two >= 100) { two = Math.round(two / 10); exp++; }
+  if (exp < -2 || exp > 9) return null;
+  const d1 = Math.floor(two / 10), d2 = two % 10;
+  const mult = exp === -1 ? ["#c9a227", "oro"] : exp === -2 ? ["#b0b0b0", "plata"] : [BAND_COLORS[exp], BAND_NAMES[exp]];
+  return [[BAND_COLORS[d1], BAND_NAMES[d1]], [BAND_COLORS[d2], BAND_NAMES[d2]], mult];
+}
+const C_PREFIX = { battery: "ε", resistor: "R", bulb: "L", switch: "S", ammeter: "A", voltmeter: "V", wire: "", diode: "D", led: "LED", capacitor: "C", ohmmeter: "Ω", psu: "F", fuse: "FU" };
 const C_TYPE_NAME = {
   wire: "Cable", battery: "Pila", resistor: "Resistencia", bulb: "Bombilla", switch: "Interruptor", ammeter: "Amperímetro", voltmeter: "Voltímetro",
-  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro"
+  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro", psu: "Fuente", fuse: "Fusible"
 };
-const C_ORDER = ["battery", "resistor", "bulb", "diode", "led", "capacitor", "switch", "ammeter", "voltmeter", "ohmmeter", "wire"];
+const C_ORDER = ["psu", "battery", "resistor", "bulb", "diode", "led", "capacitor", "switch", "fuse", "ammeter", "voltmeter", "ohmmeter", "wire"];
 const LED_IMAX = 0.05; // A: por encima, un LED real se fundiría (se avisa)
 const LED_INOM = 0.02; // A: brillo máximo
 const LED_COLOR_NAME = { red: "Rojo", yellow: "Amarillo", green: "Verde", blue: "Azul" };
@@ -55,6 +92,7 @@ const LED_COLOR_NAME = { red: "Rojo", yellow: "Amarillo", green: "Verde", blue: 
 const C_MENU = [
   { title: "Fuentes y cargas", items: [
     ["battery", "Pila", "fem ε y resistencia interna r"],
+    ...(REAL_LAB ? [["psu", "Fuente de laboratorio", "voltaje y límite de corriente"]] : []),
     ["resistor", "Resistencia", "conductor óhmico: V = I·R"],
     ["bulb", "Bombilla", "brilla según la potencia"]
   ] },
@@ -64,12 +102,14 @@ const C_MENU = [
   ] },
   { title: "Almacenamiento y control", items: [
     ["capacitor", "Condensador", "se carga y se descarga (RC)"],
-    ["switch", "Interruptor", "abre o cierra el circuito"]
+    ["switch", "Interruptor", "abre o cierra el circuito"],
+    ...(REAL_LAB ? [["fuse", "Fusible", "se funde si pasa demasiada corriente"]] : [])
   ] },
   { title: "Medidores", items: [
     ["ammeter", "Amperímetro", "corriente, en serie"],
     ["voltmeter", "Voltímetro", "voltaje, en paralelo"],
-    ["ohmmeter", "Óhmetro", "resistencia, sin tensión"]
+    ["ohmmeter", "Óhmetro", "resistencia, sin tensión"],
+    ...(REAL_LAB ? [["dmm", "Multímetro", "V, A, Ω y diodos, con puntas"]] : [])
   ] }
 ];
 const C_MENU_TITLE = {
@@ -82,7 +122,10 @@ const C_MENU_TITLE = {
   switch: "Interruptor: con «Seleccionar», tócalo para abrirlo o cerrarlo",
   ammeter: "Amperímetro: se conecta en serie y mide la corriente",
   voltmeter: "Voltímetro: se conecta en paralelo y mide la diferencia de potencial",
-  ohmmeter: "Óhmetro: mide la resistencia entre sus bornes, con las pilas apagadas (como uno real)"
+  ohmmeter: "Óhmetro: mide la resistencia entre sus bornes, con las pilas apagadas (como uno real)",
+  psu: "Fuente de laboratorio: fija el voltaje y la corriente máxima; si el circuito pide más, limita la corriente (CC)",
+  fuse: "Fusible: se funde y abre el circuito si la corriente supera su valor nominal",
+  dmm: "Multímetro digital: selector, bornes y dos puntas que se arrastran al circuito"
 };
 
 /** Iconos de la paleta (SVG en línea con el trazo de la interfaz) */
@@ -100,10 +143,17 @@ const C_ICONS = {
   led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2M12.3 2.5H14v1.7"/>',
   capacitor: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
   add: '<path d="M8 3v10M3 8h10"/>',
+  psu: '<rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M4 6h5M11.5 5.5v2M10.5 6.5h2M4 10.5h1.5M10.5 10.5h2"/>',
+  fuse: '<path d="M1 8h3M12 8h3"/><rect x="4" y="5.5" width="8" height="5"/><path d="M4 8h8"/>',
+  dmm: '<rect x="3" y="1.5" width="10" height="13" rx="1.5"/><rect x="5" y="3.5" width="6" height="3"/><circle cx="8" cy="10.5" r="2"/><path d="M8 10.5 9.2 9.3"/>',
+  real: '<path d="M1 8h2.5M12.5 8H15"/><rect x="3.5" y="5" width="9" height="6" rx="2.5"/><path d="M6.2 5v6M8.4 5v6M10.6 5v6"/>',
   delete: '<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'
 };
 /** Iconos de la barra superior y del selector de espacio */
 const CW_UI_ICONS = {
+  gear: '<path d="M13.05 6.75 14.93 7.01v1.98l-1.88.26-.6 1.43 1.15 1.52-1.4 1.4-1.52-1.15-1.43.6-.26 1.88H7.01l-.26-1.88-1.43-.6-1.52 1.15-1.4-1.4 1.15-1.52-.6-1.43-1.88-.26V7.01l1.88-.26.6-1.43L2.4 3.8l1.4-1.4 1.52 1.15 1.43-.6.26-1.88h1.98l.26 1.88 1.43.6L12.2 2.4l1.4 1.4-1.15 1.52z"/><circle cx="8" cy="8" r="2.2"/>',
+  // Modo realista: una resistencia de verdad, con sus bandas de colores
+  real: '<path d="M1 8h2.5M12.5 8H15"/><rect x="3.5" y="5" width="9" height="6" rx="2.5"/><path d="M6.2 5v6M8.4 5v6M10.6 5v6"/>',
   flask: '<path d="M6 2.5h4M7 2.5v4L3.6 12.6a1 1 0 0 0 .9 1.4h7a1 1 0 0 0 .9-1.4L9 6.5v-4M5 10h6"/>',
   save: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 12v1.5h11V12"/>',
   open: '<path d="M2 4h4l1.3 1.5H14V13H2z"/>',
@@ -128,7 +178,7 @@ const svgIcon = (id) => `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"
 const bubbleIcon = (k) => `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${k === "table" ? '<rect x="2" y="3" width="12" height="10"/><path d="M2 6.5h12M6 3v10"/>' : '<path d="M3 2.5h7.5L13 5v8.5H3z"/><path d="M5.5 7h5M5.5 9.5h5"/>'}</svg>`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const tr = (s) => (typeof I18N !== "undefined" ? I18N.t(s) : s);
-const fmtNum = (v, dec = 3) => (v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) < 0.5 * Math.pow(10, -dec) ? 0 : v).toFixed(dec).replace(/^-/, "−"));
+const fmtNum = (v, dec = cwDecimals) => (v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) < 0.5 * Math.pow(10, -dec) ? 0 : v).toFixed(dec).replace(/^-/, "−"));
 const samePt = (p, q) => p.x === q.x && p.y === q.y;
 
 let C_ID = 0;
@@ -154,6 +204,15 @@ function sanitizeElements(raw) {
     if ("Vf" in d) e.Vf = num(r.Vf, 0, 5, d.Vf);
     if ("color" in d) e.color = LED_VF[r.color] !== undefined ? r.color : d.color;
     if ("C" in d) e.C = num(r.C, 1e-6, 100, d.C);
+    if ("tol" in d) e.tol = [0.01, 0.02, 0.05, 0.1].includes(r.tol) ? r.tol : d.tol;
+    if ("Pmax" in d) e.Pmax = num(r.Pmax, 0.05, 1000, d.Pmax);
+    if (r.type === "resistor") e.dev = num(r.dev, -1, 1, Math.random() * 2 - 1);
+    if ("cap" in d) e.cap = num(r.cap, 0.001, 100, d.cap);
+    if ("soc" in d) e.soc = num(r.soc, 0, 1, d.soc);
+    if ("Vset" in d) e.Vset = num(r.Vset, 0, 60, d.Vset);
+    if ("Ilim" in d) e.Ilim = num(r.Ilim, 0.001, 20, d.Ilim);
+    if ("rating" in d) e.rating = num(r.rating, 0.01, 100, d.rating);
+    if (r.blown === true && ["resistor", "bulb", "led", "diode", "fuse"].includes(r.type)) e.blown = true;
     els.push(e);
   }
   return els;
@@ -187,12 +246,19 @@ class CircuitWorkspace {
     this.drag = null;
     this.pointers = new Map();
     this._lastFrame = 0;
+    this.cset = Object.assign({}, C_SET_DEFAULTS);
+    try { const raw = JSON.parse(lsGet(LS_CSET) || "{}"); if (raw && typeof raw === "object") for (const k of Object.keys(C_SET_DEFAULTS)) if (typeof raw[k] === typeof C_SET_DEFAULTS[k]) this.cset[k] = raw[k]; } catch (e) { /* ajustes dañados: los de fábrica */ }
+    if (![2, 3, 4].includes(this.cset.decimals)) this.cset.decimals = 3;
+    cwDecimals = this.cset.decimals;
     this.buildDOM();
     this.data = new CircuitData(this); // tabla de datos y gráfica X–Y
     this.tour = new CircuitTour(this); // tutorial interactivo
+    this.real = REAL_LAB && lsGet(LS_REAL) === "1"; // modo realista
+    this.dmm = REAL_LAB ? new CircuitDMM(this) : null; // multímetro con puntas
     this.bindEvents();
     this.injectEntryPoints();
     this.restoreSaved();
+    this.syncReal();
     this.$("cw-pot").setAttribute("aria-pressed", String(!!this.showPot));
     this.$("cw-pot").classList.toggle("active", !!this.showPot);
     this.solve();
@@ -208,7 +274,7 @@ class CircuitWorkspace {
     try {
       const d = JSON.parse(raw);
       this.elements = sanitizeElements(d && d.elements);
-      this.experiment = d && d.experiment ? CIRCUIT_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
+      this.experiment = d && d.experiment ? C_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
       this.showPot = !!(d && d.pot);
     } catch (e) { /* guardado dañado: se empieza vacío */ }
   }
@@ -235,9 +301,11 @@ class CircuitWorkspace {
         <button type="button" class="cw-btn" id="cw-redo" title="Rehacer [Ctrl+Y]" aria-label="Rehacer">${uiIcon("redo")}</button>
         <span class="cw-sep"></span>
         <button type="button" class="cw-btn" id="cw-pot" aria-pressed="false" title="Mapa de potencial: colorea los cables según su potencial eléctrico y muestra V en cada tramo [P]" aria-label="Mapa de potencial">${uiIcon("pot")}</button>
+        ${REAL_LAB ? `<button type="button" class="cw-btn" id="cw-real" aria-pressed="false" title="Modo realista: multímetro e instrumentos reales (10 MΩ, 0,1 Ω), resistencias con tolerancia y código de colores, componentes que se queman y pilas que se gastan" aria-label="Modo realista">${uiIcon("real")}</button>` : ""}
         <button type="button" class="cw-btn" id="cw-clear" title="Quitar todos los elementos" aria-label="Limpiar">${uiIcon("clear")}</button>
         <button type="button" class="cw-btn" id="cw-data-btn" aria-pressed="false" title="Tabla de datos y gráfica: registra puntos mientras cambias un valor" aria-label="Datos">${CircuitData.icon()}</button>
         <button type="button" class="cw-btn" id="cw-guide-btn" title="Guía del experimento y teoría vs. medición" aria-label="Guía">${uiIcon("guide")}</button>
+        <button type="button" class="cw-btn" id="cw-settings-btn" aria-pressed="false" title="Ajustes de Circuitos: colocación, dibujo, mediciones, idioma y tema" aria-label="Ajustes">${uiIcon("gear")}</button>
       </div>
       <div class="cw-palette" id="cw-palette" role="toolbar" aria-label="Componentes">
         ${C_TOOLS.filter((t) => t.id === "select" || t.id === "wire").map((t) => `<button type="button" class="cw-tool${t.id === "select" ? " active" : ""}" data-tool="${t.id}" title="${esc(t.title)}">${svgIcon(t.id)}<span>${esc(t.label)}</span></button>`).join("")}
@@ -267,6 +335,39 @@ class CircuitWorkspace {
           <div class="panel-header-right"><button type="button" class="panel-ctrl-btn" data-min="cw-guide" title="Minimizar / Expandir">—</button><button type="button" class="panel-ctrl-btn" data-close="cw-guide" title="Cerrar">✕</button></div></div>
         <div class="panel-body guide-body" id="cw-guide-body"></div>
       </aside>
+      <aside class="hud-panel cw-panel cw-settings is-hidden" id="cw-settings" aria-label="Ajustes de Circuitos">
+        <div class="panel-header cw-panel-header"><div class="panel-header-left"><span class="panel-bubble" title="Ajustes — toca para abrir">${uiIcon("gear")}</span><span class="panel-header-title">AJUSTES DE CIRCUITOS</span></div>
+          <div class="panel-header-right"><button type="button" class="panel-ctrl-btn" data-min="cw-settings" title="Minimizar / Expandir">—</button><button type="button" class="panel-ctrl-btn" data-close="cw-settings" title="Cerrar [Esc]">✕</button></div></div>
+        <div class="panel-body rf-body">
+          <section class="rf-section">
+          <div class="rf-head"><span>Colocar componentes</span></div>
+          <label class="st-row" title="Al elegir un componente puedes colocar varios seguidos; Seleccionar o Esc terminan"><span><b>Colocación continua</b><small>Seguir colocando el mismo componente hasta elegir Seleccionar</small></span><input type="checkbox" class="st-switch" data-cset="continuous"></label>
+          </section>
+          <section class="rf-section">
+          <div class="rf-head"><span>Dibujo</span></div>
+          <label class="st-row" title="Sentido convencional: del borne + al − por fuera de la pila"><span><b>Puntos de corriente</b><small>Puntos que avanzan con el sentido y la intensidad de la corriente</small></span><input type="checkbox" class="st-switch" data-cset="flow"></label>
+          <label class="st-row" title="Si los quitas, los valores siguen en el inspector y en Mediciones"><span><b>Valores en el esquema</b><small>Nombre y valor de cada componente junto a él</small></span><input type="checkbox" class="st-switch" data-cset="labels"></label>
+          <label class="st-row" title="Los componentes se siguen colocando sobre la cuadrícula aunque no se vea"><span><b>Cuadrícula</b><small>Puntos de la hoja cuadriculada</small></span><input type="checkbox" class="st-switch" data-cset="grid"></label>
+          </section>
+          <section class="rf-section">
+          <div class="rf-head"><span>Mediciones</span></div>
+          <div class="control-label"><span>Cifras decimales</span></div>
+          <div class="rf-seg rf-seg-3" id="cw-st-dec" role="group" aria-label="Cifras decimales"><button type="button" class="preset-btn" data-dec="2">2</button><button type="button" class="preset-btn" data-dec="3">3</button><button type="button" class="preset-btn" data-dec="4">4</button></div>
+          ${REAL_LAB ? `          <label class="st-row" title="El multímetro pita en ▷|•))) cuando las puntas se tocan a través de un cable"><span><b>Sonido del multímetro</b><small>Pitido de continuidad</small></span><input type="checkbox" class="st-switch" data-cset="sound"></label>
+          <label class="st-row" title="Instrumentos reales, tolerancias, componentes que se queman y pilas que se gastan"><span><b>Modo realista</b><small>Multímetro e instrumentos reales, tolerancias y componentes que se queman</small></span><input type="checkbox" class="st-switch" id="cw-st-real"></label>` : ""}
+          </section>
+          <section class="rf-section">
+          <div class="rf-head"><span>Idioma</span></div>
+          <div class="rf-seg rf-seg-2" id="cw-st-lang" role="group" aria-label="Idioma"><button type="button" class="preset-btn" data-lang="es" lang="es">Español</button><button type="button" class="preset-btn" data-lang="en" lang="en">English</button></div>
+          </section>
+          <section class="rf-section">
+          <div class="rf-head"><span>Tema</span></div>
+          <div class="rf-seg rf-seg-3" id="cw-st-theme" role="group" aria-label="Tema de color"><button type="button" class="preset-btn" data-theme="light" title="Fondo claro">Claro</button><button type="button" class="preset-btn" data-theme="dark" title="Fondo oscuro: descansa la vista y ahorra batería en pantallas OLED">Oscuro</button><button type="button" class="preset-btn" data-theme="auto" title="Igual que el sistema operativo">Sistema</button></div>
+          <p class="cw-help">El idioma y el tema son los mismos en el laboratorio principal.</p>
+          </section>
+          <button type="button" class="schematic-btn btn-clear-full st-reset" id="cw-st-reset" title="Volver a los valores de fábrica de los ajustes de Circuitos">Restablecer ajustes</button>
+        </div>
+      </aside>
       <button type="button" class="cw-paste is-hidden" id="cw-paste" title="Pegar lo copiado en el centro de la vista [Ctrl+V]">${uiIcon("paste")}<span>Pegar</span></button>
       <div class="cw-warning is-hidden" id="cw-warn" role="alert"></div>
       <div class="cw-hint" id="cw-hint"></div>
@@ -283,7 +384,7 @@ class CircuitWorkspace {
     const $ = (id) => root.querySelector("#" + id);
     this.$ = $;
     // Menú de experimentos de circuitos
-    $("cw-exp-menu").innerHTML = CIRCUIT_EXPERIMENTS.map((e) => `<button type="button" class="dropdown-item" data-cexp="${e.id}" title="${esc(e.guide.objetivo)}"><span class="item-icon">${esc(e.icon)}</span><span class="item-text">${esc(e.title)}</span></button>`).join("");
+    $("cw-exp-menu").innerHTML = C_EXPERIMENTS.map((e) => `<button type="button" class="dropdown-item" data-cexp="${e.id}" title="${esc(e.guide.objetivo)}"><span class="item-icon">${esc(e.icon)}</span><span class="item-text">${esc(e.title)}</span></button>`).join("");
   }
 
   /** Accesos desde el laboratorio principal: botón en la barra y columna «Circuitos» en Experimentos */
@@ -322,20 +423,8 @@ class CircuitWorkspace {
         app.panelMinTop = (left, width) => Math.max(base(left, width), this.switchClearTop(left, width));
       }
     }
-    const menu = document.getElementById("experiments-menu");
-    if (menu && !menu.querySelector(".cw-menu-col")) {
-      const col = document.createElement("div");
-      col.className = "menu-area-column cw-menu-col";
-      col.innerHTML = `<div class="menu-area-title">Circuitos</div><div class="menu-category"><div class="menu-category-title">Corriente continua</div>${CIRCUIT_EXPERIMENTS.map((e) => `<button class="dropdown-item" data-cexp="${e.id}" type="button" title="${esc(e.guide.objetivo)}"><span class="item-icon">${esc(e.icon)}</span><span class="item-text">${esc(e.title)}</span></button>`).join("")}</div>`;
-      menu.appendChild(col);
-      col.querySelectorAll("[data-cexp]").forEach((b) => b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const dd = document.getElementById("dropdown-experiments");
-        if (dd) dd.classList.remove("is-open");
-        this.enter();
-        this.loadExperiment(b.dataset.cexp);
-      }));
-    }
+    // Los experimentos y componentes de circuitos sólo aparecen en su propio espacio (menú «Experimentos» de
+    // Circuitos), no en los menús del laboratorio principal.
   }
 
   /* ------------------------------------------------------- entrar / salir */
@@ -425,7 +514,9 @@ class CircuitWorkspace {
     if (!hits()) return;
     sw.classList.remove("is-compact");
     sw.classList.add("is-below");
-    sw.style.top = `${Math.round(t.bottom + 8)}px`;
+    // Dentro del espacio de circuitos, relativo a él (puede estar apartado de la cámara del teléfono)
+    const oy = this.active && sw.parentElement === this.root ? this.root.getBoundingClientRect().top : 0;
+    sw.style.top = `${Math.round(t.bottom + 8 - oy)}px`;
   }
 
   /** Borde superior mínimo para que una ventana en [left, left + width] no quede bajo el selector */
@@ -452,8 +543,9 @@ class CircuitWorkspace {
     if (!r.width) return;
     const minTop = this.switchClearTop(r.left, r.width);
     if (minTop && r.top < minTop) {
-      panel.style.left = `${Math.round(r.left)}px`;
-      panel.style.top = `${minTop}px`;
+      const o = this.root.getBoundingClientRect();
+      panel.style.left = `${Math.round(r.left - o.left)}px`;
+      panel.style.top = `${minTop - Math.round(o.top)}px`;
       panel.style.right = "auto";
       panel.style.bottom = "auto";
     }
@@ -470,12 +562,15 @@ class CircuitWorkspace {
   bindEvents() {
     const $ = this.$;
     $("cw-pot").addEventListener("click", () => this.togglePot());
+    if ($("cw-real")) $("cw-real").addEventListener("click", () => this.toggleReal());
     $("cw-palette").addEventListener("click", (e) => {
       if (e.target.closest("#cw-add-btn")) { this.toggleAddMenu(); return; }
+      if (e.target.closest('[data-tool="dmm"]')) { this.toggleAddMenu(false); if (this.dmm) this.dmm.show(); return; }
       const b = e.target.closest("[data-tool]");
       if (b) this.setTool(b.dataset.tool);
     });
     document.addEventListener("pointerdown", (e) => { if (!$("cw-add-dd").contains(e.target)) this.toggleAddMenu(false); });
+    window.addEventListener("resize", () => this.fitAddMenu());
     const dd = $("cw-exp-dd");
     $("cw-exp-btn").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -509,6 +604,15 @@ class CircuitWorkspace {
       this.renderGuide();
     });
     $("cw-data-btn").addEventListener("click", () => { this.data.toggle(); this.syncDataBtn(); });
+    // Ajustes de Circuitos
+    $("cw-settings-btn").addEventListener("click", () => this.toggleSettings());
+    const st = $("cw-settings");
+    st.querySelectorAll("[data-cset]").forEach((c) => c.addEventListener("change", () => { this.cset[c.dataset.cset] = c.checked; this.saveCset(); }));
+    st.querySelectorAll("#cw-st-dec [data-dec]").forEach((b) => b.addEventListener("click", () => { this.cset.decimals = +b.dataset.dec; this.saveCset(); }));
+    st.querySelectorAll("#cw-st-lang [data-lang]").forEach((b) => b.addEventListener("click", () => { if (typeof I18N !== "undefined") I18N.setLang(b.dataset.lang); this.syncSettings(); }));
+    st.querySelectorAll("#cw-st-theme [data-theme]").forEach((b) => b.addEventListener("click", () => { if (this.app.setTheme) this.app.setTheme(b.dataset.theme); this.syncSettings(); this.render(); }));
+    if ($("cw-st-real")) $("cw-st-real").addEventListener("change", (e) => { if (!!e.target.checked !== !!this.real) this.toggleReal(); this.syncSettings(); });
+    $("cw-st-reset").addEventListener("click", () => { this.cset = Object.assign({}, C_SET_DEFAULTS); this.saveCset(); });
     $("cw-paste").addEventListener("click", () => this.paste(this.viewCenter()));
     $("cw-zoom-in").addEventListener("click", () => this.zoomAt(1.2));
     $("cw-zoom-out").addEventListener("click", () => this.zoomAt(1 / 1.2));
@@ -516,13 +620,16 @@ class CircuitWorkspace {
     this.root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => {
       $(b.dataset.close).classList.add("is-hidden");
       if (b.dataset.close === "cw-inspector") this.select(null);
+      if (b.dataset.close === "cw-dmm" && this.dmm) this.dmm.hide();
       if (b.dataset.close === "cw-data") this.syncDataBtn();
+      if (b.dataset.close === "cw-settings") this.syncSettings();
     }));
     this.root.querySelectorAll("[data-min]").forEach((b) => b.addEventListener("click", () => {
       const p = $(b.dataset.min);
       p.classList.toggle("is-minimized");
       b.textContent = p.classList.contains("is-minimized") ? "□" : "—";
       if (p === this.data.panel) this.data.refresh();
+      this.render(); // los cables del multímetro salen de su ventana o de su burbuja
       requestAnimationFrame(() => this.keepPanelClear(p));
     }));
     this.root.querySelectorAll(".cw-panel-header").forEach((h) => this.makeDraggable(h.closest(".cw-panel"), h));
@@ -568,7 +675,7 @@ class CircuitWorkspace {
       else if (k === "enter" && this.data.open && !(t && (t.tagName === "BUTTON" || t.tagName === "SELECT"))) { e.preventDefault(); this.data.record(true); }
       else if (/^[1-9]$/.test(k) && C_TOOLS[+k - 1]) this.setTool(C_TOOLS[+k - 1].id);
       else if (k === "escape" && this.$("cw-add-dd").classList.contains("is-open")) this.toggleAddMenu(false);
-      else if (k === "escape") { this.setTool("select"); this.select(null); this.drag = null; this.render(); }
+      else if (k === "escape") { this.setTool("select"); this.select(null); this.drag = null; if (!this.$("cw-settings").classList.contains("is-hidden")) this.toggleSettings(false); this.render(); }
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("keyup", onKey, true);
@@ -579,20 +686,22 @@ class CircuitWorkspace {
     let start = null;
     header.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button")) return;
-      const r = panel.getBoundingClientRect();
-      start = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, moved: false };
+      // Posición dentro del espacio (que puede estar apartado de la cámara del teléfono)
+      const r = panel.getBoundingClientRect(), o = this.root.getBoundingClientRect();
+      start = { x: e.clientX, y: e.clientY, l: r.left - o.left, t: r.top - o.top, moved: false };
       try { header.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ }
     });
     header.addEventListener("pointermove", (e) => {
       if (!start) return;
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) start.moved = true;
       if (!start.moved) return;
-      const l = Math.max(0, Math.min(window.innerWidth - 60, start.l + e.clientX - start.x));
-      const t = Math.max(0, Math.min(window.innerHeight - 30, start.t + e.clientY - start.y));
+      const l = Math.max(0, Math.min(this.root.clientWidth - 60, start.l + e.clientX - start.x));
+      const t = Math.max(0, Math.min(this.root.clientHeight - 30, start.t + e.clientY - start.y));
       panel.style.left = `${l}px`;
       panel.style.top = `${t}px`;
       panel.style.right = "auto";
       panel.style.bottom = "auto";
+      if (this.dmm && panel === this.dmm.panel) this.render();
     });
     const end = () => { start = null; };
     header.addEventListener("pointerup", () => {
@@ -627,6 +736,27 @@ class CircuitWorkspace {
     dd.classList.toggle("is-open", on);
     this.$("cw-palette").classList.toggle("is-menu-open", on);
     this.$("cw-add-btn").setAttribute("aria-expanded", String(on));
+    if (on) this.fitAddMenu();
+  }
+
+  /**
+   * El menú «Agregar» cuelga de la paleta: en pantallas bajas no cabe hacia abajo. Primero se reparte en cuatro
+   * columnas (y, si aún no cabe, sin subtítulos) y después se sube lo necesario para que quede entero en pantalla.
+   */
+  fitAddMenu() {
+    const m = this.root.querySelector(".cw-add-menu");
+    if (!m || !this.$("cw-add-dd").classList.contains("is-open")) return;
+    m.classList.remove("is-wide", "is-tight");
+    m.style.top = "";
+    if (getComputedStyle(m).position === "fixed") return; // móvil: ya va anclado sobre la barra inferior
+    const vh = window.innerHeight, pad = 8;
+    const room = () => vh - 2 * pad;
+    // scrollHeight: el alto de todo el contenido (el cuadro puede estar recortado por max-height)
+    if (m.scrollHeight > room()) m.classList.add("is-wide");
+    if (m.scrollHeight > room()) m.classList.add("is-tight");
+    const r = m.getBoundingClientRect();
+    const shift = Math.min(r.bottom - (vh - pad), r.top - pad); // subir lo justo, sin salirse por arriba
+    if (shift > 0) m.style.top = `${parseFloat(getComputedStyle(m).top) - shift}px`;
   }
 
   setTool(id) {
@@ -774,7 +904,7 @@ class CircuitWorkspace {
   copy() {
     const items = this.selection();
     if (!items.length) { showToast("Elige primero lo que quieres copiar", 1800); return; }
-    this.clip = items.map((e) => { const o = JSON.parse(JSON.stringify(e)); delete o.id; delete o._phase; delete o._vC; delete o._v0; return o; });
+    this.clip = items.map((e) => { const o = stripTransient(JSON.parse(JSON.stringify(e))); delete o.id; return o; });
     this.$("cw-paste").classList.remove("is-hidden");
     showToast(items.length === 1 ? "1 elemento copiado" : `${items.length} elementos copiados`, 1500);
   }
@@ -814,7 +944,9 @@ class CircuitWorkspace {
     const added = [];
     for (const src of items) {
       const o = JSON.parse(JSON.stringify(src));
-      delete o.id; delete o._phase; delete o._vC; delete o._v0;
+      stripTransient(o);
+      delete o.id;
+      delete o.dev; // otra resistencia «física»: otra desviación dentro de la tolerancia
       const type = o.type;
       if (!C_DEFAULTS[type]) continue;
       // El nombre se conserva si está libre; si no, el siguiente de su tipo (R1 → R2…)
@@ -852,6 +984,15 @@ class CircuitWorkspace {
       return;
     }
     if (this.pointers.size > 2) return;
+    // Puntas del multímetro: se agarran con cualquier herramienta
+    const probe = this.dmm && this.dmm.hitProbe(s, (p) => this.gridToScreen(p));
+    if (probe) {
+      this.drag = { kind: "probe", which: probe };
+      this.downAt = s;
+      this.moved = false;
+      this.canvas.style.cursor = "grabbing";
+      return;
+    }
     const w = this.toWorld(s.x, s.y);
     const g = this.toGrid(w);
     const hit = this.hitTest(w);
@@ -891,6 +1032,7 @@ class CircuitWorkspace {
     if (!d) {
       const w = this.toWorld(s.x, s.y);
       this.hoverPt = this.toGrid(w);
+      if (this.dmm && e.pointerType !== "touch" && this.dmm.hitProbe(s, (p) => this.gridToScreen(p))) { this.canvas.style.cursor = "grab"; return; }
       if (this.tool === "select" || this.tool === "delete") {
         const hit = e.pointerType === "touch" ? null : this.hitTest(w);
         const hv = hit ? hit.el : null;
@@ -917,7 +1059,14 @@ class CircuitWorkspace {
     }
     if (this.downAt && Math.hypot(s.x - this.downAt.x, s.y - this.downAt.y) > 4) this.moved = true;
     const g = this.toGrid(this.toWorld(s.x, s.y));
-    if (d.kind === "box") {
+    if (d.kind === "probe") {
+      // La punta sigue al puntero y se engancha al punto del circuito más cercano
+      const w = this.toWorld(s.x, s.y);
+      const f = { x: w.x / GRID, y: w.y / GRID };
+      const sn = { x: Math.round(f.x), y: Math.round(f.y) };
+      this.dmm.d[d.which] = Math.hypot(f.x - sn.x, f.y - sn.y) < 0.42 && this.probeNode(sn) ? sn : f;
+      this.solve();
+    } else if (d.kind === "box") {
       d.w1 = this.toWorld(s.x, s.y);
     } else if (d.kind === "gmove" && this.moved) {
       const dx = g.x - d.g0.x, dy = g.y - d.g0.y;
@@ -957,6 +1106,7 @@ class CircuitWorkspace {
     if (d.kind === "pinch") { if (this.pointers.size === 0) this.drag = null; return; }
     this.drag = null;
     clearTimeout(d.lpT);
+    if (d.kind === "probe") { this.dmm.persist(); this.canvas.style.cursor = ""; this.render(); return; }
     if (cancel) { this.render(); return; }
     if (d.kind === "box") {
       const x0 = Math.min(d.w0.x, d.w1.x) / GRID, x1 = Math.max(d.w0.x, d.w1.x) / GRID;
@@ -973,6 +1123,8 @@ class CircuitWorkspace {
       let el = null;
       for (const sg of segs) el = this.addElement(d.type, sg.a, sg.b);
       if (d.type !== "wire") this.select(el);
+      // Sin colocación continua, tras colocar un componente se vuelve a Seleccionar
+      if (d.type !== "wire" && !this.cset.continuous) this.setTool("select");
       this.changed(true);
       return;
     }
@@ -1004,6 +1156,74 @@ class CircuitWorkspace {
     if (d.free || a.x === c.x || a.y === c.y) return [{ a, b: c }];
     const corner = (d.axis || "h") === "h" ? { x: c.x, y: a.y } : { x: a.x, y: c.y };
     return [{ a, b: corner }, { a: corner, b: c }];
+  }
+
+  /* ------------------------------------------------------------ ajustes */
+  toggleSettings(open) {
+    const p = this.$("cw-settings");
+    const on = open === undefined ? p.classList.contains("is-hidden") : open;
+    p.classList.toggle("is-hidden", !on);
+    if (on) {
+      p.classList.remove("is-minimized");
+      const mb = p.querySelector('[data-min="cw-settings"]');
+      if (mb) mb.textContent = "—";
+      // Teléfono: las demás ventanas abiertas ocupan la misma franja de abajo; se recogen en su burbuja
+      if (window.matchMedia && window.matchMedia("(max-width: 640px)").matches) {
+        this.root.querySelectorAll(".cw-panel:not(.is-hidden):not(.is-minimized)").forEach((o) => {
+          if (o === p) return;
+          const b = o.querySelector(`[data-min="${o.id}"]`);
+          if (b) b.click();
+        });
+      }
+      requestAnimationFrame(() => this.keepPanelClear(p));
+    }
+    this.syncSettings();
+  }
+
+  /** Guarda los ajustes y los aplica (decimales, dibujo) */
+  saveCset() {
+    lsSet(LS_CSET, JSON.stringify(this.cset));
+    cwDecimals = this.cset.decimals;
+    this.syncSettings();
+    this.renderMeasurements && this.renderMeasurements();
+    if (this.selected) this.renderInspector();
+    this.render();
+  }
+
+  /** Refleja los ajustes en los controles de su ventana y en el botón de la barra */
+  syncSettings() {
+    const p = this.$("cw-settings");
+    if (!p) return;
+    const open = !p.classList.contains("is-hidden");
+    this.$("cw-settings-btn").classList.toggle("active", open);
+    this.$("cw-settings-btn").setAttribute("aria-pressed", String(open));
+    p.querySelectorAll("[data-cset]").forEach((c) => { c.checked = !!this.cset[c.dataset.cset]; });
+    p.querySelectorAll("#cw-st-dec [data-dec]").forEach((b) => b.classList.toggle("active", +b.dataset.dec === this.cset.decimals));
+    const lang = typeof I18N !== "undefined" ? I18N.lang : "es";
+    p.querySelectorAll("#cw-st-lang [data-lang]").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
+    const theme = this.app.getTheme ? this.app.getTheme() : "light";
+    p.querySelectorAll("#cw-st-theme [data-theme]").forEach((b) => b.classList.toggle("active", b.dataset.theme === theme));
+    if (this.$("cw-st-real")) this.$("cw-st-real").checked = !!this.real;
+  }
+
+  /** Modo realista: instrumentos reales, tolerancias, componentes que se queman y pilas que se gastan */
+  toggleReal() {
+    this.real = !this.real;
+    lsSet(LS_REAL, this.real ? "1" : "0");
+    this.syncReal();
+    this.solve();
+    this.renderInspector();
+    this.render();
+    showToast(this.real ? "Modo realista: instrumentos reales, tolerancias y componentes que se queman" : "Modo ideal: instrumentos y componentes ideales", 2600);
+  }
+
+  syncReal() {
+    const b = this.$("cw-real");
+    if (!b) return;
+    b.classList.toggle("active", this.real);
+    b.setAttribute("aria-pressed", String(this.real));
+    this.root.classList.toggle("cw-is-real", this.real);
+    this.syncSettings && this.$("cw-settings") && this.syncSettings();
   }
 
   togglePot() {
@@ -1038,6 +1258,7 @@ class CircuitWorkspace {
   addElement(type, a, b, props = {}) {
     const el = { id: newId(), type, name: props.name || this.nextName(type), a: { ...a }, b: { ...b }, ...C_DEFAULTS[type], ...props };
     el.name = props.name !== undefined ? props.name : el.name;
+    if (type === "resistor" && !isFinite(el.dev)) el.dev = Math.random() * 2 - 1; // desviación de esta resistencia concreta
     this.elements.push(el);
     return el;
   }
@@ -1080,20 +1301,120 @@ class CircuitWorkspace {
    * Con condensadores el circuito evoluciona en el tiempo: aquí se calcula el estado de este instante
    * (sin avanzar la carga); frame() es quien avanza el tiempo.
    */
+  /** El tiempo corre: con condensadores o en modo realista (pilas que se gastan, componentes que se calientan) */
+  timeRuns() {
+    return this.hasCaps() || this.real;
+  }
+
+  /** Elementos para el motor: los del circuito y el multímetro (si sus puntas tocan el circuito) */
+  solverElements() {
+    return this.dmm ? this.elements.concat(this.dmm.elements((p) => this.probeNode(p))) : this.elements;
+  }
+
   solve() {
-    const prev = this.solution && this.solution.diodeOn;
-    this.solution = solveCircuit(this.elements, { dt: this.hasCaps() ? 1 / 60 : 0, diodeOn: prev });
+    for (let i = 0; i < 4; i++) {
+      const prev = this.solution && this.solution.diodeOn;
+      this.solution = solveCircuit(this.solverElements(), { dt: this.hasCaps() ? 1 / 60 : 0, diodeOn: prev, real: this.real });
+      if (!this.checkFuses()) break; // se fundió un fusible: el circuito cambió
+    }
     this.afterSolve();
   }
 
-  /** Paso de tiempo dt (s): los condensadores se cargan o descargan */
+  /**
+   * Fusibles (del circuito y del multímetro): se funden al instante si la corriente supera su valor.
+   * Devuelve true si alguno se fundió.
+   */
+  checkFuses() {
+    let blown = false;
+    if (this.dmm) {
+      const msg = this.dmm.afterSolve(this.solution);
+      if (msg) { showToast(msg, 6000); blown = true; }
+    }
+    for (const e of this.elements) {
+      if (e.type !== "fuse" || e.blown) continue;
+      const r = this.result(e);
+      if (r && Math.abs(r.I) > (e.rating || 1)) {
+        e.blown = true;
+        blown = true;
+        showToast(`${tr("Se fundió el fusible")} ${e.name} (${fmtShort(Math.abs(r.I))} A > ${fmtShort(e.rating)} A)`, 4000);
+        this.scheduleCommit();
+      }
+    }
+    return blown;
+  }
+
+  /** Un componente se quemó o se fundió: se guarda como un paso (se puede deshacer) */
+  scheduleCommit() {
+    clearTimeout(this._failT);
+    this._failT = setTimeout(() => { this.renderInspector(); this.commit(); }, 0);
+  }
+
+  /** Paso de tiempo dt (s): condensadores, pilas que se gastan y componentes que se queman */
   step(dt) {
     const prev = this.solution && this.solution.diodeOn;
-    const sol = solveCircuit(this.elements, { dt, diodeOn: prev });
+    const sol = solveCircuit(this.solverElements(), { dt, diodeOn: prev, real: this.real });
     if (!sol.ok) return;
     for (const e of this.elements) if (e.type === "capacitor") { const r = sol.results.get(e.id); if (r) e._vC = r.V; }
     this.simTime += dt;
     this.solution = sol;
+    if (this.real) this.stepReal(dt);
+    if (this.checkFuses()) this.solve();
+  }
+
+  /** Modo realista: descarga de las pilas y componentes que se queman si se pasan de su límite */
+  stepReal(dt) {
+    let failed = null;
+    for (const e of this.elements) {
+      const r = this.result(e);
+      if (!r) continue;
+      if (e.type === "battery" && e.soc > 0 && Math.abs(r.I) > 1e-9) {
+        e.soc = Math.max(0, e.soc - (Math.abs(r.I) * dt) / (3600 * Math.max(0.001, e.cap || 2)));
+        if (e.soc === 0) failed = `${tr("La pila")} ${e.name} ${tr("se agotó")}`;
+      }
+      if (e.blown) { if (e._smoke > 0) { e._smoke -= dt; this._dirty = true; } continue; }
+      // Exceso: bombilla > 1,5·P nominal; resistencia > 2·P máxima; LED > 50 mA
+      const over = e.type === "bulb" ? Math.abs(r.P) > 1.5 * (e.Pnom || 1)
+        : e.type === "resistor" ? Math.abs(r.P) > 2 * (e.Pmax || 25)
+        : e.type === "led" ? Math.abs(r.I) > LED_IMAX : false;
+      e._ov = over ? (e._ov || 0) + dt : 0;
+      const limit = e.type === "resistor" ? 1.2 : 0.35; // s: una resistencia tarda algo más en quemarse
+      if (e._ov > limit) {
+        e.blown = true;
+        e._smoke = 2.5;
+        failed = `${e.name}: ${tr(e.type === "bulb" ? "la bombilla se fundió" : e.type === "led" ? "el LED se quemó" : "la resistencia se quemó")}`;
+      }
+    }
+    if (failed) {
+      showToast(failed, 4000);
+      this.solve();
+      this.scheduleCommit();
+    }
+  }
+
+  /**
+   * Punto del circuito que toca una punta del multímetro: un borne, o un punto en medio de un cable
+   * (se toma un extremo del cable: tiene el mismo potencial). null si no toca nada.
+   */
+  probeNode(p) {
+    if (!p) return null;
+    const x = Math.round(p.x), y = Math.round(p.y);
+    if (Math.abs(p.x - x) > 1e-6 || Math.abs(p.y - y) > 1e-6) return null;
+    const q = { x, y };
+    for (const e of this.elements) if (samePt(e.a, q) || samePt(e.b, q)) return q;
+    for (const w of this.elements) {
+      if (w.type !== "wire") continue;
+      const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+      if ((q.x - w.a.x) * dy - (q.y - w.a.y) * dx !== 0) continue;
+      const t = dx !== 0 ? (q.x - w.a.x) / dx : (q.y - w.a.y) / dy;
+      if (t > 0 && t < 1) return { ...w.a };
+    }
+    return null;
+  }
+
+  /** De coordenadas de cuadrícula a pantalla */
+  gridToScreen(p) {
+    const c = this.camera;
+    return { x: p.x * GRID * c.zoom + c.x, y: p.y * GRID * c.zoom + c.y };
   }
 
   /** Tras calcular: tablas, guía, datos y aviso de cortocircuito */
@@ -1124,7 +1445,7 @@ class CircuitWorkspace {
 
   /* -------------------------------------------------------- deshacer */
   serialize() {
-    return JSON.stringify({ experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => { const o = { ...e }; delete o._phase; delete o._vC; delete o._v0; return o; }) });
+    return JSON.stringify({ experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => stripTransient({ ...e })) });
   }
 
   commit() {
@@ -1153,7 +1474,7 @@ class CircuitWorkspace {
   restore(s) {
     const d = JSON.parse(s);
     this.elements = d.elements;
-    this.experiment = d.experiment ? CIRCUIT_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
+    this.experiment = d.experiment ? C_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
     this.current = s;
     this.selected = null;
     this.group = [];
@@ -1184,7 +1505,7 @@ class CircuitWorkspace {
 
   /* -------------------------------------------------------- experimentos */
   loadExperiment(id) {
-    const def = CIRCUIT_EXPERIMENTS.find((e) => e.id === id);
+    const def = C_EXPERIMENTS.find((e) => e.id === id);
     if (!def) return;
     this.elements = [];
     for (const p of def.build()) this.addElement(p.type, p.a, p.b, p);
@@ -1199,6 +1520,17 @@ class CircuitWorkspace {
     this.renderGuide();
     if (compactScreen()) g.classList.add("is-minimized");
     this.data.preset(def);
+    // Experimentos que traen el multímetro conectado
+    if (def.dmm && this.dmm) {
+      Object.assign(this.dmm.d, { on: true, dial: def.dmm.dial, jack: def.dmm.jack, range: def.dmm.range ?? 0, hold: false, red: { x: def.dmm.red[0], y: def.dmm.red[1] }, black: { x: def.dmm.black[0], y: def.dmm.black[1] } });
+      this.dmm.panel.classList.remove("is-hidden");
+      if (compactScreen()) this.dmm.panel.classList.add("is-minimized");
+      this.dmm.changed();
+    } else if (this.dmm && (this.dmm.d.red || this.dmm.d.black)) {
+      // Las puntas no quedan sobre puntos al azar del circuito nuevo: vuelven a colgar del multímetro
+      this.dmm.d.red = this.dmm.d.black = null;
+      this.dmm.changed();
+    }
   }
 
   /* -------------------------------------------------------- archivos */
@@ -1210,7 +1542,7 @@ class CircuitWorkspace {
       saved: new Date().toISOString(),
       workspace: "circuits",
       experiment: this.experiment ? this.experiment.id : null,
-      circuit: { elements: this.elements.map((e) => { const o = { ...e }; delete o._phase; delete o._vC; delete o._v0; delete o.id; return o; }) },
+      circuit: { elements: this.elements.map((e) => { const o = stripTransient({ ...e }); delete o.id; return o; }) },
       view: { camera: { ...this.camera } },
       nodes: [], connectors: [], instruments: []
     };
@@ -1240,7 +1572,7 @@ class CircuitWorkspace {
     const els = sanitizeElements(raw);
     this.enter();
     this.elements = els;
-    this.experiment = data.experiment ? CIRCUIT_EXPERIMENTS.find((x) => x.id === data.experiment) || null : null;
+    this.experiment = data.experiment ? C_EXPERIMENTS.find((x) => x.id === data.experiment) || null : null;
     this.selected = null;
     this.setTool("select");
     this.changed(true);
@@ -1270,9 +1602,12 @@ class CircuitWorkspace {
         : el.type === "ohmmeter" ? [["Lectura R", fmtOhm(res.R), ""]]
         : el.type === "capacitor" ? [["Voltaje V", fmtNum(res.V), "V"], ["Carga Q = C·V", fmtNum(res.Q), "C"], ["Corriente I", fmtNum(res.I), "A"], ["Tiempo t", fmtNum(this.simTime, 2), "s"]]
         : el.type === "diode" || el.type === "led" ? [["Estado", tr(res.on ? "conduce" : "no conduce"), ""], ["Voltaje V", fmtNum(res.V), "V"], ["Corriente I", fmtNum(res.I), "A"], ["Potencia P", fmtNum(res.P), "W"]]
-        : el.type === "wire" ? [["Corriente I", fmtNum(res.I), "A"]]
+        : el.type === "wire" || el.type === "fuse" ? [["Corriente I", fmtNum(res.I), "A"]]
+        : el.type === "psu" ? [["Modo", res.mode === "CC" ? tr("CC (limita la corriente)") : tr("CV (voltaje constante)"), ""], ["Voltaje en bornes", fmtNum(-res.V), "V"], ["Corriente que entrega", fmtNum(res.I), "A"], ["Potencia que entrega", fmtNum(-res.P), "W"]]
         : [[bat ? "Voltaje entre bornes" : "Voltaje V", fmtNum(bat ? -res.V : res.V), "V"], [bat ? "Corriente que entrega" : "Corriente I", fmtNum(res.I), "A"], [bat ? "Potencia que entrega" : "Potencia P", fmtNum(bat ? -res.P : res.P), "W"]];
       let html = rows.map(([l, v, u]) => `<div class="mini-row"><span>${esc(l)}:</span> <span>${esc(v)} ${u}</span></div>`).join("");
+      if (this.real && el.type === "battery") html += `<div class="mini-row"><span>${esc(tr("Carga"))}:</span> <span>${Math.round(100 * (el.soc ?? 1))} % · ε = ${fmtNum(batteryState(el, true).emf, 2)} V</span></div>`;
+      if (this.real && el.type === "resistor" && !el.blown && Math.abs(res.P) > (el.Pmax || 25)) html += `<div class="cw-alert">${esc(tr("⚠ Se está calentando: disipa más de su potencia máxima."))}</div>`;
       if (el.type === "led" && Math.abs(res.I) > LED_IMAX) html += `<div class="cw-alert">${esc(tr("⚠ Corriente excesiva (más de 50 mA): un LED real se fundiría. Pon una resistencia en serie."))}</div>`;
       return html;
     };
@@ -1289,17 +1624,41 @@ class CircuitWorkspace {
         <div class="cw-field"><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${el[key]}"><input type="number" class="cw-num" data-k="${key}" min="${min}" step="${step}" value="${+el[key]}"></div>
       </div>`;
     let html = "";
+    if (el.blown && (el.type === "fuse" || this.real)) html += `<div class="cw-alert">${esc(tr(el.type === "fuse" ? "Fundido: no conduce." : el.type === "bulb" ? "Fundida: el filamento se rompió." : "Quemado: ya no conduce."))}</div><button type="button" class="schematic-btn btn-clear-full" data-act="replace">↺ ${esc(tr("Reemplazar"))}</button>`;
     if (el.type === "battery") {
       html += field("emf", "Fuerza electromotriz (ε)", "V", 0, 24, 0.5);
       html += field("r", "Resistencia interna (r)", "Ω", 0, 10, 0.1);
+      if (this.real) {
+        html += field("cap", "Capacidad (Ah)", "Ah", 0.01, 5, 0.01);
+        html += `<button type="button" class="schematic-btn btn-clear-full" data-act="recharge">🔋 Recargar (100 %)</button>`;
+        html += `<p class="cw-help">${esc(tr("Una pila real se gasta: su fem baja al descargarse y su resistencia interna crece. Con poca capacidad se ve en unos minutos."))}</p>`;
+      }
       html += `<button type="button" class="schematic-btn btn-clear-full" data-act="flip">⇅ Invertir polaridad</button>`;
     } else if (el.type === "resistor") {
-      html += field("R", "Resistencia (R)", "Ω", 1, 200, 1);
+      if (this.real) {
+        // Valores comerciales (serie E12) y código de colores: el valor real difiere dentro de la tolerancia
+        const idx = E12.indexOf(nearestE12(el.R));
+        const bands = colorBands(el.R) || [];
+        const tb = TOL_BANDS[el.tol ?? 0.05] || TOL_BANDS[0.05];
+        html += `<div class="control-group"><div class="control-label"><span>${esc(tr("Resistencia nominal (serie E12)"))}</span><span class="param-val">${fmtOhm(el.R)}</span></div>
+          <div class="cw-field"><input type="range" data-e12 min="0" max="${E12.length - 1}" step="1" value="${idx}"></div></div>
+          <div class="cw-bands">${bands.concat([tb]).map(([c, n]) => `<span class="cw-band" style="background:${c}" title="${esc(tr(n))}"></span>`).join("")}<span class="cw-band-txt">${bands.concat([tb]).map(([, n]) => esc(tr(n))).join(" · ")}</span></div>
+          <div class="control-group"><div class="control-label"><span>${esc(tr("Tolerancia"))}</span></div><div class="rf-seg rf-seg-4 cw-seg">${[0.01, 0.02, 0.05, 0.1].map((t) => `<button type="button" class="preset-btn${(el.tol ?? 0.05) === t ? " active" : ""}" data-tol="${t}">±${t * 100} %</button>`).join("")}</div></div>
+          <div class="control-group"><div class="control-label"><span>${esc(tr("Potencia máxima"))}</span></div><div class="rf-seg rf-seg-4 cw-seg">${[0.25, 1, 5, 25].map((w) => `<button type="button" class="preset-btn${(el.Pmax ?? 25) === w ? " active" : ""}" data-pmax="${w}">${w} W</button>`).join("")}</div></div>
+          <p class="cw-help">${esc(tr("Una resistencia real no vale exactamente lo que marca: mídela con el multímetro (sin tensión). Si disipa más del doble de su potencia máxima, se quema."))}</p>`;
+      } else html += field("R", "Resistencia (R)", "Ω", 1, 200, 1);
     } else if (el.type === "bulb") {
       html += field("R", "Resistencia del filamento (R)", "Ω", 1, 100, 1);
       html += field("Pnom", "Potencia nominal (brillo máximo)", "W", 0.5, 20, 0.1);
     } else if (el.type === "switch") {
       html += `<button type="button" class="schematic-btn btn-clear-full" data-act="toggle">${el.closed ? "Cerrado: toca para abrir" : "Abierto: toca para cerrar"}</button>`;
+    } else if (el.type === "psu") {
+      html += field("Vset", "Voltaje (V)", "V", 0, 30, 0.1);
+      html += field("Ilim", "Límite de corriente", "A", 0.01, 5, 0.01);
+      html += `<p class="cw-help">${esc(tr("Como la fuente de un laboratorio: mantiene el voltaje (CV) mientras la corriente no pase del límite; si el circuito pide más, mantiene la corriente en el límite (CC) y baja el voltaje. Protege el circuito."))}</p>`;
+    } else if (el.type === "fuse") {
+      html += `<div class="control-group"><div class="control-label"><span>${esc(tr("Corriente nominal"))}</span></div><div class="rf-seg rf-seg-4 cw-seg">${[0.1, 0.5, 1, 5].map((a) => `<button type="button" class="preset-btn${(el.rating ?? 1) === a ? " active" : ""}" data-rating="${a}">${a} A</button>`).join("")}</div></div>`;
+      html += `<p class="cw-help">${esc(tr("Si la corriente supera su valor, el hilo se funde y abre el circuito. Protege lo que está después."))}</p>`;
     } else if (el.type === "diode") {
       html += field("Vf", "Caída en directa (Vf)", "V", 0.1, 1.5, 0.05);
       html += `<button type="button" class="schematic-btn btn-clear-full" data-act="flip">⇅ Invertir polaridad</button>`;
@@ -1332,7 +1691,7 @@ class CircuitWorkspace {
         const v = parseFloat(inp.value);
         if (!isFinite(v)) return;
         const k = inp.dataset.k;
-        const lo = k === "emf" ? -1000 : k === "r" ? 0 : 0.001;
+        const lo = k === "emf" ? -1000 : k === "r" || k === "Vset" ? 0 : 0.001;
         el[k] = Math.max(lo, Math.min(1e6, v));
         body.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== inp) o.value = el[k]; });
         this.changed(false);
@@ -1355,7 +1714,27 @@ class CircuitWorkspace {
       if (act === "flip") { [el.a, el.b] = [el.b, el.a]; this.changed(true); return; }
       if (act === "toggle") { el.closed = !el.closed; this.renderInspector(); this.changed(true); }
       if (act === "discharge") { el._vC = 0; this.resetTime(); this.solve(); this.render(); }
+      if (act === "recharge") { el.soc = 1; this.renderInspector(); this.changed(true); }
+      if (act === "replace") { delete el.blown; el._ov = 0; el._smoke = 0; if (el.type === "resistor") el.dev = Math.random() * 2 - 1; this.renderInspector(); this.changed(true); }
     }));
+    const e12 = body.querySelector("[data-e12]");
+    if (e12) e12.addEventListener("input", () => {
+      el.R = E12[+e12.value] || el.R;
+      body.querySelector(".param-val").textContent = fmtOhm(el.R);
+      const bands = (colorBands(el.R) || []).concat([TOL_BANDS[el.tol ?? 0.05] || TOL_BANDS[0.05]]);
+      const box = body.querySelector(".cw-bands");
+      if (box) box.innerHTML = bands.map(([c, n]) => `<span class="cw-band" style="background:${c}" title="${esc(tr(n))}"></span>`).join("") + `<span class="cw-band-txt">${bands.map(([, n]) => esc(tr(n))).join(" · ")}</span>`;
+      this.changed(false);
+      clearTimeout(this._commitT);
+      this._commitT = setTimeout(() => this.commit(), 400);
+    });
+    for (const [attr, key] of [["data-tol", "tol"], ["data-pmax", "Pmax"], ["data-rating", "rating"]]) {
+      body.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener("click", () => {
+        el[key] = +b.getAttribute(attr);
+        this.renderInspector();
+        this.changed(true);
+      }));
+    }
     body.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => {
       el.color = b.dataset.color;
       this.renderInspector();
@@ -1393,7 +1772,7 @@ class CircuitWorkspace {
     if (!items.length) { body.innerHTML = `<tr class="table-empty-row"><td colspan="4">${esc(tr("Sin elementos"))}</td></tr>`; return; }
     body.innerHTML = items.map((e) => {
       const r = this.result(e) || { V: 0, I: 0, P: 0 };
-      const bat = e.type === "battery";
+      const bat = e.type === "battery" || e.type === "psu";
       const V = bat ? -r.V : r.V, P = bat ? -r.P : r.P;
       const cells = e.type === "voltmeter" ? [fmtNum(V), "—", "—"] : e.type === "ammeter" ? ["—", fmtNum(r.I), "—"] : e.type === "ohmmeter" ? [fmtOhm(r.R), "—", "—"] : e.type === "switch" ? [fmtNum(V), fmtNum(r.I), "—"] : [fmtNum(V), fmtNum(r.I), fmtNum(P)];
       const sel = e === this.selected ? " class=\"is-sel\"" : "";
@@ -1465,7 +1844,7 @@ class CircuitWorkspace {
     const dt = this._lastFrame ? Math.min(0.05, (t - this._lastFrame) / 1000) : 0;
     this._lastFrame = t;
     // Condensadores: el tiempo corre (tablas y gráfica se refrescan unas 8 veces por segundo)
-    if (dt > 0 && this.hasCaps() && !(this.drag && this.drag.kind !== "pan" && this.drag.kind !== "pinch")) {
+    if (dt > 0 && this.timeRuns() && !(this.drag && this.drag.kind !== "pan" && this.drag.kind !== "pinch")) {
       this.step(dt);
       this._dirty = true;
       if (!this._uiT || t - this._uiT > 120) {
@@ -1477,7 +1856,7 @@ class CircuitWorkspace {
     }
     // Puntos de corriente: avanzan a una rapidez proporcional a la corriente (sentido convencional, de a a b)
     let moving = false;
-    if (this.solution && !this.solution.short) {
+    if (this.cset.flow && this.solution && !this.solution.short) {
       for (const e of this.elements) {
         if (e.type === "voltmeter" || e.type === "ohmmeter") continue;
         const r = this.result(e);
@@ -1509,7 +1888,7 @@ class CircuitWorkspace {
     const x0 = ((c.x % g) + g) % g, y0 = ((c.y % g) + g) % g;
     ctx.fillStyle = "rgba(17,17,17,0.22)";
     const rr = Math.max(0.8, 1.2 * c.zoom);
-    for (let x = x0; x < W; x += g) for (let y = y0; y < H; y += g) ctx.fillRect(x - rr / 2, y - rr / 2, rr, rr);
+    if (this.cset.grid) for (let x = x0; x < W; x += g) for (let y = y0; y < H; y += g) ctx.fillRect(x - rr / 2, y - rr / 2, rr, rr);
 
     ctx.save();
     ctx.translate(c.x, c.y);
@@ -1539,7 +1918,7 @@ class CircuitWorkspace {
     const order = [...this.elements].sort((p, q) => (p.type === "wire" ? 0 : 1) - (q.type === "wire" ? 0 : 1));
     for (const e of order) this.drawElement(ctx, e);
     // Puntos de corriente
-    if (this.solution && !this.solution.short) for (const e of order) this.drawCurrent(ctx, e);
+    if (this.cset.flow && this.solution && !this.solution.short) for (const e of order) this.drawCurrent(ctx, e);
     // Nodos
     for (const [k, n] of deg) {
       const [x, y] = k.split(",").map(Number);
@@ -1555,7 +1934,7 @@ class CircuitWorkspace {
       }
     }
     // Etiquetas y lecturas
-    for (const e of order) this.drawLabel(ctx, e);
+    if (this.cset.labels) for (const e of order) this.drawLabel(ctx, e);
     if (this._pot) this.drawPotLabels(ctx);
     // Vista previa al colocar
     const d = this.drag;
@@ -1579,6 +1958,7 @@ class CircuitWorkspace {
     }
     ctx.restore();
     if (this._pot) this.drawPotLegend(ctx);
+    if (this.dmm) this.dmm.drawProbes(ctx, (p) => this.gridToScreen(p), (which) => !!this.probeNode(this.dmm.d[which]));
   }
 
   /** Potencial de cada tramo de cable (un rótulo por grupo de puntos unidos por cables) */
@@ -1671,6 +2051,33 @@ class CircuitWorkspace {
         break;
       case "resistor": {
         const half = Math.min(22, m - 4);
+        if (this.real && !ghost) {
+          // Modo realista: el componente como es, con su código de colores
+          lead(half - 2);
+          const hot = res && !e.blown ? Math.max(0, Math.min(1, (Math.abs(res.P) / (e.Pmax || 25) - 1))) : 0;
+          if (hot > 0) {
+            const glow = ctx.createRadialGradient(m, 0, 3, m, 0, half + 14);
+            glow.addColorStop(0, `rgba(255, 87, 34, ${0.25 + 0.5 * hot})`);
+            glow.addColorStop(1, "rgba(255, 87, 34, 0)");
+            ctx.fillStyle = glow;
+            ctx.beginPath(); ctx.arc(m, 0, half + 14, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = e.blown ? "#3a2a1a" : "#e8d3a8";
+          ctx.lineWidth = 1.4;
+          roundRect(ctx, m - half + 2, -6.5, 2 * half - 4, 13, 5);
+          ctx.fill(); ctx.stroke();
+          if (!e.blown) {
+            const bands = (colorBands(e.R) || []).map(([c]) => c).concat([(TOL_BANDS[e.tol ?? 0.05] || TOL_BANDS[0.05])[0]]);
+            const xs = [m - half + 9, m - half + 15, m - half + 21, m + half - 9];
+            // En modo oscuro la página entera se invierte: las bandas se invierten antes para que se vean con su color real
+            const dark = document.documentElement.classList.contains("theme-dark");
+            if (dark) ctx.filter = "invert(1) hue-rotate(180deg)";
+            bands.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(xs[i] - 2, -6, 4, 12); });
+            if (dark) ctx.filter = "none";
+          }
+          this.drawSmoke(ctx, e, m);
+          break;
+        }
         lead(half);
         ctx.beginPath();
         ctx.moveTo(m - half, 0);
@@ -1699,6 +2106,15 @@ class CircuitWorkspace {
       case "bulb": {
         const R = 14;
         lead(R);
+        if (e.blown && this.real) {
+          // Fundida: vidrio gris y filamento roto
+          ctx.fillStyle = "#d8d8d8";
+          ctx.beginPath(); ctx.arc(m, 0, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          const s2 = R * 0.7;
+          ctx.beginPath(); ctx.moveTo(m - s2, -s2); ctx.lineTo(m - 2, -2); ctx.moveTo(m + 2, 2); ctx.lineTo(m + s2, s2); ctx.moveTo(m - s2, s2); ctx.lineTo(m + s2, -s2); ctx.stroke();
+          this.drawSmoke(ctx, e, m);
+          break;
+        }
         const P = res ? Math.abs(res.P) : 0;
         const k = Math.max(0, Math.min(1, P / Math.max(1e-6, e.Pnom || 1)));
         if (k > 0.004) {
@@ -1712,6 +2128,47 @@ class CircuitWorkspace {
         ctx.beginPath(); ctx.arc(m, 0, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         const s = R * 0.7;
         ctx.beginPath(); ctx.moveTo(m - s, -s); ctx.lineTo(m + s, s); ctx.moveTo(m - s, s); ctx.lineTo(m + s, -s); ctx.stroke();
+        break;
+      }
+      case "psu": {
+        // Fuente de laboratorio: caja con pantalla (V y A) e indicador CV/CC
+        const w2 = Math.min(30, m - 4);
+        lead(w2);
+        ctx.fillStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.fillRect(m - w2, -16, 2 * w2, 32); ctx.strokeRect(m - w2, -16, 2 * w2, 32);
+        ctx.save();
+        ctx.translate(m, 0);
+        ctx.rotate(-Math.atan2(B.y - A.y, B.x - A.x));
+        const lim = psuLimits(e);
+        const cc = res && res.mode === "CC";
+        ctx.fillStyle = "#111";
+        ctx.fillRect(-22, -12, 44, 16);
+        ctx.font = 'bold 7.5px "SF Mono", monospace';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = "#9cff8a";
+        ctx.fillText(`${fmtShort(res ? -res.V : lim.Vset)}V ${fmtShort(res ? res.I : 0)}A`, 0, -4);
+        ctx.fillStyle = cc ? "#e53935" : "#43a047";
+        ctx.beginPath(); ctx.arc(-14, 9, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#333";
+        ctx.font = 'bold 7px "SF Mono", monospace';
+        ctx.fillText(cc ? "CC" : "CV", -4, 9.5);
+        ctx.fillStyle = "#c62828";
+        ctx.fillText("+", 15, 9.5);
+        ctx.restore();
+        break;
+      }
+      case "fuse": {
+        const w2 = Math.min(14, m - 3);
+        lead(w2);
+        ctx.fillStyle = "#ffffff";
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(m - w2, -5.5, 2 * w2, 11); ctx.strokeRect(m - w2, -5.5, 2 * w2, 11);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        if (e.blown) { ctx.moveTo(m - w2, 0); ctx.lineTo(m - 3, 0); ctx.lineTo(m - 1, -3); ctx.moveTo(m + 1, 3); ctx.lineTo(m + 3, 0); ctx.lineTo(m + w2, 0); }
+        else { ctx.moveTo(m - w2, 0); ctx.lineTo(m + w2, 0); }
+        ctx.stroke();
         break;
       }
       case "switch": {
@@ -1729,7 +2186,8 @@ class CircuitWorkspace {
       case "diode":
       case "led": {
         const h = 8; // medio alto del triángulo
-        const lit = e.type === "led" && res && res.on ? Math.max(0, Math.min(1, Math.abs(res.I) / LED_INOM)) : 0;
+        const lit = e.type === "led" && res && res.on && !(e.blown && this.real) ? Math.max(0, Math.min(1, Math.abs(res.I) / LED_INOM)) : 0;
+        if (e.blown && this.real) this.drawSmoke(ctx, e, m);
         const col = e.type === "led" ? LED_COLORS[e.color] || LED_COLORS.red : null;
         if (lit > 0.01) {
           const glow = ctx.createRadialGradient(m, 0, 2, m, 0, 14 + 22 * lit);
@@ -1804,6 +2262,26 @@ class CircuitWorkspace {
     ctx.restore();
   }
 
+  /** Humo de un componente quemado (unos segundos) */
+  drawSmoke(ctx, e, m) {
+    if (!(e._smoke > 0)) return;
+    const k = e._smoke / 2.5;
+    const t = 2.5 - e._smoke;
+    ctx.save();
+    // Hacia arriba en la hoja, aunque el componente esté girado
+    ctx.translate(m, 0);
+    ctx.rotate(-Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x));
+    ctx.translate(-m, 0);
+    for (let i = 0; i < 5; i++) {
+      const tt = (t * 1.4 + i * 0.35) % 1.6;
+      ctx.fillStyle = `rgba(90, 90, 90, ${0.35 * k * (1 - tt / 1.6)})`;
+      ctx.beginPath();
+      ctx.arc(m + Math.sin(i * 2.1 + t * 3) * 5, -10 - tt * 26, 4 + tt * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   drawCurrent(ctx, e) {
     if (e.type === "voltmeter" || e.type === "ohmmeter") return;
     const r = this.result(e);
@@ -1829,13 +2307,15 @@ class CircuitWorkspace {
     let nx = -(B.y - A.y) / L, ny = (B.x - A.x) / L;
     if (ny > 0.01 || (Math.abs(ny) <= 0.01 && nx < 0)) { nx = -nx; ny = -ny; }
     const horiz = Math.abs(B.y - A.y) < Math.abs(B.x - A.x);
-    const off = e.type === "bulb" ? 30 : e.type === "led" ? 32 : 26;
+    const off = e.type === "bulb" ? 30 : e.type === "led" ? 32 : e.type === "psu" ? 30 : 26;
     const cx = (A.x + B.x) / 2 + nx * off, cy = (A.y + B.y) / 2 + ny * off;
     const res = this.result(e);
     let main = "", sub = "";
-    if (e.type === "battery") main = `${e.name} ${fmtShort(e.emf)} V${e.r ? ` · r = ${fmtShort(e.r)} Ω` : ""}`;
-    else if (e.type === "resistor") main = `${e.name} ${fmtShort(e.R)} Ω`;
-    else if (e.type === "bulb") main = `${e.name} ${fmtShort(e.R)} Ω`;
+    if (e.type === "battery") main = `${e.name} ${fmtShort(e.emf)} V${e.r ? ` · r = ${fmtShort(e.r)} Ω` : ""}${this.real && (e.soc ?? 1) < 0.995 ? ` · ${Math.round(100 * e.soc)} %` : ""}`;
+    else if (e.type === "resistor") main = this.real ? `${e.name}${e.blown ? " ✕" : ""}` : `${e.name} ${fmtShort(e.R)} Ω`;
+    else if (e.type === "psu") main = `${e.name} ${fmtShort(psuLimits(e).Vset)} V · ${fmtShort(psuLimits(e).Ilim)} A`;
+    else if (e.type === "fuse") main = `${e.name} ${fmtShort(e.rating)} A${e.blown ? " · " + tr("fundido") : ""}`;
+    else if (e.type === "bulb") main = `${e.name} ${fmtShort(e.R)} Ω${e.blown && this.real ? " · " + tr("fundida") : ""}`;
     else if (e.type === "switch") main = `${e.name} ${tr(e.closed ? "cerrado" : "abierto")}`;
     else if (e.type === "ammeter") { main = e.name; sub = res ? `${fmtNum(res.I)} A` : "—"; }
     else if (e.type === "voltmeter") { main = e.name; sub = res ? `${fmtNum(res.V, 2)} V` : "—"; }
@@ -1879,6 +2359,22 @@ function fmtOhm(R) {
 function hexA(hex, a) {
   const n = parseInt(String(hex).slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** Quita el estado pasajero (_fase, _vC, _ov…): no se guarda ni se copia */
+function stripTransient(o) {
+  for (const k of Object.keys(o)) if (k[0] === "_") delete o[k];
+  return o;
 }
 
 function fmtShort(v) {

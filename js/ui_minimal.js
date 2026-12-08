@@ -68,6 +68,9 @@ const UI_SYMBOLS = {
   resistencia_interna: '<path d="M1 8h3M4 4.5v7M6.5 6.2v3.6M6.5 8h1.5l.8-2 1.4 4 1.4-4 .8 2H15"/>',
   diodo_led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2"/>',
   carga_condensador: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
+  multimetro: '<rect x="3.5" y="1.5" width="9" height="13" rx="1.5"/><path d="M5.5 3.5h5v3h-5z"/><circle cx="8" cy="10.5" r="2"/><path d="M8 10.5l1.2-1.2"/>',
+  efecto_carga: '<path d="M1 4h14M1 12h14M5 4v8M11 4v8"/><circle cx="11" cy="8" r="1.8"/>',
+  fuente_laboratorio: '<rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M4 6h4v2.5H4z"/><circle cx="11" cy="6.5" r="1"/><circle cx="5" cy="11" r=".6" fill="currentColor"/><circle cx="11" cy="11" r=".6" fill="currentColor"/>',
   // Archivo y controles
   file_save: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 12v1.5h11V12"/>',
   file_open: '<path d="M2 4h4l1.3 1.5H14V13H2z"/>',

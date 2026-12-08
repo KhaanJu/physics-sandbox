@@ -9,7 +9,8 @@
  * ============================================================================
  */
 
-import { forwardVoltage } from "./circuit_solver.js";
+const ceTr = (t) => (typeof I18N !== "undefined" ? I18N.t(t) : t);
+import { forwardVoltage, psuLimits, R_VOLTMETER_REAL } from "./circuit_solver.js";
 
 const P = (x, y) => ({ x, y });
 
@@ -365,6 +366,140 @@ export const CIRCUIT_EXPERIMENTS = [
         rows.push({ label: "I(t) (A1)", theo: f(((e.emf - V0) / Rt) * k, "A"), meas: f(A1 && A1.I, "A") });
         rows.push({ label: "Q = C·V_C", theo: f(C.C * Vc, "C"), meas: f(rc && rc.Q, "C") });
         return rows;
+      }
+    }
+  },
+  {
+    id: "multimetro",
+    real: true, // del modo realista: se oculta con FEATURES.realLab = false
+    data: { cols: ["R1.V", "R2.V", "R2.I"], x: "R2.I", y: "R2.V" },
+    title: "Medir con el multímetro",
+    icon: "⎓",
+    // Multímetro ya conectado: selector en V⎓ escala 20, punta roja arriba de R2 y negra abajo
+    dmm: { dial: "V", range: 2, jack: "v", red: [8, 0], black: [8, 5] },
+    build: () => [
+      el("battery", "ε1", [0, 5], [0, 1], { emf: 9, r: 0 }),
+      wire([0, 1], [0, 0]),
+      el("switch", "S1", [0, 0], [3, 0], { closed: true }),
+      el("resistor", "R1", [3, 0], [6, 0], { R: 470 }),
+      wire([6, 0], [8, 0]),
+      el("resistor", "R2", [8, 0], [8, 5], { R: 1000 }),
+      wire([8, 5], [0, 5])
+    ],
+    guide: {
+      objetivo: "Aprender a medir voltaje, corriente y resistencia con un multímetro digital, como en el laboratorio, y reconocer los errores típicos.",
+      teoria: "El multímetro tiene un selector (qué mide y en qué escala) y bornes (dónde va la punta roja; la negra siempre en COM). Cada escala indica lo máximo que puede mostrar: en V⎓ «20» mide hasta 19,99 V con dos decimales y «2» hasta 1,999 V con tres. La pantalla no muestra unidades: se leen en el selector. Si la medida no cabe, sólo aparece un «1» a la izquierda: hay que subir de escala; se empieza por la más alta y se baja hasta tener más cifras. Voltaje: selector en V⎓, punta roja en VΩ y las puntas EN PARALELO con lo que se mide; su resistencia interna es de 10 MΩ, así que casi no altera el circuito. Corriente: punta roja en mA (o 10A), selector en una escala de A⎓ y el multímetro EN SERIE: hay que abrir el circuito y cerrarlo a través del multímetro, porque por dentro es casi un cable (de 100 Ω en la escala 2m a 1 Ω en 200m). Si se pone en paralelo con una fuente, la corriente se dispara y se funde su fusible. Resistencia: selector en Ω y el componente SIN TENSIÓN (el óhmetro aplica su propia pequeña tensión de prueba).",
+      ecuaciones: ["I = ε/(R1 + R2)", "V_R2 = ε·R2/(R1 + R2)", "V_R1 + V_R2 = ε"],
+      pasos: [
+        "El multímetro ya mide el voltaje de R2 en la escala 20 de V⎓ (rojo arriba, negro abajo): la pantalla está en voltios. Compáralo con la teoría.",
+        "Gira a la escala 2: sólo aparece un «1», porque 6 V no caben en 1,999 V. Gira a 200: se pierde un decimal. Vuelve a 20.",
+        "Arrastra las puntas a los extremos de R1 y comprueba que V_R1 + V_R2 = ε.",
+        "Corriente: toca S1 para abrirlo, pasa la punta roja al borne mA, gira el selector a 20m (A⎓) y pon las puntas en los dos bornes de S1 (roja del lado de la pila). El multímetro cierra el circuito y mide I en mA.",
+        "Error típico: con la punta roja en mA, toca los dos bornes de la pila: se funde el fusible. Pulsa «Cambiar fusible».",
+        "Resistencia: con S1 abierto, gira a 2k (Ω), vuelve la punta roja a VΩ y toca los extremos de R1: la pantalla está en kΩ («0.4…»). En modo realista no marca 470 Ω exactos: es la tolerancia (±5 %, banda dorada).",
+        "Prueba a medir R1 con S1 cerrado: la lectura no tiene sentido, porque el circuito tiene tensión."
+      ],
+      live(ws) {
+        const e = ws.byName("ε1"), R1 = ws.byName("R1"), R2 = ws.byName("R2"), S = ws.byName("S1");
+        if (!e || !R1 || !R2 || !S) return [];
+        const on = S.closed;
+        const I = on ? e.emf / (R1.R + R2.R) : 0;
+        const r1 = ws.reading("R1"), r2 = ws.reading("R2");
+        const rows = [
+          { label: "I = ε/(R1 + R2)", theo: f(I * 1000, "mA", 2), meas: f(r2 && r2.I * 1000, "mA", 2) },
+          { label: "V en R1", theo: f(I * R1.R, "V"), meas: f(r1 && r1.V, "V") },
+          { label: "V en R2", theo: f(I * R2.R, "V"), meas: f(r2 && r2.V, "V") }
+        ];
+        if (ws.dmm && ws.dmm.visible) rows.push({ label: "Pantalla del multímetro", theo: "—", meas: ws.dmm.reading.over ? `«${ws.dmm.reading.text}»: ${ceTr("fuera de escala")}` : `${ws.dmm.reading.text} ${ws.dmm.reading.unit}`.trim() || "—", info: true });
+        return rows;
+      }
+    }
+  },
+  {
+    id: "efecto_carga",
+    real: true, // del modo realista: se oculta con FEATURES.realLab = false
+    data: { cols: ["R2.R", "V1.V"], x: "R2.R", y: "V1.V" },
+    title: "Efecto de carga del voltímetro",
+    icon: "⇉",
+    build: () => [
+      el("battery", "ε1", [0, 5], [0, 1], { emf: 10, r: 0 }),
+      wire([0, 1], [0, 0]),
+      el("resistor", "R1", [0, 0], [4, 0], { R: 1e6, tol: 0.01, dev: 0 }),
+      wire([4, 0], [6, 0]),
+      el("resistor", "R2", [6, 0], [6, 5], { R: 1e6, tol: 0.01, dev: 0 }),
+      wire([6, 5], [0, 5]),
+      wire([6, 0], [9, 0]),
+      el("voltmeter", "V1", [9, 0], [9, 5]),
+      wire([9, 5], [6, 5])
+    ],
+    guide: {
+      objetivo: "Comprobar que un voltímetro real altera lo que mide cuando las resistencias son grandes, y calcular el error.",
+      teoria: "Un voltímetro ideal tiene resistencia infinita. Uno real, como un multímetro digital, tiene unos 10 MΩ: al conectarlo en paralelo con R2 queda R2 ∥ R_V, que es menor que R2, y el divisor de tensión cambia. Con resistencias pequeñas (Ω, kΩ) el efecto es despreciable; con resistencias de MΩ, el voltímetro marca bastante menos de lo que había antes de conectarlo. Es el «efecto de carga» del instrumento.",
+      ecuaciones: ["V_ideal = ε·R2/(R1 + R2)", "R2' = R2·R_V/(R2 + R_V)", "V_medido = ε·R2'/(R1 + R2')"],
+      pasos: [
+        "En modo ideal V1 marca casi 5 V (la mitad de ε).",
+        "Activa el «Modo realista» (botón de la resistencia con bandas, arriba): V1 pasa a tener 10 MΩ y marca unos 4,76 V. El error es casi del 5 %.",
+        "Baja R1 y R2 a 1 kΩ (mismo valor las dos): el error desaparece. Regla: el voltímetro debe tener mucha más resistencia que lo que mide.",
+        "Abre «Datos» y registra V1 frente a R2 para varios valores."
+      ],
+      live(ws) {
+        const e = ws.byName("ε1"), R1 = ws.byName("R1"), R2 = ws.byName("R2");
+        if (!e || !R1 || !R2) return [];
+        const Rv = ws.real ? R_VOLTMETER_REAL : 1e9;
+        const ideal = (e.emf * R2.R) / (R1.R + R2.R);
+        const R2p = (R2.R * Rv) / (R2.R + Rv);
+        const loaded = (e.emf * R2p) / (R1.R + R2p);
+        const V1 = ws.reading("V1");
+        return [
+          { label: "V sin voltímetro (ideal)", theo: f(ideal, "V"), meas: "—", info: true },
+          { label: ws.real ? "V con R_V = 10 MΩ (V1)" : "V con voltímetro ideal (V1)", theo: f(loaded, "V"), meas: f(V1 && V1.V, "V") },
+          { label: "Error por efecto de carga", theo: f((100 * (ideal - loaded)) / ideal, "%", 2), meas: V1 ? f((100 * (ideal - V1.V)) / ideal, "%", 2) : "—", info: true }
+        ];
+      }
+    }
+  },
+  {
+    id: "fuente_laboratorio",
+    real: true, // del modo realista: se oculta con FEATURES.realLab = false
+    data: { cols: ["R1.R", "A1.I", "V1.V"], x: "R1.R", y: "V1.V" },
+    title: "Fuente de laboratorio y fusible",
+    icon: "⏻",
+    build: () => [
+      el("psu", "F1", [0, 5], [0, 1], { Vset: 12, Ilim: 0.5 }),
+      wire([0, 1], [0, 0]),
+      el("ammeter", "A1", [0, 0], [3, 0]),
+      el("fuse", "FU1", [3, 0], [5, 0], { rating: 1 }),
+      wire([5, 0], [8, 0]),
+      el("resistor", "R1", [8, 0], [8, 5], { R: 10 }),
+      wire([8, 5], [0, 5]),
+      wire([8, 0], [11, 0]),
+      el("voltmeter", "V1", [11, 0], [11, 5]),
+      wire([11, 5], [8, 5])
+    ],
+    guide: {
+      objetivo: "Usar una fuente de laboratorio con límite de corriente y ver cómo un fusible protege el circuito.",
+      teoria: "Una fuente de laboratorio se ajusta con dos mandos: el voltaje y la corriente máxima. Mientras el circuito pida menos corriente que el límite, mantiene el voltaje (modo CV, voltaje constante). Si pide más, la fuente baja el voltaje lo necesario para que la corriente se quede en el límite (modo CC, corriente constante): así se protegen los componentes. Un fusible es la protección de último recurso: un hilo fino que se funde y abre el circuito si la corriente supera su valor nominal.",
+      ecuaciones: ["CV: V = Vset, I = Vset/R  (si Vset/R < Ilim)", "CC: I = Ilim, V = Ilim·R", "El fusible se funde si I > I_nominal"],
+      pasos: [
+        "La fuente pide 12 V pero limita a 0,5 A: con R1 = 10 Ω necesitaría 1,2 A, así que está en CC (luz roja) y da 0,5 A · 10 Ω = 5 V.",
+        "Sube R1 a 47 Ω: ahora bastan 0,26 A, la fuente pasa a CV (luz verde) y da sus 12 V.",
+        "Vuelve a 10 Ω y sube el límite a 2 A: pasan 1,2 A y el fusible de 1 A se funde. Elige FU1 y pulsa «Reemplazar».",
+        "En modo realista, prueba también una resistencia de 0,25 W con esta fuente: se quema."
+      ],
+      live(ws) {
+        const F = ws.byName("F1"), R = ws.byName("R1"), FU = ws.byName("FU1");
+        if (!F || !R || !FU) return [];
+        const { Vset, Ilim } = psuLimits(F);
+        const need = Vset / R.R;
+        const cc = need > Ilim;
+        const I = FU.blown ? 0 : cc ? Ilim : need;
+        const A1 = ws.reading("A1"), V1 = ws.reading("V1"), rf = ws.reading("F1");
+        return [
+          { label: "Modo de la fuente", theo: FU.blown ? "—" : cc ? "CC" : "CV", meas: rf ? rf.mode : "—", info: true },
+          { label: cc ? "I = Ilim (A1)" : "I = Vset/R (A1)", theo: f(I, "A"), meas: f(A1 && A1.I, "A") },
+          { label: cc ? "V = Ilim·R (V1)" : "V = Vset (V1)", theo: f(I * R.R, "V"), meas: f(V1 && V1.V, "V") },
+          { label: "Fusible", theo: `${FU.rating} A`, meas: FU.blown ? "fundido" : "bien", info: true }
+        ];
       }
     }
   }

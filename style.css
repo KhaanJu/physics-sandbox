@@ -40,6 +40,7 @@ html, body {
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh; /* móviles: el alto visible, con la barra de direcciones del navegador */
   touch-action: none;
   z-index: 1;
 }
@@ -2300,15 +2301,59 @@ body.ws-circuits > *:not(#circuit-ws):not(#app-toast):not(script):not(style) { d
 .cw-add-menu {
   display: none; position: absolute; left: calc(100% + 8px); top: 0; z-index: 12;
   grid-template-columns: repeat(2, minmax(190px, 1fr)); gap: 6px 8px; padding: 8px; align-items: start;
-  max-height: calc(100vh - 100px); overflow-y: auto;
+  max-height: calc(100vh - 16px); overflow-y: auto;
   background: var(--panel-bg); border: var(--border-width) solid var(--line-color); box-shadow: 4px 4px 0px rgba(17, 17, 17, 0.15);
 }
 .cw-add-dd.is-open .cw-add-menu { display: grid; }
+/* Pantallas bajas (js: fitAddMenu): las cuatro categorías en columnas y, si aún no cabe, sin subtítulos */
+.cw-add-menu.is-wide { grid-template-columns: repeat(4, minmax(170px, 1fr)); max-width: calc(100vw - 120px); }
+.cw-add-menu.is-tight .item-sub { display: none; }
+.cw-add-menu.is-tight .dropdown-item { padding-top: 4px; padding-bottom: 4px; }
 .cw-palette.is-menu-open { z-index: 20; } /* el menú, por encima de las ventanas */
 .cw-add-menu .dropdown-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
 .cw-add-menu .dropdown-item .item-icon { display: flex; width: 20px; height: 20px; flex: none; }
 .cw-add-menu .dropdown-item .item-icon .ico { width: 18px; height: 18px; }
 .cw-add-menu .dropdown-item.active .item-icon { color: inherit; }
+/* Multímetro (js/circuit_dmm.js) */
+.cw-dmm { top: auto; bottom: 64px; left: 104px; width: 236px; }
+.dmm-body { padding: 8px !important; }
+.dmm-lcd { background: #c5cfae; border: 2px solid #111; padding: 4px 8px 2px; color: #161a10; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25); }
+.cw-dmm.is-off .dmm-lcd { background: #9aa38a; }
+.dmm-flags { display: flex; gap: 8px; font-size: 8.5px; font-weight: 700; min-height: 11px; }
+.dmm-flags span { opacity: 0.12; }
+.dmm-flags span.on { opacity: 1; }
+#dmm-f-fuse.on { color: #b71c1c; }
+.dmm-val { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; min-height: 38px; }
+#dmm-val { font-family: var(--font-mono); font-size: 30px; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.dmm-keys { display: flex; gap: 6px; margin: 6px 0 2px; }
+.dmm-key { flex: 1; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; padding: 4px; background: #fff; border: 1px solid var(--line-color); cursor: pointer; }
+.dmm-key:hover { background: var(--line-color); color: #fff; }
+.dmm-dial { position: relative; width: 100%; max-width: 230px; aspect-ratio: 1 / 1; margin: 2px auto; border-radius: 50%; background: radial-gradient(circle, #f4f4f2 0 58%, #e7e7e3 58.5% 100%); }
+.dmm-knob { position: absolute; left: 29%; top: 29%; width: 42%; height: 42%; transform-origin: 50% 50%; border-radius: 50%; padding: 0; cursor: pointer;
+  background: radial-gradient(circle at 40% 35%, #4a4a4a, #1d1d1d 70%); border: 3px solid #5a5a5a; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); transition: transform 0.15s ease; }
+.dmm-pointer { position: absolute; left: 50%; top: -2px; width: 6px; height: 44%; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 0 1px #000; }
+.dmm-pos { position: absolute; transform: translate(-50%, -50%); font-family: var(--font-mono); font-size: 9px; font-weight: 700; line-height: 1; padding: 2px 3px; border: 1px solid transparent; background: none; color: var(--line-color); cursor: pointer; white-space: nowrap; }
+.dmm-pos:hover { border-color: var(--line-color); }
+.dmm-pos.active { background: var(--line-color); color: #fff; }
+.dmm-pos-A { color: #b71c1c; }
+.dmm-pos-diode { font-size: 8px; }
+.dmm-group { position: absolute; transform: translate(-50%, -50%); font-family: var(--font-mono); font-size: 11px; font-weight: 800; pointer-events: none; color: var(--line-color); }
+.dmm-group-A { color: #b71c1c; }
+.dmm-val.is-over { justify-content: flex-start; }
+.dmm-jacks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+.dmm-jack { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 0; font-family: var(--font-mono); font-size: 9px; font-weight: 700; background: none; border: 1px solid transparent; cursor: pointer; color: var(--line-color); }
+.dmm-jack:hover { border-color: var(--line-color); }
+.dmm-jack.is-com { cursor: default; }
+.dmm-hole { width: 15px; height: 15px; border-radius: 50%; border: 3px solid #555; background: #222; }
+.dmm-jack.is-com .dmm-hole { border-color: #111; background: #111; box-shadow: 0 0 0 2px #888; }
+.dmm-jack.has-red .dmm-hole { border-color: #c62828; background: #c62828; box-shadow: 0 0 0 2px #f2b8b5; }
+.dmm-jack[data-jack="a"], .dmm-jack[data-jack="ma"] { color: #b71c1c; }
+.dmm-fuses { margin-top: 6px; }
+.cw-bands { display: flex; align-items: center; gap: 3px; margin: -2px 0 8px; }
+.cw-band { width: 10px; height: 18px; border: 1px solid rgba(17, 17, 17, 0.35); }
+.cw-band-txt { font-size: 9.5px; color: var(--accent-gray); margin-left: 6px; }
+.rf-seg-4 { grid-template-columns: repeat(4, 1fr); }
+.cw-seg .preset-btn { padding: 5px 2px; font-size: 10px; }
 .cw-alert { margin-top: 6px; padding: 5px 7px; font-size: 10px; line-height: 1.35; color: #fff; background: #c62828; }
 .cw-led-colors { gap: 4px; }
 .cw-led-colors .preset-btn { display: flex; align-items: center; justify-content: center; gap: 5px; }
@@ -2318,6 +2363,8 @@ body.ws-circuits > *:not(#circuit-ws):not(#app-toast):not(script):not(style) { d
 .cw-measure { top: auto; bottom: 20px; right: 20px; width: 330px; max-height: 280px; }
 .cw-guide { top: 72px; right: 20px; width: 330px; max-height: max(180px, calc(100vh - 400px)); }
 .cw-data { top: 72px; left: 104px; width: 360px; max-height: calc(100vh - 100px); }
+.cw-settings { top: 72px; right: 20px; width: 300px; max-height: calc(100vh - 100px); }
+.cw-settings .rf-section { margin-bottom: 10px; }
 .cwd-title { font-size: 9.5px; font-weight: 700; letter-spacing: .06em; color: var(--accent-gray); margin-bottom: 4px; }
 .cwd-qty { display: flex; flex-direction: column; gap: 3px; max-height: 120px; overflow-y: auto; }
 .cwd-qrow { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
@@ -2392,7 +2439,10 @@ body.ws-circuits > *:not(#circuit-ws):not(#app-toast):not(script):not(style) { d
     top: 58px; bottom: auto; transform: none; display: grid; grid-template-columns: repeat(2, 36px);
   }
   .cw-add-btn .cw-chev { display: none; }
-  .cw-add-menu { max-height: calc(100vh - 70px); }
+  /* Horizontal: las cuatro categorías en columnas y sin subtítulos, para que se vea todo sin desplazar */
+  .cw-add-menu { top: -50px; max-height: calc(100vh - 16px); grid-template-columns: repeat(4, minmax(124px, auto)); gap: 4px 6px; padding: 6px; }
+  .cw-add-menu .dropdown-item { padding: 5px 6px; }
+  .cw-add-menu .item-sub { display: none; }
   .cw-tool { width: 36px; height: 34px; padding: 0; justify-content: center; }
   .cw-tool span { display: none; }
   .cw-tool .cw-add-ico { display: flex; }
@@ -2402,8 +2452,17 @@ body.ws-circuits > *:not(#circuit-ws):not(#app-toast):not(script):not(style) { d
   .cw-paste { bottom: 52px; }
   .cw-inspector { top: 58px; right: 20px; }
   .cw-guide { top: 58px; max-height: calc(100vh - 70px); }
+  .cw-settings, .cw-settings:not(.is-minimized) { top: 58px; max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); z-index: 9; }
+  .cw-settings.is-minimized { top: 110px; }
   .cw-measure { bottom: 10px; max-height: calc(100vh - 70px); }
   .cw-data { top: 58px; left: 100px; max-height: calc(100vh - 70px); }
+  .cw-dmm { bottom: 10px; left: 100px; width: 380px; max-height: calc(100vh - 70px); }
+  .cw-dmm.is-minimized { left: auto; right: 20px; top: auto; bottom: 64px; } /* burbuja: encima de la de mediciones, sin tapar el zoom */
+  /* Horizontal: pantalla, teclas y bornes a la izquierda, selector a la derecha; sin el texto de ayuda */
+  .cw-dmm .dmm-body { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; align-items: start; }
+  .cw-dmm .dmm-lcd, .cw-dmm .dmm-keys, .cw-dmm .dmm-jacks, .cw-dmm .dmm-fuses { grid-column: 1; }
+  .cw-dmm .dmm-dial { grid-column: 2; grid-row: 1 / span 4; margin: 0 auto; }
+  .cw-dmm .dmm-body > .cw-help { display: none; }
   .cwd-canvas { height: 140px; }
   .cw-warning { top: 54px; }
   .cw-dd-menu { max-height: calc(100vh - 64px); overflow-y: auto; }
@@ -2433,6 +2492,17 @@ body.ws-circuits > *:not(#circuit-ws):not(#app-toast):not(script):not(style) { d
   .cw-guide.is-minimized { top: 152px; bottom: auto; right: 6px; }
   .cw-data { left: 6px; right: 6px; width: auto; top: auto; bottom: 78px; max-height: 60vh; z-index: 8; }
   .cw-data.is-minimized { left: auto; top: 204px; bottom: auto; right: 6px; }
+  .cw-dmm { left: 6px; right: 6px; width: auto; top: auto; bottom: 78px; max-height: 60vh; z-index: 8; }
+  .cw-dmm.is-minimized { left: auto; top: 256px; bottom: auto; right: 6px; }
+  .cw-settings { left: 6px; right: 6px; width: auto; top: auto; bottom: 78px; max-height: 60vh; z-index: 9; }
+  .cw-settings.is-minimized { z-index: 8; }
+  .cw-settings.is-minimized { left: auto; top: 308px; bottom: auto; right: 6px; }
+  /* Móvil: pantalla, teclas y bornes a la izquierda, selector a la derecha; sin el texto de ayuda */
+  .cw-dmm .dmm-body { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; align-items: start; }
+  .cw-dmm .dmm-lcd, .cw-dmm .dmm-keys, .cw-dmm .dmm-jacks, .cw-dmm .dmm-fuses { grid-column: 1; }
+  .cw-dmm .dmm-dial { grid-column: 2; grid-row: 1 / span 4; margin: 0 auto; }
+  .cw-dmm .dmm-body > .cw-help { display: none; }
+  .cw-dmm #dmm-val { font-size: 26px; }
   .cw-zoom { left: auto; right: 6px; bottom: 84px; }
   .cw-paste { left: 6px; bottom: 84px; }
   .cw-hint { bottom: 124px; }
@@ -2469,6 +2539,8 @@ body.ui-min .dropdown-chevron { font-size: 9px; }
 body.ui-min .dropdown-item .item-icon { width: 18px; height: 18px; align-items: center; flex: none; }
 body.ui-min .dropdown-item .item-icon .ui-sym { width: 16px; height: 16px; }
 body.ui-min .dropdown-item:hover { background: #fff; }
+body.ui-min .dropdown-item.active { background: var(--line-color); color: #fff; }
+body.ui-min .dropdown-item.active:hover { background: #333; color: #fff; border-color: var(--line-color); }
 
 /* Barra de tiempo */
 body.ui-min .time-bar .transport-btn { height: 30px; padding: 0; }
@@ -2502,3 +2574,46 @@ body.ui-min .menu-file-btn:hover { border-color: var(--line-color); background: 
    conservan su tono, también en los lienzos. Sin la clase html.theme-dark nada de esto se aplica.
    ========================================================================== */
 html.theme-dark { background: #fff; filter: invert(0.9) hue-rotate(180deg); color-scheme: light; }
+/* Colores que deben verse tal cual (código de colores de las resistencias) */
+html.theme-dark .cw-band { filter: invert(1) hue-rotate(180deg); }
+
+/* Circuitos — móvil en horizontal (ancho ≤ 640 px y poca altura): el menú «Agregar» en cuatro columnas, entero */
+@media (max-width: 640px) and (max-height: 520px) {
+  .cw-add-menu { grid-template-columns: repeat(4, minmax(0, 1fr)); bottom: 62px; max-height: calc(100vh - 70px); }
+  .cw-add-menu .dropdown-item { padding: 4px; gap: 5px; font-size: 11px; }
+  /* El multímetro, compacto: selector pequeño y pantalla más baja */
+  .cw-dmm { bottom: 62px; max-height: calc(100vh - 70px); left: auto; right: 6px; width: 400px; }
+  .cw-dmm .dmm-dial { max-width: 160px; }
+  .cw-dmm #dmm-val { font-size: 22px; }
+  .cw-dmm .dmm-val { min-height: 28px; }
+}
+
+/* ============================================================================
+   Zonas seguras (cámara/muesca del teléfono). En la app (pantalla completa) y en
+   navegadores con viewport-fit=cover el contenido no debe quedar bajo la cámara.
+   Capacitor inyecta --safe-area-inset-*; si no, env(). En el resto valen 0.
+   ============================================================================ */
+:root {
+  --sa-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sa-r: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --sa-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sa-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+.toolbar { margin-top: var(--sa-t); }
+.ws-switch { margin-top: var(--sa-t); margin-left: var(--sa-l); }
+.cw .ws-switch { margin: 0; }
+.time-bar { margin-bottom: var(--sa-b); margin-left: var(--sa-l); margin-right: var(--sa-r); }
+.zoom-controls { margin-bottom: var(--sa-b); margin-right: var(--sa-r); }
+.history-controls { margin-right: 0; margin-left: var(--sa-l); }
+/* Circuitos: todo el espacio se aparta de la cámara */
+.cw { inset: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
+body.ws-circuits { background: #f7f7f3; }
+/* Ventanas del laboratorio: su posición inicial también se aparta de la cámara (si se arrastran, mandan las del usuario) */
+.hud-panel:not(.cw-panel) { top: calc(72px + var(--sa-t)); right: calc(20px + var(--sa-r)); }
+.telemetry-panel { top: calc(72px + var(--sa-t)); left: calc(20px + var(--sa-l)); }
+@media (max-width: 640px) {
+  #telemetry-panel, #hud-panel { top: calc(64px + var(--sa-t)); }
+  #object-inspector-panel, #data-table-panel, #reference-frame-panel, #graph-panel { top: calc(140px + var(--sa-t)); }
+  #guide-panel { bottom: calc(56px + var(--sa-b)); }
+  .hud-panel:not(.is-minimized):not(.cw-panel) { left: calc(16px + var(--sa-l)) !important; width: calc(100vw - 32px - var(--sa-l) - var(--sa-r)) !important; }
+}

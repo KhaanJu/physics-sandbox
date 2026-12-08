@@ -1214,7 +1214,9 @@ class PhysicsSandboxApp {
     // Pantallas verticales (teléfonos): la hoja de 14 × 9 m quedaría diminuta; se encuadra el montaje
     const R = this.renderer;
     const W = R.width, H = R.height;
-    if (!(H > W * 1.15) || !this.input || !this.input.alignPointsOf) return;
+    // También en teléfonos en horizontal (poca altura): la hoja entera quedaría diminuta
+    const shortLandscape = H < 520 && W > H;
+    if (!(H > W * 1.15 || shortLandscape) || !this.input || !this.input.alignPointsOf) return;
     const pts = [];
     for (const n of this.engine.nodes) {
       const r = (n.radius || 20) + 40;
@@ -1227,12 +1229,25 @@ class PhysicsSandboxApp {
     for (const i of this.engine.instruments) {
       if (i.hidden) continue;
       if (i.layout) { const p = i.position; pts.push({ x: p.x - 340, y: p.y - 200 }, { x: p.x + 260, y: p.y + 200 }); continue; }
+      // Lanzador: también su trayectoria prevista, para que el proyectil no salga de la vista al disparar
+      if (typeof i.getMuzzle === "function" && typeof i.getDir === "function" && isFinite(i.speed)) {
+        const m = i.getMuzzle(), d = i.getDir(), ppm = this.engine.pixelsPerMeter || 100;
+        const g = (this.engine.gravity && this.engine.gravity.y) || 981;
+        const sh = R.sheet; // hasta el suelo de la hoja (o un poco por debajo del lanzador)
+        const yEnd = sh && isFinite(sh.height) ? sh.height - (sh.padding || 0) : i.position.y + 80;
+        const vx = d.x * i.speed * ppm, vy = d.y * i.speed * ppm;
+        for (let t = 0; t < 10; t += 0.05) {
+          const x = m.x + vx * t, y = m.y + vy * t + 0.5 * g * t * t;
+          pts.push({ x, y: y - 20 });
+          if (t > 0 && y > yEnd) break;
+        }
+      }
       for (const p of this.input.alignPointsOf(i)) pts.push({ x: p.x - 40, y: p.y - 60 }, { x: p.x + 40, y: p.y + 60 });
     }
     if (pts.length < 2) return;
     const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
     const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
-    const top = 70, bottom = 150; // barra de herramientas / barra de tiempo
+    const top = 70, bottom = shortLandscape ? 110 : 150; // barra de herramientas / barra de tiempo
     const z = Math.max(R.camera.minZoom, Math.min(1.4, (W - 24) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
     R.camera.zoom = z;
     R.camera.x = W / 2 - (z * (x0 + x1)) / 2;

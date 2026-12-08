@@ -22,6 +22,11 @@ export const FEATURES = {
   // Espacio aparte «Circuitos» (js/circuit_*.js): circuitos de corriente continua con su propia hoja,
   // componentes, mediciones y experimentos. false lo quita por completo (y node build.js).
   circuits: true,
+  // Laboratorio realista dentro de «Circuitos» (js/circuit_dmm.js y el modo realista de js/circuit_lab.js):
+  // multímetro con puntas, fuente de laboratorio, fusible, instrumentos no ideales, resistencias con
+  // tolerancia y código de colores, componentes que se queman y pilas que se gastan.
+  // false lo quita (y node build.js); los circuitos siguen funcionando en modo ideal.
+  realLab: true,
   // Estilo minimalista (el del espacio «Circuitos») en toda la página: botones sin caja, sólo iconos y
   // símbolos de trazo fino en los menús (js/ui_minimal.js y el bloque «ESTILO MINIMALISTA» de style.css).
   // false devuelve el aspecto anterior (y node build.js).

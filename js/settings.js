@@ -66,6 +66,14 @@ function initSettings(app) {
     panel.querySelectorAll("#st-theme .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.theme === (settings.theme || "light")));
   };
   app.syncSettingsUI = sync;
+  // El espacio «Circuitos» tiene su propia ventana de ajustes; el tema es común a los dos espacios
+  app.getTheme = () => settings.theme || "light";
+  app.setTheme = (t) => {
+    settings.theme = ["light", "dark", "auto"].includes(t) ? t : "light";
+    saveSettings(settings);
+    apply();
+    sync();
+  };
 
   panel.querySelectorAll("[data-setting]").forEach((c) => {
     c.addEventListener("change", () => {
