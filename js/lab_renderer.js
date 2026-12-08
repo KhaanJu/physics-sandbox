@@ -1882,6 +1882,35 @@ Object.assign(Renderer.prototype, {
       ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#e65100";
       ctx.beginPath(); ctx.arc(px, py, 2, 0, Math.PI * 2); ctx.fill();
+      if (src.moving && t.sourceSpeed > 0) {
+        // Flecha de la velocidad de la fuente
+        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px + 8, py); ctx.lineTo(px + 24, py); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px + 24, py); ctx.lineTo(px + 19, py - 3.5); ctx.lineTo(px + 19, py + 3.5); ctx.closePath();
+        ctx.fillStyle = "#111111"; ctx.fill();
+      }
+    }
+    // Fuente más rápida que la onda: cono de Mach (senθ = c/v) detrás de la fuente
+    if (t.showTheory && t.mode === "moving_source" && t.sourceSpeed > t.speed) {
+      const o = t.theoryOrigin();
+      const th = Math.asin(t.speed / t.sourceSpeed);
+      const R = Math.max(nx, ny) * t.cell;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(t.x, t.y, nx * t.cell, ny * t.cell); ctx.clip();
+      ctx.strokeStyle = "rgba(230, 81, 0, 0.85)";
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([8, 5]);
+      for (const sgn of [1, -1]) {
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x - R * Math.cos(th), o.y + sgn * R * Math.sin(th)); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#bf360c";
+      ctx.font = '9px "SF Mono", monospace';
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      this.withLabelPolicy({ priority: 1, droppable: true, maxShift: 22 }, () => ctx.fillText(`θ = ${(th * 180 / Math.PI).toFixed(0)}°`, o.x - 0.3 * t.width * Math.cos(th), o.y - 0.3 * t.width * Math.sin(th) - 4));
+      ctx.restore();
     }
     // Direcciones teóricas: máximos (d·senθ = mλ) o mínimos de difracción (a·senθ = mλ)
     if (t.showTheory) {
@@ -1918,7 +1947,9 @@ Object.assign(Renderer.prototype, {
       ctx.strokeRect(t.x + nx * t.cell - 5, t.y + ny * t.cell - 5, 10, 10);
     }
     labelBox(ctx, t.x + 6, t.y + 6, [
-      `λ = ${t.wavelength.toFixed(2)} m` + (t.mode === "single_slit" ? ` · a = ${t.slitWidth.toFixed(2)} m` : (t.mode === "one_source" ? "" : ` · d = ${t.separation.toFixed(2)} m`))
+      t.mode === "moving_source"
+        ? `λ₀ = ${t.wavelength.toFixed(2)} m · v/c = ${(t.sourceSpeed / t.speed).toFixed(2)}`
+        : `λ = ${t.wavelength.toFixed(2)} m` + (t.mode === "single_slit" ? ` · a = ${t.slitWidth.toFixed(2)} m` : (t.mode === "one_source" ? "" : ` · d = ${t.separation.toFixed(2)} m`))
     ]);
     ctx.restore();
   }

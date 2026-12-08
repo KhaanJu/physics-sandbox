@@ -27,7 +27,10 @@ const FEATURES = {
   liveGraph: true,
   // Hoja de trabajo infinita (sin bordes laterales ni techo; el suelo se conserva).
   // Es el modo inicial; se puede cambiar en cualquier momento desde Referencia → Hoja (Finita / Infinita).
-  infiniteSheet: true
+  infiniteSheet: true,
+  // Barras de energía en vivo bajo la telemetría (js/energy_bars.js): Ec, Ep total, Q, W y Total.
+  // false las quita (y node build.js).
+  energyBars: true
 };
 
 
@@ -1205,7 +1208,7 @@ const I18N_EN = {
   "Cambia el extremo a «libre» y envía otro pulso: regresa sin invertirse. Con «absorbente» desaparece al llegar.": "Switch the end to «free» and send another pulse: it comes back upright. With «absorbing» it disappears when it gets there.",
   "Cuadruplica la tensión: el pulso viaja el doble de rápido.": "Quadruple the tension: the pulse travels twice as fast.",
   "Estudiar la interferencia y la difracción de ondas en una cubeta: dos fuentes coherentes, la doble rendija de Young y la difracción por una rendija.": "Study the interference and diffraction of waves in a ripple tank: two coherent sources, Young's double slit and single-slit diffraction.",
-  "Cada fuente emite ondas circulares de igual frecuencia con λ = c/f. Interferencia: donde la diferencia de caminos es un número entero de longitudes de onda las crestas coinciden (constructiva) y donde es semientero cresta y valle se anulan (destructiva); lejos de las fuentes los máximos aparecen en las direcciones d·senθ = m·λ. Doble rendija: por el principio de Huygens cada rendija estrecha se convierte en una fuente puntual en fase con la otra, y al otro lado se forma el mismo patrón que con dos fuentes; Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria. Difracción: cada punto de una rendija ancha emite ondas secundarias que se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), los mínimos de difracción; cuanto más estrecha es la rendija respecto a λ, más se abre el haz, y si a < λ la onda se propaga en todas direcciones.": "Each source emits circular waves of the same frequency with λ = c/f. Interference: where the path difference is a whole number of wavelengths the crests line up (constructive), and where it is a half-integer, crest and trough cancel (destructive); far from the sources the maxima appear in the directions d·sinθ = m·λ. Double slit: by Huygens' principle each narrow slit becomes a point source in phase with the other, and on the far side the same pattern forms as with two sources; Young used this setup with light (1801) to show that light is a wave. Diffraction: every point of a wide slit emits secondary wavelets that cancel in the directions a·sinθ = m·λ (m = ±1, ±2…), the diffraction minima; the narrower the slit compared with λ, the more the beam spreads, and if a < λ the wave spreads in all directions.",
+  "Cada fuente emite ondas circulares de igual frecuencia con λ = c/f. Interferencia: donde la diferencia de caminos es un número entero de longitudes de onda las crestas coinciden (constructiva) y donde es semientero cresta y valle se anulan (destructiva); lejos de las fuentes los máximos aparecen en las direcciones d·senθ = m·λ. Doble rendija: por el principio de Huygens cada rendija estrecha se convierte en una fuente puntual en fase con la otra, y al otro lado se forma el mismo patrón que con dos fuentes; Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria. Difracción: cada punto de una rendija ancha emite ondas secundarias que se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), los mínimos de difracción; cuanto más estrecha es la rendija respecto a λ, más se abre el haz, y si a < λ la onda se propaga en todas direcciones. Fuente en movimiento (efecto Doppler): cada frente sale del punto donde estaba la fuente al emitirlo; delante se apiñan, λ = (c − v)/f, y detrás se separan, λ = (c + v)/f, así que un observador que la ve acercarse mide una frecuencia mayor, f' = f·c/(c − v), y uno que la ve alejarse una menor, f' = f·c/(c + v). Si v ≥ c los frentes se acumulan en un cono de Mach con senθ = c/v (estampido sónico, estela de un barco).": "Each source emits circular waves of the same frequency with λ = c/f. Interference: where the path difference is a whole number of wavelengths the crests line up (constructive), and where it is a half-integer, crest and trough cancel (destructive); far from the sources the maxima appear in the directions d·sinθ = m·λ. Double slit: by Huygens' principle each narrow slit becomes a point source in phase with the other, and on the far side the same pattern forms as with two sources; Young used this setup with light (1801) to show that light is a wave. Diffraction: every point of a wide slit emits secondary wavelets that cancel in the directions a·sinθ = m·λ (m = ±1, ±2…), the diffraction minima; the narrower the slit compared with λ, the more the beam spreads, and if a < λ the wave spreads in all directions. Moving source (Doppler effect): each wavefront leaves from the point where the source was when it emitted it; ahead they bunch up, λ = (c − v)/f, and behind they spread out, λ = (c + v)/f, so an observer who sees it approaching measures a higher frequency, f' = f·c/(c − v), and one who sees it receding a lower one, f' = f·c/(c + v). If v ≥ c the wavefronts pile up into a Mach cone with sinθ = c/v (sonic boom, a boat's wake).",
   "d·senθ_m = m·λ  (máximos, dos fuentes o dos rendijas)": "d·sinθ_m = m·λ  (maxima, two sources or two slits)",
   "a·senθ_m = m·λ  (mínimos, una rendija)": "a·sinθ_m = m·λ  (minima, one slit)",
   "Pulsa reproducir y espera unos segundos: con dos fuentes, las líneas discontinuas marcan los máximos teóricos.": "Press play and wait a few seconds: with two sources, the dashed lines mark the theoretical maxima.",
@@ -1262,6 +1265,42 @@ const I18N_EN = {
   "El enlace contiene un montaje demasiado grande.": "The link contains a setup that is too large.",
   "Este navegador no puede abrir enlaces de montajes; actualízalo.": "This browser can't open setup links; please update it.",
   "El montaje tiene demasiados objetos para abrirlo.": "The setup has too many objects to open.",
+  // Cubeta: fuente en movimiento
+  "→ Fuente en movimiento": "→ Moving source",
+  "Fuente en movimiento": "Moving source",
+  "Rapidez de la fuente (": "Source speed (",
+  "Rapidez de la fuente": "Source speed",
+  "{$} m/s · v/c = {$}": "{$} m/s · v/c = {$}",
+  "delante λ = (c − v)/f · detrás λ = (c + v)/f": "ahead λ = (c − v)/f · behind λ = (c + v)/f",
+  "v ≥ c: cono de Mach, senθ = c/v": "v ≥ c: Mach cone, sinθ = c/v",
+  "v/c (número de Mach)": "v/c (Mach number)",
+  "Semiángulo del cono senθ = c/v": "Cone half-angle sinθ = c/v",
+  "ver líneas del cono": "see cone lines",
+  "λ delante = (c − v)/f": "λ ahead = (c − v)/f",
+  "λ detrás = (c + v)/f": "λ behind = (c + v)/f",
+  "f' que se acerca = f·c/(c − v)": "f' approaching = f·c/(c − v)",
+  "f' que se aleja = f·c/(c + v)": "f' receding = f·c/(c + v)",
+  "▶ y espera": "▶ and wait",
+  "λ = (c ∓ v)/f,  f' = f·c/(c ∓ v)  (fuente en movimiento)": "λ = (c ∓ v)/f,  f' = f·c/(c ∓ v)  (moving source)",
+  "senθ = c/v  (cono de Mach, v > c)": "sinθ = c/v  (Mach cone, v > c)",
+  "Elige «Fuente en movimiento»: los frentes se apiñan delante y se separan detrás. Compara las longitudes de onda medidas con (c ∓ v)/f; sube v_s por encima de c (v/c > 1) y aparece el cono de Mach.": "Choose «Moving source»: the wavefronts bunch up ahead and spread out behind. Compare the measured wavelengths with (c ∓ v)/f; raise v_s above c (v/c > 1) and the Mach cone appears.",
+  "Estudiar la interferencia y la difracción de ondas en una cubeta (dos fuentes coherentes, la doble rendija de Young y la difracción por una rendija) y cómo cambia la onda cuando la fuente se mueve.": "Study wave interference and diffraction in a ripple tank (two coherent sources, Young's double slit and single-slit diffraction) and how the wave changes when the source moves.",
+  // Barras de energía
+  "Barras de energía": "Energy bars",
+  "Ec": "KE",
+  "Ep": "PE",
+  "Q: disipada": "Q: dissipated",
+  "W: trabajo externo": "W: external work",
+  "Total = {$} (J), se conserva": "Total = {$} (J), conserved",
+  "Ec + Ep": "KE + PE",
+  "Ec + Ep + Q": "KE + PE + Q",
+  "Ec + Ep − W": "KE + PE − W",
+  "Ec + Ep + Q − W": "KE + PE + Q − W",
+  "Ep = {$} J": "PE = {$} J",
+  "gravitatoria {$}": "gravitational {$}",
+  "elástica {$}": "elastic {$}",
+  "eléctrica {$}": "electric {$}",
+  "empuje {$}": "buoyancy {$}",
 };
 
 
@@ -4686,6 +4725,8 @@ class RippleTank {
     this.phase = options.phase !== undefined ? options.phase : 0; // desfase de la 2ª fuente (rad)
     this.showIntensity = options.showIntensity !== undefined ? options.showIntensity : false;
     this.showTheory = options.showTheory !== undefined ? options.showTheory : true;
+    // Fuente en movimiento: rapidez v_s (m/s) hacia la derecha a lo largo del eje de la cubeta
+    this.sourceSpeed = options.sourceSpeed !== undefined ? options.sourceSpeed : 0.6;
     this.isDragging = false;
     this.allocate();
   }
@@ -4727,6 +4768,51 @@ class RippleTank {
   get planeGain() {
     // La amplitud de una fuente suave crece como g/ω: g ∝ ω deja la onda plana con amplitud ≈ 1
     return this._planeGain !== undefined ? this._planeGain : 0.8 * 2 * Math.PI * this.frequency;
+  }
+
+  /** Ganancia de la fuente en movimiento (amplitud cerca de la fuente ≈ la de una fuente fija) */
+  get movingGain() {
+    return 1.1 * 2 * Math.PI * this.frequency;
+  }
+
+  /**
+   * Medición: longitud de onda delante y detrás de la fuente en movimiento, a lo largo del eje.
+   * Es la distancia media entre crestas consecutivas (con interpolación parabólica de cada cresta).
+   */
+  measureDopplerWavelengths() {
+    if (this.mode !== "moving_source") return null;
+    const { nx, ny, u } = this;
+    const row = Math.round(ny / 2) * nx;
+    const sx = this.movingSourceX();
+    const dxm = this.cell / (this._ppm || 100);
+    const crests = (a, b) => {
+      a = Math.max(2, Math.round(a)); b = Math.min(nx - 3, Math.round(b));
+      let peak = 0;
+      for (let i = a; i <= b; i++) peak = Math.max(peak, Math.abs(u[row + i]));
+      if (!(peak > 1e-4)) return [];
+      const out = [];
+      for (let i = a + 1; i < b; i++) {
+        const y0 = u[row + i - 1], y1 = u[row + i], y2 = u[row + i + 1];
+        if (y1 > y0 && y1 >= y2 && y1 > 0.15 * peak) {
+          const den = y0 - 2 * y1 + y2;
+          out.push(i + (den !== 0 ? (0.5 * (y0 - y2)) / den : 0));
+        }
+      }
+      return out;
+    };
+    // Mediana de las distancias entre crestas consecutivas: una cresta mal detectada no altera el resultado
+    const spacing = (c) => {
+      if (c.length < 3) return null;
+      const d = [];
+      for (let q = 1; q < c.length; q++) d.push(c[q] - c[q - 1]);
+      d.sort((a, b) => a - b);
+      const mid = d.length >> 1;
+      return (d.length % 2 ? d[mid] : (d[mid - 1] + d[mid]) / 2) * dxm;
+    };
+    // Delante: entre la fuente y el frente de onda más adelantado (sin llegar a la capa absorbente)
+    const front = Math.min(nx - 16, sx + (this.speed * this.time) / dxm - 2);
+    const back = Math.max(16, sx - (this.speed * this.time) / dxm + 2);
+    return { ahead: spacing(crests(sx + 4, front)), behind: spacing(crests(back, sx - 4)) };
   }
 
   /** Columna del obstáculo con rendijas (modo onda plana) */
@@ -4774,6 +4860,16 @@ class RippleTank {
     return this.speed / this.frequency; // m
   }
 
+  /** Tramo que recorre la fuente en movimiento (celdas): de 15 % a 85 % del ancho */
+  get movingStart() { return Math.max(18, Math.round(this.nx * 0.15)); }
+  get movingEnd() { return Math.min(this.nx - 18, Math.round(this.nx * 0.85)); }
+
+  /** Posición actual (celdas, con decimales) de la fuente en movimiento */
+  movingSourceX() {
+    const dxm = this.cell / (this._ppm || 100);
+    return this.movingStart + (this.sourceSpeed * this.time) / dxm;
+  }
+
   /** Posición de las fuentes puntuales (celdas) */
   sourceCells() {
     const ppmCell = this.cell / 100;
@@ -4781,6 +4877,7 @@ class RippleTank {
     const cy = this.ny / 2;
     const half = this.separation / ppmCell / 2;
     if (this.mode === "one_source") return [{ i: cx, j: Math.round(cy), phase: 0 }];
+    if (this.mode === "moving_source") return [{ i: this.movingSourceX(), j: Math.round(cy), phase: 0, moving: true }];
     if (this.mode === "two_sources") {
       return [
         { i: cx, j: Math.round(cy - half), phase: 0 },
@@ -4793,15 +4890,19 @@ class RippleTank {
   /** Avance temporal por fotograma, con sub-pasos que respetan c·Δt/Δx ≤ 0.5 */
   onFrame(engine, dt) {
     const dxm = this.cell / engine.pixelsPerMeter;
+    this._ppm = engine.pixelsPerMeter;
     const k = Math.max(1, Math.ceil((this.speed * dt) / (0.5 * dxm)));
     const h = dt / k;
     const C2 = (this.speed * h / dxm) * (this.speed * h / dxm);
     const { nx, ny, u, uPrev, uNext, damp, wall } = this;
     const sources = this.sourceCells();
     const plane = this.mode === "double_slit" || this.mode === "single_slit";
+    const moving = this.mode === "moving_source";
     const w = 2 * Math.PI * this.frequency;
     for (let s = 0; s < k; s++) {
       this.time += h;
+      // La fuente en movimiento recorre la cubeta y vuelve a empezar (con la cubeta en calma)
+      if (moving && this.movingSourceX() > this.movingEnd) { this.clear(); this.time = h; }
       for (let j = 1; j < ny - 1; j++) {
         const row = j * nx;
         for (let i = 1; i < nx - 1; i++) {
@@ -4814,6 +4915,7 @@ class RippleTank {
       }
       // Fuentes: desplazamiento impuesto u = A·sen(ωt + φ)
       for (const src of sources) {
+        if (src.moving) continue;
         const id = src.j * nx + src.i;
         if (id > 0 && id < nx * ny) uNext[id] = this.amplitude * Math.sin(w * this.time + src.phase);
       }
@@ -4823,6 +4925,22 @@ class RippleTank {
         const i0 = this.planeSourceCol;
         const g = this.planeGain * this.amplitude * Math.sin(w * this.time);
         for (let j = 1; j < ny - 1; j++) uNext[j * nx + i0] += g * h;
+      }
+      if (moving) {
+        // Fuente «suave» que se desplaza entre celdas: reparte su aporte con una campana gaussiana
+        // centrada en su posición exacta, sin saltos de una celda a otra
+        const sx = this.movingSourceX(), sy = ny / 2;
+        const g = this.movingGain * this.amplitude * Math.sin(w * this.time) * h;
+        const i0 = Math.floor(sx) - 3, j0 = Math.floor(sy) - 3;
+        for (let j = j0; j <= j0 + 7; j++) {
+          if (j < 1 || j >= ny - 1) continue;
+          for (let i = i0; i <= i0 + 7; i++) {
+            if (i < 1 || i >= nx - 1) continue;
+            const r2 = (i - sx) * (i - sx) + (j - sy) * (j - sy);
+            if (r2 > 9) continue;
+            uNext[j * nx + i] += g * Math.exp(-r2 / 1.5);
+          }
+        }
       }
       this.uPrev.set(u);
       u.set(uNext);
@@ -4844,7 +4962,7 @@ class RippleTank {
       }
       return out;
     }
-    if (this.mode === "one_source") return out;
+    if (this.mode === "one_source" || this.mode === "moving_source") return out;
     for (let m = 0; m <= 6; m++) {
       const s = (m * lam - (this.mode === "two_sources" ? (this.phase / (2 * Math.PI)) * lam : 0)) / this.separation;
       if (Math.abs(s) < 1) {
@@ -4860,6 +4978,7 @@ class RippleTank {
 
   /** Punto de origen (px) de las líneas teóricas: punto medio de las fuentes o de las rendijas */
   theoryOrigin() {
+    if (this.mode === "moving_source") return new Vector2D(this.x + (this.movingSourceX() + 0.5) * this.cell, this.y + (Math.round(this.ny / 2) + 0.5) * this.cell);
     const col = this.mode === "two_sources" || this.mode === "one_source" ? Math.round(this.nx * 0.2) : this.barrierCol + 1;
     return new Vector2D(this.x + col * this.cell, this.y + (this.ny / 2) * this.cell);
   }
@@ -11879,6 +11998,35 @@ Object.assign(Renderer.prototype, {
       ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#e65100";
       ctx.beginPath(); ctx.arc(px, py, 2, 0, Math.PI * 2); ctx.fill();
+      if (src.moving && t.sourceSpeed > 0) {
+        // Flecha de la velocidad de la fuente
+        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px + 8, py); ctx.lineTo(px + 24, py); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px + 24, py); ctx.lineTo(px + 19, py - 3.5); ctx.lineTo(px + 19, py + 3.5); ctx.closePath();
+        ctx.fillStyle = "#111111"; ctx.fill();
+      }
+    }
+    // Fuente más rápida que la onda: cono de Mach (senθ = c/v) detrás de la fuente
+    if (t.showTheory && t.mode === "moving_source" && t.sourceSpeed > t.speed) {
+      const o = t.theoryOrigin();
+      const th = Math.asin(t.speed / t.sourceSpeed);
+      const R = Math.max(nx, ny) * t.cell;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(t.x, t.y, nx * t.cell, ny * t.cell); ctx.clip();
+      ctx.strokeStyle = "rgba(230, 81, 0, 0.85)";
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([8, 5]);
+      for (const sgn of [1, -1]) {
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x - R * Math.cos(th), o.y + sgn * R * Math.sin(th)); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#bf360c";
+      ctx.font = '9px "SF Mono", monospace';
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      this.withLabelPolicy({ priority: 1, droppable: true, maxShift: 22 }, () => ctx.fillText(`θ = ${(th * 180 / Math.PI).toFixed(0)}°`, o.x - 0.3 * t.width * Math.cos(th), o.y - 0.3 * t.width * Math.sin(th) - 4));
+      ctx.restore();
     }
     // Direcciones teóricas: máximos (d·senθ = mλ) o mínimos de difracción (a·senθ = mλ)
     if (t.showTheory) {
@@ -11915,7 +12063,9 @@ Object.assign(Renderer.prototype, {
       ctx.strokeRect(t.x + nx * t.cell - 5, t.y + ny * t.cell - 5, 10, 10);
     }
     labelBox(ctx, t.x + 6, t.y + 6, [
-      `λ = ${t.wavelength.toFixed(2)} m` + (t.mode === "single_slit" ? ` · a = ${t.slitWidth.toFixed(2)} m` : (t.mode === "one_source" ? "" : ` · d = ${t.separation.toFixed(2)} m`))
+      t.mode === "moving_source"
+        ? `λ₀ = ${t.wavelength.toFixed(2)} m · v/c = ${(t.sourceSpeed / t.speed).toFixed(2)}`
+        : `λ = ${t.wavelength.toFixed(2)} m` + (t.mode === "single_slit" ? ` · a = ${t.slitWidth.toFixed(2)} m` : (t.mode === "one_source" ? "" : ` · d = ${t.separation.toFixed(2)} m`))
     ]);
     ctx.restore();
   }
@@ -17555,7 +17705,7 @@ const EXPERIMENTS = [
     icon: "◎",
     title: "Cubeta de ondas",
     // Configuraciones de la cubeta: al cambiarla en su ventana se aplican sus valores recomendados
-    modes: ["two_sources", "double_slit", "single_slit", "one_source"],
+    modes: ["two_sources", "double_slit", "single_slit", "one_source", "moving_source"],
     modeOf: (ctx) => ctx.tank.mode,
     applyMode(engine, ctx, mode) {
       const t = ctx.tank;
@@ -17563,7 +17713,8 @@ const EXPERIMENTS = [
         two_sources: { frequency: 3.0, separation: 0.8, showIntensity: false },
         one_source: { frequency: 3.0, showIntensity: false },
         double_slit: { frequency: 4.0, separation: 0.6, slitWidth: 0.08, showIntensity: false },
-        single_slit: { frequency: 4.0, slitWidth: 0.5, showIntensity: false }
+        single_slit: { frequency: 4.0, slitWidth: 0.5, showIntensity: false },
+        moving_source: { frequency: 1.2, sourceSpeed: 0.6, showIntensity: false }
       }[mode];
       if (P) Object.assign(t, P);
       t.setMode(mode);
@@ -17581,15 +17732,16 @@ const EXPERIMENTS = [
       return ctx;
     },
     guide: {
-      objetivo: "Estudiar la interferencia y la difracción de ondas en una cubeta: dos fuentes coherentes, la doble rendija de Young y la difracción por una rendija.",
-      teoria: "Cada fuente emite ondas circulares de igual frecuencia con λ = c/f. Interferencia: donde la diferencia de caminos es un número entero de longitudes de onda las crestas coinciden (constructiva) y donde es semientero cresta y valle se anulan (destructiva); lejos de las fuentes los máximos aparecen en las direcciones d·senθ = m·λ. Doble rendija: por el principio de Huygens cada rendija estrecha se convierte en una fuente puntual en fase con la otra, y al otro lado se forma el mismo patrón que con dos fuentes; Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria. Difracción: cada punto de una rendija ancha emite ondas secundarias que se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), los mínimos de difracción; cuanto más estrecha es la rendija respecto a λ, más se abre el haz, y si a < λ la onda se propaga en todas direcciones.",
-      ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ  (máximos, dos fuentes o dos rendijas)", "a·senθ_m = m·λ  (mínimos, una rendija)"],
+      objetivo: "Estudiar la interferencia y la difracción de ondas en una cubeta (dos fuentes coherentes, la doble rendija de Young y la difracción por una rendija) y cómo cambia la onda cuando la fuente se mueve.",
+      teoria: "Cada fuente emite ondas circulares de igual frecuencia con λ = c/f. Interferencia: donde la diferencia de caminos es un número entero de longitudes de onda las crestas coinciden (constructiva) y donde es semientero cresta y valle se anulan (destructiva); lejos de las fuentes los máximos aparecen en las direcciones d·senθ = m·λ. Doble rendija: por el principio de Huygens cada rendija estrecha se convierte en una fuente puntual en fase con la otra, y al otro lado se forma el mismo patrón que con dos fuentes; Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria. Difracción: cada punto de una rendija ancha emite ondas secundarias que se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), los mínimos de difracción; cuanto más estrecha es la rendija respecto a λ, más se abre el haz, y si a < λ la onda se propaga en todas direcciones. Fuente en movimiento (efecto Doppler): cada frente sale del punto donde estaba la fuente al emitirlo; delante se apiñan, λ = (c − v)/f, y detrás se separan, λ = (c + v)/f, así que un observador que la ve acercarse mide una frecuencia mayor, f' = f·c/(c − v), y uno que la ve alejarse una menor, f' = f·c/(c + v). Si v ≥ c los frentes se acumulan en un cono de Mach con senθ = c/v (estampido sónico, estela de un barco).",
+      ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ  (máximos, dos fuentes o dos rendijas)", "a·senθ_m = m·λ  (mínimos, una rendija)", "λ = (c ∓ v)/f,  f' = f·c/(c ∓ v)  (fuente en movimiento)", "senθ = c/v  (cono de Mach, v > c)"],
       pasos: [
         "Pulsa reproducir y espera unos segundos: con dos fuentes, las líneas discontinuas marcan los máximos teóricos.",
         "Doble clic en la cubeta: activa «Intensidad media» para ver las franjas; aumenta la frecuencia (más franjas) o separa las fuentes (franjas más juntas).",
         "En la ventana de la cubeta elige «2 rendijas» (Young): una onda plana atraviesa dos rendijas y forma el mismo patrón que dos fuentes; activa «Intensidad media» para ver las franjas.",
         "Elige «1 rendija»: las líneas marcan los primeros mínimos de difracción; estrecha la rendija y observa cómo se abre el haz.",
-        "Con «1 fuente» compara: sin interferencia, sólo frentes circulares."
+        "Con «1 fuente» compara: sin interferencia, sólo frentes circulares.",
+        "Elige «Fuente en movimiento»: los frentes se apiñan delante y se separan detrás. Compara las longitudes de onda medidas con (c ∓ v)/f; sube v_s por encima de c (v/c > 1) y aparece el cono de Mach."
       ],
       live(engine, ctx) {
         const t = ctx.tank;
@@ -17602,6 +17754,27 @@ const EXPERIMENTS = [
             { label: "Modo", theo: "Una rendija (difracción)", meas: "", info: true },
             { label: "λ / a", theo: fmt(t.wavelength / t.slitWidth, "", 2), meas: "—" },
             { label: "Primeros mínimos θ (a·senθ = mλ)", theo: th.length ? th.join(", ") : "ninguno (a < λ)", meas: "ver intensidad" }
+          ];
+        }
+        if (t.mode === "moving_source") {
+          const c = t.speed, v = t.sourceSpeed, f = t.frequency;
+          const m = t.measureDopplerWavelengths() || {};
+          const ms = (x) => (x ? fmt(x, "m", 3) : t.time < 1.5 ? "▶ y espera" : "—");
+          if (v >= c) {
+            return [
+              { label: "Modo", theo: "Fuente en movimiento", meas: "", info: true },
+              { label: "v/c (número de Mach)", theo: fmt(v / c, "", 2), meas: "", info: true },
+              { label: "Semiángulo del cono senθ = c/v", theo: fmt(Math.asin(c / v) * 180 / Math.PI, "°", 1), meas: "ver líneas del cono", info: true },
+              { label: "λ detrás = (c + v)/f", theo: fmt((c + v) / f, "m", 3), meas: ms(m.behind) }
+            ];
+          }
+          return [
+            { label: "Modo", theo: "Fuente en movimiento", meas: "", info: true },
+            { label: "v/c", theo: fmt(v / c, "", 2), meas: "", info: true },
+            { label: "λ delante = (c − v)/f", theo: fmt((c - v) / f, "m", 3), meas: ms(m.ahead) },
+            { label: "λ detrás = (c + v)/f", theo: fmt((c + v) / f, "m", 3), meas: ms(m.behind) },
+            { label: "f' que se acerca = f·c/(c − v)", theo: fmt((f * c) / (c - v), "Hz", 2), meas: m.ahead ? fmt(c / m.ahead, "Hz", 2) : "—" },
+            { label: "f' que se aleja = f·c/(c + v)", theo: fmt((f * c) / (c + v), "Hz", 2), meas: m.behind ? fmt(c / m.behind, "Hz", 2) : "—" }
           ];
         }
         if (t.mode === "one_source") {
@@ -18232,6 +18405,187 @@ function initSettings(app) {
 
 
 /* ==========================================================================
+   FILE: js/energy_bars.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * energy_bars.js — Barras de energía en vivo (en la ventana de telemetría)
+ *
+ * Barras (en julios, todas del sistema completo, las mismas cifras que la telemetría):
+ *   Ec     energía cinética                               Σ ½·m·v²
+ *   Ep     energía potencial TOTAL: gravitatoria + elástica + eléctrica + gravitación + empuje
+ *   Q      energía disipada (calor: rozamiento, amortiguamiento, choques)   (sólo si la hay)
+ *   W      trabajo externo hecho sobre el sistema (motores)                 (sólo si lo hay)
+ *   Total  Ec + Ep + Q − W: se conserva (constante en el tiempo)
+ *
+ * Ep se muestra como UNA barra, no separada por tipos: lo que la física garantiza es Ec + Ep = constante
+ * (sin pérdidas), así que la barra Ec sube exactamente lo que baja la barra Ep. Por separado, la
+ * gravitatoria y la elástica no son opuestas a la cinética (en un resorte vertical ambas cambian a la
+ * vez); su desglose aparece en texto bajo las barras. El cero de Ep depende del nivel de referencia
+ * (Ep = 0) y puede ser negativa: la barra baja desde la línea del cero.
+ *
+ * Se desactiva con FEATURES.energyBars = false en js/features.js (y node build.js).
+ * ============================================================================
+ */
+
+/** Valores de las barras a partir de la telemetría del motor (función pura: se usa también en las pruebas) */
+function energyBarValues(tel) {
+  const parts = {
+    grav: (tel.gravitationalEnergy || 0) + (tel.orbitalEnergy || 0),
+    elastic: tel.elasticEnergy || 0,
+    electric: tel.electricEnergy || 0,
+    buoyancy: tel.buoyancyEnergy || 0
+  };
+  const K = tel.kineticEnergy || 0;
+  const U = tel.potentialEnergy !== undefined ? tel.potentialEnergy : parts.grav + parts.elastic + parts.electric + parts.buoyancy;
+  const Q = tel.dissipatedEnergy || 0;
+  const W = tel.externalWork || 0;
+  return { K, U, Q, W, T: K + U + Q - W, parts };
+}
+
+const EB_BARS = [
+  { key: "K", label: "Ec", color: "#1565c0" },
+  { key: "U", label: "Ep", color: "#2e7d32" },
+  { key: "Q", label: "Q", color: "#e65100" },
+  { key: "W", label: "W", color: "#795548" },
+  { key: "T", label: "Total", color: "#111111" }
+];
+const EB_PARTS = [
+  ["grav", "gravitatoria"],
+  ["elastic", "elástica"],
+  ["electric", "eléctrica"],
+  ["buoyancy", "empuje"]
+];
+
+function initEnergyBars(app) {
+  const body = document.getElementById("telemetry-body");
+  const panel = document.getElementById("telemetry-panel");
+  if (!body || !panel) return;
+  const box = document.createElement("div");
+  box.className = "energy-bars";
+  box.innerHTML = `<div class="eb-title">Barras de energía</div><canvas class="eb-canvas" aria-label="Barras de energía"></canvas><div class="eb-parts"></div><div class="eb-legend"></div>`;
+  body.appendChild(box);
+  const canvas = box.querySelector("canvas");
+  const partsEl = box.querySelector(".eb-parts");
+  const legend = box.querySelector(".eb-legend");
+  const ctx = canvas.getContext("2d");
+  const engine = app.engine;
+
+  // Q y W aparecen cuando dejan de ser cero (y se quedan); la escala sube al instante y baja despacio
+  let seen = new Set();
+  let seenParts = new Set();
+  let scale = 0;
+  let lastNodes = -1, lastConns = -1, lastT = 0, legendSig = "", partsSig = "";
+
+  const fmt = (v) => {
+    const a = Math.abs(v);
+    if (a < 5e-4) return "0";
+    const s = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : v.toFixed(3);
+    return s.replace(/^-/, "−");
+  };
+
+  function draw() {
+    if (panel.classList.contains("is-hidden") || panel.classList.contains("is-minimized")) return;
+    // Montaje nuevo o rebobinado: se reinician las barras visibles y la escala
+    const t = engine.simulationTime;
+    if (engine.nodes.length !== lastNodes || engine.connectors.length !== lastConns || t < lastT - 1e-9) {
+      seen = new Set();
+      seenParts = new Set();
+      scale = 0;
+      lastNodes = engine.nodes.length;
+      lastConns = engine.connectors.length;
+    }
+    lastT = t;
+    // Sin cuerpos que se muevan (p. ej. la cubeta de ondas) no hay energía mecánica que mostrar
+    const any = engine.nodes.some((n) => !n.isStatic);
+    box.classList.toggle("is-hidden", !any);
+    if (!any) return;
+
+    const v = energyBarValues(engine.calculateTelemetry());
+    const tiny = 1e-6 * Math.max(1, Math.abs(v.T), Math.abs(v.K) + Math.abs(v.U));
+    if (Math.abs(v.Q) > tiny) seen.add("Q");
+    if (Math.abs(v.W) > tiny) seen.add("W");
+    for (const [k] of EB_PARTS) if (Math.abs(v.parts[k]) > tiny) seenParts.add(k);
+    if (engine.gravityVal) seenParts.add("grav");
+    const bars = EB_BARS.filter((b) => b.key === "K" || b.key === "U" || b.key === "T" || seen.has(b.key));
+
+    let lo = 0, hi = 0;
+    for (const b of bars) { lo = Math.min(lo, v[b.key]); hi = Math.max(hi, v[b.key]); }
+    const span = Math.max(hi - lo, 1e-9);
+    scale = Math.max(span, scale * 0.995);
+    if (scale > span * 4) scale = span * 4;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(160, canvas.clientWidth), H = 124;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const top = 14, bottom = H - 16, ph = bottom - top;
+    // Línea del cero: deja sitio abajo para las energías negativas (Ep bajo el nivel de referencia)
+    const negFrac = lo < 0 ? Math.min(0.85, -lo / span) : 0;
+    const zeroY = top + ph * (1 - negFrac);
+    const unit = (ph * 0.94) / scale;
+    const n = bars.length;
+    const gap = 10;
+    const sep = 8; // la barra Total, un poco aparte
+    const bw = Math.min(30, (W - gap * (n - 1) - sep - 8) / n);
+    let x = (W - (n * bw + (n - 1) * gap + sep)) / 2;
+    const yOf = (val) => zeroY - val * unit;
+
+    // Nivel de la energía total (línea discontinua): Ec + Ep + Q − W llega siempre hasta aquí
+    ctx.strokeStyle = "rgba(17,17,17,0.28)";
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(2, Math.round(yOf(v.T)) + 0.5); ctx.lineTo(W - 2, Math.round(yOf(v.T)) + 0.5); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(17,17,17,0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(2, zeroY + 0.5); ctx.lineTo(W - 2, zeroY + 0.5); ctx.stroke();
+
+    ctx.font = '8.5px "SF Mono", monospace';
+    ctx.textAlign = "center";
+    for (const b of bars) {
+      if (b.key === "T") x += sep;
+      const val = v[b.key];
+      const h = val * unit;
+      const y = h >= 0 ? zeroY - h : zeroY;
+      ctx.fillStyle = b.color;
+      ctx.globalAlpha = 0.82;
+      ctx.fillRect(x, y, bw, Math.max(Math.abs(h), Math.abs(val) > tiny ? 1 : 0));
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#333333";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(fmt(val), x + bw / 2, h >= 0 ? Math.max(top + 7, y - 2) : zeroY - 2);
+      ctx.textBaseline = "top";
+      ctx.fillStyle = b.key === "T" ? "#111111" : "#555555";
+      ctx.fillText(b.label, x + bw / 2, H - 13);
+      x += bw + gap;
+    }
+
+    // Desglose de Ep (texto, cifras en vivo)
+    const shown = EB_PARTS.filter(([k]) => seenParts.has(k));
+    const ptxt = shown.length > 1 ? `Ep = ${shown.map(([k, name]) => `${name} ${fmt(v.parts[k])}`).join(" + ")} J` : "";
+    if (ptxt !== partsSig) { partsSig = ptxt; partsEl.textContent = ptxt; }
+    // Leyenda (sólo cambia cuando cambian las barras)
+    const sig = bars.map((b) => b.key).join(",");
+    if (sig !== legendSig) {
+      legendSig = sig;
+      const terms = ["Ec", "Ep"].concat(seen.has("Q") ? ["Q"] : []).join(" + ") + (seen.has("W") ? " − W" : "");
+      legend.textContent = `Total = ${terms} (J), se conserva` + (seen.has("Q") ? " · Q: disipada" : "") + (seen.has("W") ? " · W: trabajo externo" : "");
+    }
+  }
+
+  const loop = () => {
+    draw();
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+
+/* ==========================================================================
    FILE: js/lab_ui.js
    ========================================================================== */
 /**
@@ -18241,6 +18595,7 @@ function initSettings(app) {
  * objetos nuevos (amortiguador, carga, astro, lanzador, fluido, fotopuerta, cinta).
  * ============================================================================
  */
+
 
 
 
@@ -18344,6 +18699,7 @@ function installLabUI(app) {
   initKeyboardValues(app);
   app.setupDraggableWindow("settings-panel", "settings-header", "btn-minimize-settings");
   initSettings(app);
+  if (FEATURES.energyBars) initEnergyBars(app); // en prueba: se quita con FEATURES.energyBars = false
 
   app.currentExperiment = null;
 
@@ -19597,6 +19953,8 @@ function initLabInspector(app) {
   bindRange("slider-insp-rip-d", "ripple", (t, v) => { t.separation = v; t.buildWalls(); t.intensity.fill(0); });
   bindRange("slider-insp-rip-a", "ripple", (t, v) => { t.slitWidth = v; t.buildWalls(); t.intensity.fill(0); });
   bindRange("slider-insp-rip-ph", "ripple", (t, v) => { t.phase = (v * Math.PI) / 180; t.intensity.fill(0); });
+  // Cambiar la rapidez de la fuente reinicia su recorrido (si no, saltaría a otra posición)
+  bindRange("slider-insp-rip-vs", "ripple", (t, v) => { t.sourceSpeed = v; if (t.mode === "moving_source") t.clear(); });
   document.querySelectorAll("#inspector-rip-mode .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
     const t = ent();
     if (t && t.type === "ripple") { t.setMode(btn.dataset.mode); modified(t); }
@@ -19981,7 +20339,19 @@ function updateLabInspectorValues(app, e) {
       const ct = $("chk-insp-rip-th");
       if (ct) ct.checked = e.showTheory;
       setText("val-insp-rip-lam", `${e.wavelength.toFixed(3)} m`);
-      setText("val-insp-rip-cond", e.mode === "single_slit" ? "mínimos: a·senθ = mλ" : (e.mode === "one_source" ? "frentes circulares" : "máximos: d·senθ = mλ"));
+      setVal("slider-insp-rip-vs", e.sourceSpeed);
+      setText("val-insp-rip-vs", `${e.sourceSpeed.toFixed(2)} m/s · v/c = ${(e.sourceSpeed / e.speed).toFixed(2)}`);
+      // Cada control sólo donde tiene sentido
+      const showGrp = (id, on) => { const el = $(id) && $(id).closest(".control-group"); if (el) el.classList.toggle("is-hidden", !on); };
+      showGrp("slider-insp-rip-vs", e.mode === "moving_source");
+      showGrp("slider-insp-rip-d", e.mode === "two_sources" || e.mode === "double_slit");
+      showGrp("slider-insp-rip-a", e.mode === "double_slit" || e.mode === "single_slit");
+      showGrp("slider-insp-rip-ph", e.mode === "two_sources");
+      const chkI = $("chk-insp-rip-int");
+      if (chkI && chkI.parentElement) chkI.parentElement.classList.toggle("is-hidden", e.mode === "moving_source");
+      setText("val-insp-rip-cond", e.mode === "single_slit" ? "mínimos: a·senθ = mλ" : e.mode === "one_source" ? "frentes circulares"
+        : e.mode === "moving_source" ? (e.sourceSpeed < e.speed ? "delante λ = (c − v)/f · detrás λ = (c + v)/f" : "v ≥ c: cono de Mach, senθ = c/v")
+        : "máximos: d·senθ = mλ");
       document.querySelectorAll("#inspector-rip-mode .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === e.mode));
       break;
     }

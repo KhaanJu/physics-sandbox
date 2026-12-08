@@ -1222,7 +1222,7 @@ export const EXPERIMENTS = [
     icon: "◎",
     title: "Cubeta de ondas",
     // Configuraciones de la cubeta: al cambiarla en su ventana se aplican sus valores recomendados
-    modes: ["two_sources", "double_slit", "single_slit", "one_source"],
+    modes: ["two_sources", "double_slit", "single_slit", "one_source", "moving_source"],
     modeOf: (ctx) => ctx.tank.mode,
     applyMode(engine, ctx, mode) {
       const t = ctx.tank;
@@ -1230,7 +1230,8 @@ export const EXPERIMENTS = [
         two_sources: { frequency: 3.0, separation: 0.8, showIntensity: false },
         one_source: { frequency: 3.0, showIntensity: false },
         double_slit: { frequency: 4.0, separation: 0.6, slitWidth: 0.08, showIntensity: false },
-        single_slit: { frequency: 4.0, slitWidth: 0.5, showIntensity: false }
+        single_slit: { frequency: 4.0, slitWidth: 0.5, showIntensity: false },
+        moving_source: { frequency: 1.2, sourceSpeed: 0.6, showIntensity: false }
       }[mode];
       if (P) Object.assign(t, P);
       t.setMode(mode);
@@ -1248,15 +1249,16 @@ export const EXPERIMENTS = [
       return ctx;
     },
     guide: {
-      objetivo: "Estudiar la interferencia y la difracción de ondas en una cubeta: dos fuentes coherentes, la doble rendija de Young y la difracción por una rendija.",
-      teoria: "Cada fuente emite ondas circulares de igual frecuencia con λ = c/f. Interferencia: donde la diferencia de caminos es un número entero de longitudes de onda las crestas coinciden (constructiva) y donde es semientero cresta y valle se anulan (destructiva); lejos de las fuentes los máximos aparecen en las direcciones d·senθ = m·λ. Doble rendija: por el principio de Huygens cada rendija estrecha se convierte en una fuente puntual en fase con la otra, y al otro lado se forma el mismo patrón que con dos fuentes; Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria. Difracción: cada punto de una rendija ancha emite ondas secundarias que se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), los mínimos de difracción; cuanto más estrecha es la rendija respecto a λ, más se abre el haz, y si a < λ la onda se propaga en todas direcciones.",
-      ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ  (máximos, dos fuentes o dos rendijas)", "a·senθ_m = m·λ  (mínimos, una rendija)"],
+      objetivo: "Estudiar la interferencia y la difracción de ondas en una cubeta (dos fuentes coherentes, la doble rendija de Young y la difracción por una rendija) y cómo cambia la onda cuando la fuente se mueve.",
+      teoria: "Cada fuente emite ondas circulares de igual frecuencia con λ = c/f. Interferencia: donde la diferencia de caminos es un número entero de longitudes de onda las crestas coinciden (constructiva) y donde es semientero cresta y valle se anulan (destructiva); lejos de las fuentes los máximos aparecen en las direcciones d·senθ = m·λ. Doble rendija: por el principio de Huygens cada rendija estrecha se convierte en una fuente puntual en fase con la otra, y al otro lado se forma el mismo patrón que con dos fuentes; Young usó este montaje con luz (1801) para demostrar su naturaleza ondulatoria. Difracción: cada punto de una rendija ancha emite ondas secundarias que se cancelan en las direcciones a·senθ = m·λ (m = ±1, ±2…), los mínimos de difracción; cuanto más estrecha es la rendija respecto a λ, más se abre el haz, y si a < λ la onda se propaga en todas direcciones. Fuente en movimiento (efecto Doppler): cada frente sale del punto donde estaba la fuente al emitirlo; delante se apiñan, λ = (c − v)/f, y detrás se separan, λ = (c + v)/f, así que un observador que la ve acercarse mide una frecuencia mayor, f' = f·c/(c − v), y uno que la ve alejarse una menor, f' = f·c/(c + v). Si v ≥ c los frentes se acumulan en un cono de Mach con senθ = c/v (estampido sónico, estela de un barco).",
+      ecuaciones: ["λ = c / f", "Δr = m·λ  (constructiva)", "Δr = (m + ½)·λ  (destructiva)", "d·senθ_m = m·λ  (máximos, dos fuentes o dos rendijas)", "a·senθ_m = m·λ  (mínimos, una rendija)", "λ = (c ∓ v)/f,  f' = f·c/(c ∓ v)  (fuente en movimiento)", "senθ = c/v  (cono de Mach, v > c)"],
       pasos: [
         "Pulsa reproducir y espera unos segundos: con dos fuentes, las líneas discontinuas marcan los máximos teóricos.",
         "Doble clic en la cubeta: activa «Intensidad media» para ver las franjas; aumenta la frecuencia (más franjas) o separa las fuentes (franjas más juntas).",
         "En la ventana de la cubeta elige «2 rendijas» (Young): una onda plana atraviesa dos rendijas y forma el mismo patrón que dos fuentes; activa «Intensidad media» para ver las franjas.",
         "Elige «1 rendija»: las líneas marcan los primeros mínimos de difracción; estrecha la rendija y observa cómo se abre el haz.",
-        "Con «1 fuente» compara: sin interferencia, sólo frentes circulares."
+        "Con «1 fuente» compara: sin interferencia, sólo frentes circulares.",
+        "Elige «Fuente en movimiento»: los frentes se apiñan delante y se separan detrás. Compara las longitudes de onda medidas con (c ∓ v)/f; sube v_s por encima de c (v/c > 1) y aparece el cono de Mach."
       ],
       live(engine, ctx) {
         const t = ctx.tank;
@@ -1269,6 +1271,27 @@ export const EXPERIMENTS = [
             { label: "Modo", theo: "Una rendija (difracción)", meas: "", info: true },
             { label: "λ / a", theo: fmt(t.wavelength / t.slitWidth, "", 2), meas: "—" },
             { label: "Primeros mínimos θ (a·senθ = mλ)", theo: th.length ? th.join(", ") : "ninguno (a < λ)", meas: "ver intensidad" }
+          ];
+        }
+        if (t.mode === "moving_source") {
+          const c = t.speed, v = t.sourceSpeed, f = t.frequency;
+          const m = t.measureDopplerWavelengths() || {};
+          const ms = (x) => (x ? fmt(x, "m", 3) : t.time < 1.5 ? "▶ y espera" : "—");
+          if (v >= c) {
+            return [
+              { label: "Modo", theo: "Fuente en movimiento", meas: "", info: true },
+              { label: "v/c (número de Mach)", theo: fmt(v / c, "", 2), meas: "", info: true },
+              { label: "Semiángulo del cono senθ = c/v", theo: fmt(Math.asin(c / v) * 180 / Math.PI, "°", 1), meas: "ver líneas del cono", info: true },
+              { label: "λ detrás = (c + v)/f", theo: fmt((c + v) / f, "m", 3), meas: ms(m.behind) }
+            ];
+          }
+          return [
+            { label: "Modo", theo: "Fuente en movimiento", meas: "", info: true },
+            { label: "v/c", theo: fmt(v / c, "", 2), meas: "", info: true },
+            { label: "λ delante = (c − v)/f", theo: fmt((c - v) / f, "m", 3), meas: ms(m.ahead) },
+            { label: "λ detrás = (c + v)/f", theo: fmt((c + v) / f, "m", 3), meas: ms(m.behind) },
+            { label: "f' que se acerca = f·c/(c − v)", theo: fmt((f * c) / (c - v), "Hz", 2), meas: m.ahead ? fmt(c / m.ahead, "Hz", 2) : "—" },
+            { label: "f' que se aleja = f·c/(c + v)", theo: fmt((f * c) / (c + v), "Hz", 2), meas: m.behind ? fmt(c / m.behind, "Hz", 2) : "—" }
           ];
         }
         if (t.mode === "one_source") {

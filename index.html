@@ -15,7 +15,7 @@
   <meta property="og:locale" content="es_ES">
   <meta name="twitter:card" content="summary">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=lab57">
+  <link rel="stylesheet" href="style.css?v=lab60">
 </head>
 <body>
 
@@ -750,6 +750,7 @@
           <button type="button" class="preset-btn" data-mode="one_source">· 1 fuente</button>
           <button type="button" class="preset-btn" data-mode="double_slit">⫼ 2 rendijas</button>
           <button type="button" class="preset-btn" data-mode="single_slit">⫾ 1 rendija</button>
+          <button type="button" class="preset-btn" data-mode="moving_source">→ Fuente en movimiento</button>
         </div>
         <div class="control-group" style="margin-top: 8px;">
           <div class="control-label">
@@ -785,6 +786,13 @@
             <span class="param-val" id="val-insp-rip-ph">0°</span>
           </div>
           <input type="range" id="slider-insp-rip-ph" min="0" max="360" step="15" value="0">
+        </div>
+        <div class="control-group is-hidden" id="grp-insp-rip-vs">
+          <div class="control-label">
+            <span>Rapidez de la fuente (<span class="param-sym">v<sub>s</sub></span>)</span>
+            <span class="param-val" id="val-insp-rip-vs">0.60 m/s</span>
+          </div>
+          <input type="range" id="slider-insp-rip-vs" min="0" max="1.8" step="0.05" value="0.6">
         </div>
         <label class="ref-checkbox-label" style="margin: 4px 0;"><input type="checkbox" id="chk-insp-rip-int"><span>Intensidad media ⟨u²⟩ (franjas)</span></label>
         <label class="ref-checkbox-label" style="margin: 4px 0 8px 0;"><input type="checkbox" id="chk-insp-rip-th" checked><span>Direcciones teóricas</span></label>
@@ -1439,6 +1447,6 @@
     <span class="coord-tag">Y:</span> <span id="cursor-coord-y">+0.00 m</span>
   </div>
 
-  <script src="bundle.js?v=lab57"></script>
+  <script src="bundle.js?v=lab60"></script>
 </body>
 </html>

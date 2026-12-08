@@ -15,5 +15,8 @@ export const FEATURES = {
   liveGraph: true,
   // Hoja de trabajo infinita (sin bordes laterales ni techo; el suelo se conserva).
   // Es el modo inicial; se puede cambiar en cualquier momento desde Referencia → Hoja (Finita / Infinita).
-  infiniteSheet: true
+  infiniteSheet: true,
+  // Barras de energía en vivo bajo la telemetría (js/energy_bars.js): Ec, Ep total, Q, W y Total.
+  // false las quita (y node build.js).
+  energyBars: true
 };

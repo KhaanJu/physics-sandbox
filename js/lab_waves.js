@@ -374,6 +374,8 @@ export class RippleTank {
     this.phase = options.phase !== undefined ? options.phase : 0; // desfase de la 2ª fuente (rad)
     this.showIntensity = options.showIntensity !== undefined ? options.showIntensity : false;
     this.showTheory = options.showTheory !== undefined ? options.showTheory : true;
+    // Fuente en movimiento: rapidez v_s (m/s) hacia la derecha a lo largo del eje de la cubeta
+    this.sourceSpeed = options.sourceSpeed !== undefined ? options.sourceSpeed : 0.6;
     this.isDragging = false;
     this.allocate();
   }
@@ -415,6 +417,51 @@ export class RippleTank {
   get planeGain() {
     // La amplitud de una fuente suave crece como g/ω: g ∝ ω deja la onda plana con amplitud ≈ 1
     return this._planeGain !== undefined ? this._planeGain : 0.8 * 2 * Math.PI * this.frequency;
+  }
+
+  /** Ganancia de la fuente en movimiento (amplitud cerca de la fuente ≈ la de una fuente fija) */
+  get movingGain() {
+    return 1.1 * 2 * Math.PI * this.frequency;
+  }
+
+  /**
+   * Medición: longitud de onda delante y detrás de la fuente en movimiento, a lo largo del eje.
+   * Es la distancia media entre crestas consecutivas (con interpolación parabólica de cada cresta).
+   */
+  measureDopplerWavelengths() {
+    if (this.mode !== "moving_source") return null;
+    const { nx, ny, u } = this;
+    const row = Math.round(ny / 2) * nx;
+    const sx = this.movingSourceX();
+    const dxm = this.cell / (this._ppm || 100);
+    const crests = (a, b) => {
+      a = Math.max(2, Math.round(a)); b = Math.min(nx - 3, Math.round(b));
+      let peak = 0;
+      for (let i = a; i <= b; i++) peak = Math.max(peak, Math.abs(u[row + i]));
+      if (!(peak > 1e-4)) return [];
+      const out = [];
+      for (let i = a + 1; i < b; i++) {
+        const y0 = u[row + i - 1], y1 = u[row + i], y2 = u[row + i + 1];
+        if (y1 > y0 && y1 >= y2 && y1 > 0.15 * peak) {
+          const den = y0 - 2 * y1 + y2;
+          out.push(i + (den !== 0 ? (0.5 * (y0 - y2)) / den : 0));
+        }
+      }
+      return out;
+    };
+    // Mediana de las distancias entre crestas consecutivas: una cresta mal detectada no altera el resultado
+    const spacing = (c) => {
+      if (c.length < 3) return null;
+      const d = [];
+      for (let q = 1; q < c.length; q++) d.push(c[q] - c[q - 1]);
+      d.sort((a, b) => a - b);
+      const mid = d.length >> 1;
+      return (d.length % 2 ? d[mid] : (d[mid - 1] + d[mid]) / 2) * dxm;
+    };
+    // Delante: entre la fuente y el frente de onda más adelantado (sin llegar a la capa absorbente)
+    const front = Math.min(nx - 16, sx + (this.speed * this.time) / dxm - 2);
+    const back = Math.max(16, sx - (this.speed * this.time) / dxm + 2);
+    return { ahead: spacing(crests(sx + 4, front)), behind: spacing(crests(back, sx - 4)) };
   }
 
   /** Columna del obstáculo con rendijas (modo onda plana) */
@@ -462,6 +509,16 @@ export class RippleTank {
     return this.speed / this.frequency; // m
   }
 
+  /** Tramo que recorre la fuente en movimiento (celdas): de 15 % a 85 % del ancho */
+  get movingStart() { return Math.max(18, Math.round(this.nx * 0.15)); }
+  get movingEnd() { return Math.min(this.nx - 18, Math.round(this.nx * 0.85)); }
+
+  /** Posición actual (celdas, con decimales) de la fuente en movimiento */
+  movingSourceX() {
+    const dxm = this.cell / (this._ppm || 100);
+    return this.movingStart + (this.sourceSpeed * this.time) / dxm;
+  }
+
   /** Posición de las fuentes puntuales (celdas) */
   sourceCells() {
     const ppmCell = this.cell / 100;
@@ -469,6 +526,7 @@ export class RippleTank {
     const cy = this.ny / 2;
     const half = this.separation / ppmCell / 2;
     if (this.mode === "one_source") return [{ i: cx, j: Math.round(cy), phase: 0 }];
+    if (this.mode === "moving_source") return [{ i: this.movingSourceX(), j: Math.round(cy), phase: 0, moving: true }];
     if (this.mode === "two_sources") {
       return [
         { i: cx, j: Math.round(cy - half), phase: 0 },
@@ -481,15 +539,19 @@ export class RippleTank {
   /** Avance temporal por fotograma, con sub-pasos que respetan c·Δt/Δx ≤ 0.5 */
   onFrame(engine, dt) {
     const dxm = this.cell / engine.pixelsPerMeter;
+    this._ppm = engine.pixelsPerMeter;
     const k = Math.max(1, Math.ceil((this.speed * dt) / (0.5 * dxm)));
     const h = dt / k;
     const C2 = (this.speed * h / dxm) * (this.speed * h / dxm);
     const { nx, ny, u, uPrev, uNext, damp, wall } = this;
     const sources = this.sourceCells();
     const plane = this.mode === "double_slit" || this.mode === "single_slit";
+    const moving = this.mode === "moving_source";
     const w = 2 * Math.PI * this.frequency;
     for (let s = 0; s < k; s++) {
       this.time += h;
+      // La fuente en movimiento recorre la cubeta y vuelve a empezar (con la cubeta en calma)
+      if (moving && this.movingSourceX() > this.movingEnd) { this.clear(); this.time = h; }
       for (let j = 1; j < ny - 1; j++) {
         const row = j * nx;
         for (let i = 1; i < nx - 1; i++) {
@@ -502,6 +564,7 @@ export class RippleTank {
       }
       // Fuentes: desplazamiento impuesto u = A·sen(ωt + φ)
       for (const src of sources) {
+        if (src.moving) continue;
         const id = src.j * nx + src.i;
         if (id > 0 && id < nx * ny) uNext[id] = this.amplitude * Math.sin(w * this.time + src.phase);
       }
@@ -511,6 +574,22 @@ export class RippleTank {
         const i0 = this.planeSourceCol;
         const g = this.planeGain * this.amplitude * Math.sin(w * this.time);
         for (let j = 1; j < ny - 1; j++) uNext[j * nx + i0] += g * h;
+      }
+      if (moving) {
+        // Fuente «suave» que se desplaza entre celdas: reparte su aporte con una campana gaussiana
+        // centrada en su posición exacta, sin saltos de una celda a otra
+        const sx = this.movingSourceX(), sy = ny / 2;
+        const g = this.movingGain * this.amplitude * Math.sin(w * this.time) * h;
+        const i0 = Math.floor(sx) - 3, j0 = Math.floor(sy) - 3;
+        for (let j = j0; j <= j0 + 7; j++) {
+          if (j < 1 || j >= ny - 1) continue;
+          for (let i = i0; i <= i0 + 7; i++) {
+            if (i < 1 || i >= nx - 1) continue;
+            const r2 = (i - sx) * (i - sx) + (j - sy) * (j - sy);
+            if (r2 > 9) continue;
+            uNext[j * nx + i] += g * Math.exp(-r2 / 1.5);
+          }
+        }
       }
       this.uPrev.set(u);
       u.set(uNext);
@@ -532,7 +611,7 @@ export class RippleTank {
       }
       return out;
     }
-    if (this.mode === "one_source") return out;
+    if (this.mode === "one_source" || this.mode === "moving_source") return out;
     for (let m = 0; m <= 6; m++) {
       const s = (m * lam - (this.mode === "two_sources" ? (this.phase / (2 * Math.PI)) * lam : 0)) / this.separation;
       if (Math.abs(s) < 1) {
@@ -548,6 +627,7 @@ export class RippleTank {
 
   /** Punto de origen (px) de las líneas teóricas: punto medio de las fuentes o de las rendijas */
   theoryOrigin() {
+    if (this.mode === "moving_source") return new Vector2D(this.x + (this.movingSourceX() + 0.5) * this.cell, this.y + (Math.round(this.ny / 2) + 0.5) * this.cell);
     const col = this.mode === "two_sources" || this.mode === "one_source" ? Math.round(this.nx * 0.2) : this.barrierCol + 1;
     return new Vector2D(this.x + col * this.cell, this.y + (this.ny / 2) * this.cell);
   }

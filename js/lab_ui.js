@@ -10,6 +10,7 @@ import { EXPERIMENTS, WELCOME_GUIDE, AREAS } from "./experiments.js";
 import { FLUID_PRESETS, K_COULOMB, G_NEWTON, LISSAJOUS_FNS } from "./lab_entities.js";
 import { GraphPanel } from "./graph.js";
 import { FEATURES } from "./features.js";
+import { initEnergyBars } from "./energy_bars.js";
 import { METER_RANGES } from "./lab_capacitor.js";
 import { sceneToText, sceneToCompactText, parseScene, buildScene, applyToMatching, sceneFileName, PHYS_EXTENSION, captureState, restoreState, encodeShare, decodeShare, SHARE_PREFIX } from "./scene_io.js";
 import { saveFile, showToast } from "./table.js";
@@ -109,6 +110,7 @@ export function installLabUI(app) {
   initKeyboardValues(app);
   app.setupDraggableWindow("settings-panel", "settings-header", "btn-minimize-settings");
   initSettings(app);
+  if (FEATURES.energyBars) initEnergyBars(app); // en prueba: se quita con FEATURES.energyBars = false
 
   app.currentExperiment = null;
 
@@ -1362,6 +1364,8 @@ function initLabInspector(app) {
   bindRange("slider-insp-rip-d", "ripple", (t, v) => { t.separation = v; t.buildWalls(); t.intensity.fill(0); });
   bindRange("slider-insp-rip-a", "ripple", (t, v) => { t.slitWidth = v; t.buildWalls(); t.intensity.fill(0); });
   bindRange("slider-insp-rip-ph", "ripple", (t, v) => { t.phase = (v * Math.PI) / 180; t.intensity.fill(0); });
+  // Cambiar la rapidez de la fuente reinicia su recorrido (si no, saltaría a otra posición)
+  bindRange("slider-insp-rip-vs", "ripple", (t, v) => { t.sourceSpeed = v; if (t.mode === "moving_source") t.clear(); });
   document.querySelectorAll("#inspector-rip-mode .preset-btn").forEach((btn) => btn.addEventListener("click", () => {
     const t = ent();
     if (t && t.type === "ripple") { t.setMode(btn.dataset.mode); modified(t); }
@@ -1746,7 +1750,19 @@ function updateLabInspectorValues(app, e) {
       const ct = $("chk-insp-rip-th");
       if (ct) ct.checked = e.showTheory;
       setText("val-insp-rip-lam", `${e.wavelength.toFixed(3)} m`);
-      setText("val-insp-rip-cond", e.mode === "single_slit" ? "mínimos: a·senθ = mλ" : (e.mode === "one_source" ? "frentes circulares" : "máximos: d·senθ = mλ"));
+      setVal("slider-insp-rip-vs", e.sourceSpeed);
+      setText("val-insp-rip-vs", `${e.sourceSpeed.toFixed(2)} m/s · v/c = ${(e.sourceSpeed / e.speed).toFixed(2)}`);
+      // Cada control sólo donde tiene sentido
+      const showGrp = (id, on) => { const el = $(id) && $(id).closest(".control-group"); if (el) el.classList.toggle("is-hidden", !on); };
+      showGrp("slider-insp-rip-vs", e.mode === "moving_source");
+      showGrp("slider-insp-rip-d", e.mode === "two_sources" || e.mode === "double_slit");
+      showGrp("slider-insp-rip-a", e.mode === "double_slit" || e.mode === "single_slit");
+      showGrp("slider-insp-rip-ph", e.mode === "two_sources");
+      const chkI = $("chk-insp-rip-int");
+      if (chkI && chkI.parentElement) chkI.parentElement.classList.toggle("is-hidden", e.mode === "moving_source");
+      setText("val-insp-rip-cond", e.mode === "single_slit" ? "mínimos: a·senθ = mλ" : e.mode === "one_source" ? "frentes circulares"
+        : e.mode === "moving_source" ? (e.sourceSpeed < e.speed ? "delante λ = (c − v)/f · detrás λ = (c + v)/f" : "v ≥ c: cono de Mach, senθ = c/v")
+        : "máximos: d·senθ = mλ");
       document.querySelectorAll("#inspector-rip-mode .preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === e.mode));
       break;
     }

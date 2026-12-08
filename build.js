@@ -23,6 +23,7 @@ const files = [
   "js/experiments.js",
   "js/scene_io.js",
   "js/settings.js",
+  "js/energy_bars.js",
   "js/lab_ui.js",
   "js/main.js"
 ];
