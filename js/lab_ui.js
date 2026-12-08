@@ -11,6 +11,8 @@ import { FLUID_PRESETS, K_COULOMB, G_NEWTON, LISSAJOUS_FNS } from "./lab_entitie
 import { GraphPanel } from "./graph.js";
 import { FEATURES } from "./features.js";
 import { initEnergyBars } from "./energy_bars.js";
+import { initCircuits } from "./circuit_lab.js";
+import { initMinimalUI } from "./ui_minimal.js";
 import { METER_RANGES } from "./lab_capacitor.js";
 import { sceneToText, sceneToCompactText, parseScene, buildScene, applyToMatching, sceneFileName, PHYS_EXTENSION, captureState, restoreState, encodeShare, decodeShare, SHARE_PREFIX } from "./scene_io.js";
 import { saveFile, showToast } from "./table.js";
@@ -110,7 +112,9 @@ export function installLabUI(app) {
   initKeyboardValues(app);
   app.setupDraggableWindow("settings-panel", "settings-header", "btn-minimize-settings");
   initSettings(app);
-  if (FEATURES.energyBars) initEnergyBars(app); // en prueba: se quita con FEATURES.energyBars = false
+  if (FEATURES.energyBars) initEnergyBars(app); // se quita con FEATURES.energyBars = false
+  if (FEATURES.circuits) initCircuits(app); // espacio «Circuitos»: se quita con FEATURES.circuits = false
+  if (FEATURES.minimalUI) initMinimalUI(app); // estilo minimalista en toda la página: se quita con FEATURES.minimalUI = false
 
   app.currentExperiment = null;
 
@@ -477,6 +481,13 @@ function initSceneFiles(app) {
   app.openSceneText = (text, fileName = "") => {
     let data;
     try { data = parseScene(text); } catch (err) { showToast(err.message, 4200); return false; }
+    // Montajes del espacio «Circuitos» (si está activado): los abre ese espacio
+    if (data.workspace === "circuits") {
+      if (app.circuits) return app.circuits.openData(data, fileName);
+      showToast("Este montaje es de Circuitos, que no está activado en esta versión", 4200);
+      return false;
+    }
+    if (app.circuits && app.circuits.active) app.circuits.leave();
     app.pauseSimulation();
     app.closeInspector();
     app.input.setTool("select");
@@ -553,11 +564,17 @@ function initSceneFiles(app) {
     window.prompt(I18N.t("Copia el enlace del montaje:"), url);
   };
 
+  app.shareBaseUrl = shareBase;
+
   app.shareScene = async () => {
     let url;
     try { url = await app.buildShareLink(); } catch (e) { showToast("No se pudo crear el enlace"); return; }
     const exp = app.currentExperiment ? app.currentExperiment.def : null;
-    const title = I18N.t(exp ? exp.title : "Montaje compartido") + " · " + I18N.t("Laboratorio de Física 2D");
+    return app.shareUrl(url, I18N.t(exp ? exp.title : "Montaje compartido") + " · " + I18N.t("Laboratorio de Física 2D"));
+  };
+
+  /** Comparte un enlace: menú nativo en la app Android y en teléfonos; si no, lo copia */
+  app.shareUrl = async (url, title) => {
     // App Android: menú nativo de compartir
     const C = window.Capacitor;
     const share = isNative() && C ? (C.Plugins && C.Plugins.Share) || (typeof C.registerPlugin === "function" ? C.registerPlugin("Share") : null) : null;

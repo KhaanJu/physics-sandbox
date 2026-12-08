@@ -18,5 +18,12 @@ export const FEATURES = {
   infiniteSheet: true,
   // Barras de energía en vivo bajo la telemetría (js/energy_bars.js): Ec, Ep total, Q, W y Total.
   // false las quita (y node build.js).
-  energyBars: true
+  energyBars: true,
+  // Espacio aparte «Circuitos» (js/circuit_*.js): circuitos de corriente continua con su propia hoja,
+  // componentes, mediciones y experimentos. false lo quita por completo (y node build.js).
+  circuits: true,
+  // Estilo minimalista (el del espacio «Circuitos») en toda la página: botones sin caja, sólo iconos y
+  // símbolos de trazo fino en los menús (js/ui_minimal.js y el bloque «ESTILO MINIMALISTA» de style.css).
+  // false devuelve el aspecto anterior (y node build.js).
+  minimalUI: true
 };

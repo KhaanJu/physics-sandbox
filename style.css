@@ -2199,3 +2199,200 @@ html, body {
 .energy-bars .eb-canvas { display: block; width: 100%; height: 124px; }
 .energy-bars .eb-parts { font-size: 9px; line-height: 1.35; color: var(--line-color); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .energy-bars .eb-legend { font-size: 8.5px; line-height: 1.35; color: var(--accent-gray); margin-top: 2px; }
+
+/* ==========================================================================
+   ESPACIO «CIRCUITOS» (js/circuit_lab.js). Reversible: FEATURES.circuits = false
+   o borrar este bloque junto con js/circuit_*.js
+   ========================================================================== */
+body.ws-circuits > *:not(#circuit-ws):not(#app-toast):not(script):not(style) { display: none !important; }
+
+/* Selector de espacio: mismo control y mismo sitio en los dos espacios */
+.ws-switch {
+  position: fixed; top: 14px; left: 14px; z-index: 55;
+  display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 0;
+  background: var(--panel-bg); border: var(--border-width) solid var(--line-color);
+  box-shadow: 4px 4px 0px rgba(17, 17, 17, 0.15); backdrop-filter: blur(4px);
+}
+.cw .ws-switch { position: absolute; z-index: 4; }
+.ws-switch button {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 6px;
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em;
+  color: var(--line-color); background: transparent; border: 0; padding: 6px 10px; cursor: pointer;
+  transition: color 0.18s ease;
+}
+.ws-switch button .ico { width: 15px; height: 15px; }
+.ws-switch button[aria-selected="true"] { color: #fff; cursor: default; }
+.ws-switch button[aria-selected="false"]:hover { background: rgba(17, 17, 17, 0.06); }
+.ws-switch-thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px);
+  background: var(--line-color); transition: transform 0.22s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.ws-switch button { flex: 1 1 0; justify-content: center; }
+.ws-switch.is-circuits .ws-switch-thumb { transform: translateX(100%); }
+/* Colocación automática (js/circuit_lab.js → placeSwitch): sólo iconos o centrado bajo la barra */
+.ws-switch.is-compact button span { display: none; }
+.ws-switch.is-compact button { padding: 6px 7px; }
+.ws-switch.is-below { left: 50%; transform: translateX(-50%); }
+
+.cw { position: fixed; inset: 0; z-index: 70; overflow: hidden; background: #f7f7f3; }
+.cw.cw-anim-in { animation: cw-in 0.2s ease-out both; }
+.cw.cw-anim-out { animation: cw-out 0.17s ease-in both; pointer-events: none; }
+@keyframes cw-in { from { opacity: 0; transform: scale(1.015); } to { opacity: 1; transform: none; } }
+@keyframes cw-out { from { opacity: 1; } to { opacity: 0; transform: scale(1.015); } }
+@media (prefers-reduced-motion: reduce) {
+  .cw.cw-anim-in, .cw.cw-anim-out { animation-duration: 0.01s; }
+  .ws-switch-thumb { transition: none; }
+}
+.cw-canvas { position: absolute; inset: 0; display: block; touch-action: none; cursor: crosshair; }
+.cw-topbar {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 3px; padding: 4px; z-index: 5;
+  background: var(--panel-bg); border: var(--border-width) solid var(--line-color);
+  box-shadow: 4px 4px 0px rgba(17, 17, 17, 0.15);
+}
+.cw-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-width: 32px;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--line-color);
+  background: #fff; border: 1px solid transparent; padding: 0 7px; cursor: pointer; white-space: nowrap;
+}
+.cw-btn .ico { width: 16px; height: 16px; }
+.cw-btn:hover { border-color: var(--line-color); }
+.cw-btn.active, .cw-btn[aria-expanded="true"] { background: var(--line-color); color: #fff; }
+.cw-btn:disabled { opacity: 0.3; cursor: default; border-color: transparent; }
+.cw-btn-text { padding: 0 9px; }
+.cw-chev { font-size: 9px; }
+.cw-sep { width: 1px; align-self: stretch; background: rgba(17, 17, 17, 0.2); margin: 2px 2px; }
+.cw-dd { position: relative; }
+.cw-dd-menu {
+  display: none; position: absolute; top: calc(100% + 8px); left: -5px; min-width: 280px; z-index: 10;
+  flex-direction: column; gap: 3px; padding: 4px; background: var(--panel-bg);
+  border: var(--border-width) solid var(--line-color); box-shadow: 4px 4px 0px rgba(17, 17, 17, 0.15);
+}
+.cw-dd.is-open .cw-dd-menu { display: flex; }
+.cw-palette {
+  position: absolute; left: 14px; top: 50%; transform: translateY(-50%); z-index: 4;
+  display: flex; flex-direction: column; gap: 3px; padding: 4px;
+  background: var(--panel-bg); border: var(--border-width) solid var(--line-color); box-shadow: 4px 4px 0px rgba(17, 17, 17, 0.15);
+}
+.cw-tool {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 70px; padding: 6px 2px;
+  font-family: var(--font-mono); font-size: 9px; font-weight: 600; color: var(--line-color);
+  background: #fff; border: 1px solid transparent; cursor: pointer;
+}
+.cw-tool .ico { width: 20px; height: 20px; }
+.cw-tool:hover { border-color: var(--line-color); }
+.cw-tool.active { background: var(--line-color); color: #fff; }
+.cw-tool[data-tool="delete"] { color: var(--accent-delete); }
+.cw-tool[data-tool="delete"].active { background: var(--accent-delete); color: #fff; }
+.cw-panel { position: absolute; z-index: 6; max-height: calc(100vh - 90px); overflow: auto; }
+.cw-inspector { top: 72px; right: 364px; width: 260px; z-index: 7; }
+.cw-measure { top: auto; bottom: 20px; right: 20px; width: 330px; max-height: 280px; }
+.cw-guide { top: 72px; right: 20px; width: 330px; max-height: max(180px, calc(100vh - 400px)); }
+.cw-table { width: 100%; font-variant-numeric: tabular-nums; }
+.cw-table td, .cw-table th { text-align: right; }
+.cw-table td:first-child, .cw-table th:first-child { text-align: left; }
+.cw-table tr[data-id] { cursor: pointer; }
+.cw-table tr.is-sel td { background: rgba(21, 101, 192, 0.12); }
+.cw-note, .cw-help { font-size: 9.5px; line-height: 1.4; color: var(--accent-gray); margin: 6px 0 0; }
+.cw-field { display: flex; align-items: center; gap: 6px; }
+.cw-field input[type="range"] { flex: 1; min-width: 0; }
+.cw-num, .cw-name {
+  width: 70px; font-family: var(--font-mono); font-size: 11px; padding: 3px 4px;
+  border: 1px solid var(--line-color); background: #fff; color: var(--line-color);
+}
+.cw-name { width: 100%; box-sizing: border-box; }
+.cw-actions { display: flex; gap: 6px; margin-top: 10px; }
+.cw-actions .schematic-btn { flex: 1; }
+.cw-del { color: var(--accent-delete); }
+.cw-warning {
+  position: absolute; top: 70px; left: 50%; transform: translateX(-50%); z-index: 7; max-width: min(520px, 90vw);
+  background: #c62828; color: #fff; font-size: 11px; font-weight: 600; padding: 8px 12px; text-align: center;
+  border: var(--border-width) solid #111; box-shadow: 4px 4px 0px rgba(17, 17, 17, 0.2);
+}
+.cw-hint {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 3; pointer-events: none;
+  font-size: 10.5px; color: #555; background: rgba(255, 255, 255, 0.85); padding: 4px 10px; border: 1px solid rgba(17, 17, 17, 0.15);
+  max-width: 80vw; text-align: center;
+}
+.cw-zoom { position: absolute; left: 14px; bottom: 20px; top: auto; right: auto; z-index: 4; display: flex; align-items: center; gap: 4px; }
+@media (max-width: 1100px) and (min-width: 641px) {
+  .cw-lbl { display: none; }
+}
+@media (max-width: 640px) {
+  .ws-switch button { padding: 5px 9px; font-size: 10px; }
+  .cw-topbar { top: 6px; left: 6px; right: 6px; transform: none; justify-content: space-between; gap: 1px; padding: 3px; }
+  .cw-btn { min-width: 0; flex: 1 1 0; padding: 0 4px; height: 34px; }
+  .cw-btn-text { flex: 1.6 1 0; }
+  .cw-lbl { display: none; }
+  .cw-sep { margin: 2px 0; }
+  .cw-dd { flex: 1.6 1 0; display: flex; }
+  .cw-dd .cw-btn { flex: 1; }
+  .cw-dd-menu { position: fixed; top: 50px; left: 6px; right: 6px; min-width: 0; }
+  .cw-palette { left: 0; right: 0; top: auto; bottom: 0; transform: none; flex-direction: row; overflow-x: auto; border-left: 0; border-right: 0; border-bottom: 0; box-shadow: none; }
+  .cw-tool { flex: 0 0 auto; width: 62px; }
+  .cw-measure { right: 6px; left: 6px; width: auto; bottom: 78px; max-height: 40vh; }
+  .cw-inspector, .cw-guide { left: 6px; right: 6px; width: auto; top: auto; bottom: 78px; max-height: 50vh; z-index: 8; }
+  .cw-measure.is-minimized, .cw-guide.is-minimized { left: auto; }
+  .cw-measure.is-minimized { top: 100px; bottom: auto; right: 6px; }
+  .cw-guide.is-minimized { top: 152px; bottom: auto; right: 6px; }
+  .cw-zoom { left: auto; right: 6px; bottom: 84px; }
+  .cw-hint { bottom: 124px; }
+  .cw-warning { top: 96px; }
+}
+
+/* ==========================================================================
+   ESTILO MINIMALISTA (js/ui_minimal.js): el aspecto del espacio «Circuitos» en toda la página.
+   Reversible: FEATURES.minimalUI = false (sin body.ui-min nada de esto se aplica)
+   ========================================================================== */
+/* Barra superior: botones sin caja, sólo iconos; borde al pasar el ratón; negro el activo */
+body.ui-min .toolbar { gap: 3px; padding: 4px; }
+body.ui-min .toolbar .tool-btn {
+  height: 32px; min-width: 32px; padding: 0 7px; gap: 6px; justify-content: center;
+  background: #fff; border: 1px solid transparent; box-shadow: none; font-weight: 600;
+}
+body.ui-min .toolbar .tool-btn:hover { background: #fff; border-color: var(--line-color); }
+body.ui-min .toolbar .tool-btn.active,
+body.ui-min .toolbar .dropdown.is-open > .tool-btn { background: var(--line-color); color: #fff; border-color: var(--line-color); box-shadow: none; }
+body.ui-min .toolbar .tool-btn .tool-icon,
+body.ui-min .toolbar .tool-btn .ico { width: 16px; height: 16px; }
+body.ui-min .toolbar .tool-label { display: none; }
+body.ui-min .toolbar .tool-btn.btn-delete:hover { border-color: var(--accent-delete); color: var(--accent-delete); }
+body.ui-min .toolbar .tool-btn.btn-delete.active { background: var(--accent-delete); border-color: var(--accent-delete); color: #fff; }
+body.ui-min .toolbar .tool-btn.tool-help { width: 32px; padding: 0; }
+body.ui-min .toolbar-divider { width: 1px; height: auto; align-self: stretch; margin: 2px 2px; background: rgba(17, 17, 17, 0.2); opacity: 1; }
+body.ui-min .dropdown-chevron { font-size: 9px; }
+@media (min-width: 1181px) {
+  /* Como en circuitos, sólo los menús llevan su nombre */
+  body.ui-min .toolbar #btn-experiments-toggle .tool-label { display: inline; }
+}
+
+/* Menús: símbolos de trazo fino */
+body.ui-min .dropdown-item .item-icon { width: 18px; height: 18px; align-items: center; flex: none; }
+body.ui-min .dropdown-item .item-icon .ui-sym { width: 16px; height: 16px; }
+body.ui-min .dropdown-item:hover { background: #fff; }
+
+/* Barra de tiempo */
+body.ui-min .time-bar .transport-btn { height: 30px; padding: 0; }
+body.ui-min .transport-btn { background: #fff; border: 1px solid transparent; box-shadow: none; }
+body.ui-min .transport-btn:hover { background: #fff; color: var(--line-color); border-color: var(--line-color); transform: none; }
+body.ui-min .transport-btn:active { transform: none; }
+body.ui-min .transport-btn.transport-play,
+body.ui-min .transport-btn.active { background: var(--line-color); color: #fff; border-color: var(--line-color); box-shadow: none; }
+body.ui-min .transport-btn.transport-play:hover { background: #333; color: #fff; }
+body.ui-min .time-bar .preset-btn { border-color: transparent; background: #fff; box-shadow: none; padding: 5px 4px; }
+body.ui-min .time-bar .preset-btn:hover:not(.active) { border-color: var(--line-color); }
+body.ui-min .time-bar .preset-btn.active { background: var(--line-color); color: #fff; border-color: var(--line-color); box-shadow: none; }
+
+/* Zoom y deshacer (también los de circuitos) */
+body.ui-min .zoom-btn { width: 28px; height: 28px; border: 1px solid transparent; background: #fff; }
+body.ui-min .zoom-btn:hover { background: #fff; color: var(--line-color); border-color: var(--line-color); }
+body.ui-min .zoom-btn .ico { width: 14px; height: 14px; }
+body.ui-min .zoom-btn.zoom-level { min-width: 44px; font-weight: 600; }
+body.ui-min .history-controls .zoom-btn:disabled,
+body.ui-min .history-controls .zoom-btn:disabled:hover { border-color: transparent; color: #c4c4be; }
+
+/* Ventanas: botones de cabecera sin caja */
+body.ui-min .panel-ctrl-btn { border-color: transparent; box-shadow: none; background: transparent; width: 22px; height: 22px; }
+body.ui-min .panel-ctrl-btn:hover { background: #fff; color: var(--line-color); border-color: var(--line-color); }
+body.ui-min .menu-file-btn { border-color: transparent; box-shadow: none; background: #fff; }
+body.ui-min .menu-file-btn:hover { border-color: var(--line-color); background: #fff; }

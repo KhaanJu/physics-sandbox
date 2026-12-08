@@ -135,6 +135,21 @@ En los experimentos con varios modos (cuerda tensa, cubeta de ondas) el modo se 
 - Movimiento en ciclotrón (`ciclotron`)
 - Selector de velocidades de Wien (`selector_velocidades`)
 
+### Estilo minimalista
+Toda la página usa el aspecto del espacio de circuitos: botones sin caja (el borde aparece al pasar el ratón y el activo va en negro), barra superior sólo con iconos (los menús «Agregar» y «Experimentos» conservan su nombre en pantallas anchas), separadores finos y, en los menús, un símbolo de trazo fino para cada objeto y cada experimento, como en un esquema técnico. Está en `js/ui_minimal.js` y en el bloque «ESTILO MINIMALISTA» de `style.css` (todo bajo `body.ui-min`); `FEATURES.minimalUI = false` (y `node build.js`) devuelve el aspecto anterior.
+
+### Circuitos (espacio aparte)
+Los circuitos eléctricos tienen su **propio espacio de trabajo**, separado de mecánica, ondas y campos para que no se mezclen objetos incompatibles. Se cambia de espacio con el selector **Laboratorio | Circuitos** (arriba a la izquierda; en el móvil, bajo la barra), que está en el mismo sitio en los dos espacios, o desde la columna «Circuitos» del menú Experimentos. Cada espacio conserva su montaje; el circuito y el último espacio usado se guardan en el navegador y se recuperan al volver.
+
+- Los cables doblan en ángulo recto (con Mayús, rectos en diagonal) y los componentes quedan horizontales o verticales; si un borne cae en medio de un cable, el cable se parte allí y quedan conectados. Asas en los extremos del elemento elegido, marca «+» en los medidores y atajos (1–9 herramientas, R girar, Supr borrar, P mapa de potencial).
+- **Mapa de potencial:** colorea cada tramo de cable según su potencial (azul bajo → rojo alto, 0 V en el borne − de la pila) y rotula su valor.
+- Hoja cuadriculada con pila (fem ε y resistencia interna r), resistencia, bombilla (brilla según P/P_nominal), interruptor, cables, amperímetro y voltímetro ideales. Cada componente se coloca tocando la cuadrícula o arrastrándolo de un punto a otro; dos elementos están conectados si comparten un punto.
+- Motor de corriente continua por análisis nodal modificado (`js/circuit_solver.js`); tabla «Mediciones» con V, I y P de cada elemento, puntos animados que muestran el sentido y la intensidad de la corriente, y aviso de cortocircuito.
+- Experimentos guiados con su tabla teoría vs. medición: Ley de Ohm (`ohm`), Divisor de tensión (`divisor_tension`), Bombillas en serie y en paralelo (`serie_paralelo`), Leyes de Kirchhoff (`kirchhoff`) y Resistencia interna y potencia máxima (`resistencia_interna`).
+- Deshacer/rehacer, guardar/abrir `.phys` (con `"workspace": "circuits"`) y compartir por enlace, igual que en el laboratorio principal.
+- `tests/circuit_validation.mjs` comprueba el motor (Ohm, serie, paralelo, resistencia interna, interruptor, cortocircuito, Kirchhoff, partición de cables) y las tablas de los cinco experimentos.
+- **Reversible:** `FEATURES.circuits = false` en `js/features.js` (y `node build.js`) lo quita por completo. Para borrarlo del todo: `js/circuit_*.js`, sus tres líneas en `build.js`, la llamada `initCircuits` y el desvío de archivos «circuits» en `js/lab_ui.js`, el bloque «Circuitos» de `style.css` y su prueba.
+
 ---
 
 ## Validación física
