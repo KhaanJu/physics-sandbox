@@ -224,7 +224,7 @@ Object.assign(Renderer.prototype, {
     // Paneles flotantes visibles, barra de herramientas, zoom y leyenda
     if (typeof document !== "undefined") {
       const cr = this.canvas.getBoundingClientRect();
-      document.querySelectorAll(".hud-panel:not(.is-hidden), .time-bar, .toolbar, .zoom-controls, .cursor-coords-pill:not(.is-hidden), .dropdown.is-open .dropdown-menu").forEach((el) => {
+      document.querySelectorAll(".hud-panel:not(.is-hidden), .time-bar, .toolbar, .zoom-controls, .history-controls, .cursor-coords-pill:not(.is-hidden), .dropdown.is-open .dropdown-menu").forEach((el) => {
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) rects.push({ x: r.left - cr.left - 3, y: r.top - cr.top - 3, w: r.width + 6, h: r.height + 6, hud: true });
       });

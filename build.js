@@ -21,6 +21,7 @@ const files = [
   "js/table.js",
   "js/graph.js",
   "js/experiments.js",
+  "js/scene_io.js",
   "js/settings.js",
   "js/lab_ui.js",
   "js/main.js"
@@ -41,7 +42,7 @@ for (const file of files) {
   // Eliminar declaraciones de import (incluidas las de efecto lateral: import "./x.js")
   content = content.replace(/^import\s+.*?;?\s*$/gm, "");
   // Quitar export de declaraciones de clase, función o constante
-  content = content.replace(/^export\s+(class|function|const|let|var)\s+/gm, "$1 ");
+  content = content.replace(/^export\s+(async\s+function|class|function|const|let|var)\s+/gm, "$1 ");
   // Quitar sentencias export { ... }
   content = content.replace(/^export\s*\{[^}]*?\};?\s*$/gm, "");
   // Quitar export default

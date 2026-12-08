@@ -15,7 +15,7 @@
   <meta property="og:locale" content="es_ES">
   <meta name="twitter:card" content="summary">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=lab53">
+  <link rel="stylesheet" href="style.css?v=lab57">
 </head>
 <body>
 
@@ -1416,6 +1416,16 @@
   </aside>
 
   <!-- Controles flotantes de Zoom / Navegación del Tablero Digital -->
+  <!-- Deshacer / rehacer ediciones del montaje (Ctrl+Z / Ctrl+Y) -->
+  <div class="zoom-controls history-controls" id="history-controls" role="group" aria-label="Deshacer y rehacer">
+    <button class="zoom-btn" id="btn-undo" title="Deshacer [Ctrl+Z]" aria-label="Deshacer" type="button" disabled>
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5 2.5 6.5l3 3"/><path d="M2.5 6.5h7a4 4 0 0 1 0 8H7"/></svg>
+    </button>
+    <button class="zoom-btn" id="btn-redo" title="Rehacer [Ctrl+Y]" aria-label="Rehacer" type="button" disabled>
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m10.5 3.5 3 3-3 3"/><path d="M13.5 6.5h-7a4 4 0 0 0 0 8H9"/></svg>
+    </button>
+  </div>
+
   <div class="zoom-controls" id="zoom-controls" aria-label="Controles de zoom del tablero digital">
     <button class="zoom-btn" id="btn-zoom-out" title="Alejar (Zoom Out) [−]" type="button">−</button>
     <button class="zoom-btn zoom-level" id="btn-zoom-reset" title="Restablecer al 100% y centrar vista [R]" type="button">100%</button>
@@ -1429,6 +1439,6 @@
     <span class="coord-tag">Y:</span> <span id="cursor-coord-y">+0.00 m</span>
   </div>
 
-  <script src="bundle.js?v=lab53"></script>
+  <script src="bundle.js?v=lab57"></script>
 </body>
 </html>

@@ -11,6 +11,8 @@ import { FLUID_PRESETS, K_COULOMB, G_NEWTON, LISSAJOUS_FNS } from "./lab_entitie
 import { GraphPanel } from "./graph.js";
 import { FEATURES } from "./features.js";
 import { METER_RANGES } from "./lab_capacitor.js";
+import { sceneToText, sceneToCompactText, parseScene, buildScene, applyToMatching, sceneFileName, PHYS_EXTENSION, captureState, restoreState, encodeShare, decodeShare, SHARE_PREFIX } from "./scene_io.js";
+import { saveFile, showToast } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -97,6 +99,8 @@ export function installLabUI(app) {
   });
 
   buildExperimentsMenu(app);
+  initSceneFiles(app);
+  initUndoHistory(app);
   initVizToggles(app);
   initGlobalLabParams(app);
   initLabInspector(app);
@@ -251,7 +255,20 @@ function buildExperimentsMenu(app) {
       <span class="item-icon">${e.icon || "•"}</span><span class="item-text">${escapeHtml(e.title)}</span>
     </button>`;
   };
-  menu.innerHTML = AREAS.map((area) => {
+  // Barra «Montaje»: guardar el montaje actual en un archivo .phys o abrir uno
+  const fileBar = `<div class="menu-file-bar" role="group" aria-label="Archivo de montaje">
+      <span class="menu-file-title">Archivo</span>
+      <button class="dropdown-item menu-file-btn" id="btn-scene-save" type="button" title="Guardar el montaje actual (estado inicial, parámetros y vista) en un archivo .phys">
+        <span class="item-icon">↓</span><span class="item-text">Guardar (.phys)</span>
+      </button>
+      <button class="dropdown-item menu-file-btn" id="btn-scene-open" type="button" title="Abrir un montaje guardado (.phys). También puedes arrastrar el archivo sobre la hoja">
+        <span class="item-icon">↑</span><span class="item-text">Abrir…</span>
+      </button>
+      <button class="dropdown-item menu-file-btn" id="btn-scene-share" type="button" title="Crear un enlace con el montaje dentro, para enviarlo por WhatsApp, Classroom o correo: quien lo abra ve el mismo montaje">
+        <span class="item-icon">⇗</span><span class="item-text">Compartir enlace</span>
+      </button>
+    </div>`;
+  menu.innerHTML = fileBar + AREAS.map((area) => {
     const cats = area.categories.map((cat) => {
       const items = active.filter((e) => e.category === cat);
       if (!items.length) return "";
@@ -265,6 +282,329 @@ function buildExperimentsMenu(app) {
       $("dropdown-experiments").classList.remove("is-open");
       app.loadExperiment(btn.dataset.exp);
     });
+  });
+  const close = () => $("dropdown-experiments").classList.remove("is-open");
+  $("btn-scene-save").addEventListener("click", (e) => { e.stopPropagation(); close(); app.saveScene(); });
+  $("btn-scene-open").addEventListener("click", (e) => { e.stopPropagation(); close(); app.pickScene(); });
+  $("btn-scene-share").addEventListener("click", (e) => { e.stopPropagation(); close(); app.shareScene(); });
+}
+
+/* ==========================================================================
+   DESHACER / REHACER (Ctrl+Z / Ctrl+Y): historial de ediciones del montaje
+   Tras cada edición (soltar un objeto, cambiar un valor, borrar, limpiar, cargar un experimento…) se
+   guarda una «foto» del montaje en el formato de los archivos .phys. Deshacer vuelve a la foto anterior.
+   ========================================================================== */
+function initUndoHistory(app) {
+  const engine = app.engine;
+  const MAX = 80;
+  const undo = [];
+  const redo = [];
+  let current = null;
+  let restoring = false;
+  let timer = null;
+  const expId = () => (app.currentExperiment ? app.currentExperiment.def.id : null);
+  const snap = () => {
+    if (!engine.snapshot) engine.saveSnapshot();
+    return captureState(engine, expId());
+  };
+
+  const sync = () => {
+    const u = $("btn-undo"), r = $("btn-redo");
+    if (u) u.disabled = undo.length === 0;
+    if (r) r.disabled = redo.length === 0;
+  };
+
+  /** Registra el estado actual si cambió desde la última foto */
+  app.commitHistory = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (restoring) return;
+    const s = snap();
+    if (current === null) { current = s; sync(); return; }
+    if (s === current) return;
+    undo.push(current);
+    if (undo.length > MAX) undo.shift();
+    redo.length = 0;
+    current = s;
+    sync();
+  };
+  // Las ediciones se agrupan: se guarda la foto un instante después de terminar el gesto
+  app.scheduleHistoryCommit = (ms = 250) => {
+    if (restoring) return;
+    clearTimeout(timer);
+    timer = setTimeout(app.commitHistory, ms);
+  };
+
+  const apply = (text) => {
+    restoring = true;
+    clearTimeout(timer);
+    app.pauseSimulation();
+    const selected = app.input.selectedEntity;
+    const { rebuilt, data } = restoreState(engine, text);
+    if (rebuilt) {
+      // La estructura cambió (objetos añadidos o borrados): si era un experimento, se recupera con su guía
+      const def = data.experiment ? EXPERIMENTS.find((e) => e.id === data.experiment) : null;
+      let ok = false;
+      if (def) {
+        const ctx = def.build(engine);
+        ok = applyToMatching(engine, data);
+        if (ok) app.currentExperiment = { def, ctx };
+      }
+      if (!ok) {
+        buildScene(engine, data);
+        if (!def) app.currentExperiment = null;
+      }
+      app.closeInspector();
+      app.input.selectEntity(null);
+    } else if (selected && app.editingEntity) {
+      app.updateInspectorValues(app.editingEntity);
+    }
+    app.hasModifiedSetup = true;
+    app.syncGlobalParamsUI();
+    app.updateReferenceFrameUI();
+    app.updateDynamicParametersUI();
+    app.updateTimelineUI();
+    if (app.tableManager) { app.tableManager.updateTargetList(); app.tableManager.clearTable(); }
+    if (app.graph) { app.graph.updateTargetList(); app.graph.clear(); }
+    app.renderer.render(engine, app.input);
+    app.updateTelemetry();
+    current = text;
+    restoring = false;
+    sync();
+  };
+
+  app.undo = () => {
+    app.commitHistory(); // una edición en curso cuenta antes de deshacer
+    if (!undo.length) return false;
+    redo.push(current);
+    apply(undo.pop());
+    showToast("Deshecho", 1200);
+    return true;
+  };
+  app.redo = () => {
+    app.commitHistory();
+    if (!redo.length) return false;
+    undo.push(current);
+    apply(redo.pop());
+    showToast("Rehecho", 1200);
+    return true;
+  };
+
+  // Botones
+  const bu = $("btn-undo"), br = $("btn-redo");
+  if (bu) bu.addEventListener("click", (e) => { e.stopPropagation(); app.undo(); });
+  if (br) br.addEventListener("click", (e) => { e.stopPropagation(); app.redo(); });
+
+  // Momentos en que puede haber terminado una edición
+  const prevMod = app.input.onSceneModified;
+  app.input.onSceneModified = () => { if (prevMod) prevMod(); app.scheduleHistoryCommit(); };
+  window.addEventListener("pointerup", () => app.scheduleHistoryCommit(), true);
+  document.addEventListener("change", () => app.scheduleHistoryCommit(), true);
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("#btn-undo, #btn-redo")) return;
+    app.scheduleHistoryCommit();
+  }, true);
+  document.addEventListener("keyup", (e) => { if (e.key === "Delete" || e.key === "Backspace" || e.key === "Enter") app.scheduleHistoryCommit(); }, true);
+
+  // Atajos: Ctrl+Z deshacer; Ctrl+Y o Ctrl+Shift+Z rehacer (no mientras se escribe en un campo)
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const t = e.target;
+    if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(t.type)))) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); app.undo(); }
+    else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); app.redo(); }
+  });
+
+  // Para pruebas: tamaño del historial y resumen de cada foto
+  app.historyInfo = () => ({
+    undo: undo.length,
+    redo: redo.length,
+    states: undo.concat([current]).map((t) => { const d = JSON.parse(t); return `${d.nodes.length}n/${d.connectors.length}c ` + d.nodes.map((n) => `${n.type}@${Math.round((n.position && n.position.x) || 0)},${Math.round((n.position && n.position.y) || 0)} m=${typeof n.mass === "number" ? n.mass : "∞"}`).join(" "); })
+  });
+
+  app.commitHistory(); // estado de partida
+}
+
+/* ==========================================================================
+   ARCHIVOS DE MONTAJE (.phys): guardar, abrir y arrastrar sobre la hoja
+   ========================================================================== */
+function initSceneFiles(app) {
+  const engine = app.engine;
+  const isNative = () => !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+
+  const sceneMeta = () => {
+    const exp = app.currentExperiment ? app.currentExperiment.def : null;
+    const cam = app.renderer.camera;
+    return { experiment: exp ? exp.id : null, camera: { x: cam.x, y: cam.y, zoom: cam.zoom }, viz: { ...app.renderer.viz } };
+  };
+
+  app.saveScene = () => {
+    if (!engine.snapshot) engine.saveSnapshot();
+    const exp = app.currentExperiment ? app.currentExperiment.def : null;
+    const text = sceneToText(engine, sceneMeta());
+    const name = sceneFileName(exp ? exp.title : "montaje");
+    saveFile(new Blob([text], { type: "application/json" }), name, "application/json");
+  };
+
+  // Selector de archivos (en la app Android se abre el selector del sistema)
+  let input = document.getElementById("scene-file-input");
+  if (!input) {
+    input = document.createElement("input");
+    input.type = "file";
+    input.id = "scene-file-input";
+    input.hidden = true;
+    document.body.appendChild(input);
+  }
+  // Android no conoce el tipo .phys: allí se muestran todos los archivos
+  if (!isNative()) input.accept = `${PHYS_EXTENSION},application/json`;
+  input.addEventListener("change", () => {
+    const f = input.files && input.files[0];
+    input.value = "";
+    if (f) app.openSceneFile(f);
+  });
+  app.pickScene = () => input.click();
+
+  app.openSceneFile = (file) => {
+    const reader = new FileReader();
+    reader.onload = () => app.openSceneText(String(reader.result), file.name);
+    reader.onerror = () => showToast("No se pudo leer el archivo");
+    reader.readAsText(file);
+  };
+
+  app.openSceneText = (text, fileName = "") => {
+    let data;
+    try { data = parseScene(text); } catch (err) { showToast(err.message, 4200); return false; }
+    app.pauseSimulation();
+    app.closeInspector();
+    app.input.setTool("select");
+    app.input.selectEntity(null);
+    // La hoja (finita o infinita) se ajusta antes de reconstruir, para que nada quede recortado
+    const inf = !!(data.world && data.world.infiniteSheet);
+    if (!!(engine.sheet && engine.sheet.infinite) !== inf && app.setInfiniteSheet) app.setInfiniteSheet(inf);
+    // Si viene de un experimento con la misma estructura: se carga el experimento (guía y mediciones) con los valores guardados
+    const def = data.experiment ? EXPERIMENTS.find((e) => e.id === data.experiment) : null;
+    let viaExperiment = false;
+    if (def) {
+      app.loadExperiment(def.id);
+      viaExperiment = applyToMatching(engine, data);
+    }
+    let skipped = [];
+    if (!viaExperiment) {
+      skipped = buildScene(engine, data).skipped;
+      app.currentExperiment = null;
+      const gp = $("guide-panel");
+      if (gp) gp.classList.add("is-hidden");
+      if (app.showWelcome) app.showWelcome();
+    }
+    app.hasModifiedSetup = false;
+    // Vista guardada: capas de visualización y cámara
+    const view = data.view || {};
+    if (view.viz) Object.keys(app.renderer.viz).forEach((k) => { if (k in view.viz) app.renderer.viz[k] = !!view.viz[k]; });
+    app.renderer.resetVizScales();
+    syncVizCheckboxes(app);
+    if (view.camera && isFinite(view.camera.zoom)) {
+      const cam = app.renderer.camera;
+      cam.x = view.camera.x; cam.y = view.camera.y; cam.zoom = view.camera.zoom;
+      app.renderer._autoFit = false;
+      if (app.renderer.clampCamera) app.renderer.clampCamera();
+    } else if (!viaExperiment && app.centerView) app.centerView();
+    app.syncGlobalParamsUI();
+    app.updateReferenceFrameUI();
+    if (app.syncSheetUI) app.syncSheetUI();
+    app.updateDynamicParametersUI();
+    app.updateTimelineUI();
+    if (app.tableManager) { app.tableManager.updateTargetList(); app.tableManager.clearTable(); }
+    if (app.graph) { app.graph.updateTargetList(); app.graph.clear(); }
+    if (app.onZoomChange) app.onZoomChange(app.renderer.camera.zoom);
+    app.renderer.render(engine, app.input);
+    app.updateTelemetry();
+    const shown = fileName ? `«${fileName}»` : "";
+    showToast(skipped.length ? `Montaje abierto ${shown} (se omitieron objetos desconocidos)` : `Montaje abierto ${shown}`.trim());
+    return true;
+  };
+
+  /* ---------------- Enlace para compartir (el montaje va dentro del enlace, tras «#m=») ---------------- */
+  // Dirección pública de la web: la usan la app Android y las copias locales, cuyos enlaces no servirían a otros
+  const PUBLIC_URL = "https://physics-sandbox.camilobueno2020.workers.dev/";
+  const shareBase = () => {
+    const loc = window.location;
+    if (isNative() || !/^https?:$/.test(loc.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(loc.hostname) && !app.shareLocal) return PUBLIC_URL;
+    return loc.origin + loc.pathname;
+  };
+
+  app.buildShareLink = async () => {
+    if (!engine.snapshot) engine.saveSnapshot();
+    const code = await encodeShare(sceneToCompactText(engine, sceneMeta()));
+    return shareBase() + SHARE_PREFIX + code;
+  };
+
+  /** Copia en el portapapeles; si el navegador no lo permite, muestra el enlace para copiarlo a mano */
+  const copyLink = async (url) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+        showToast(url.length > 6000 ? "Enlace copiado (es largo: algunas apps podrían cortarlo; si falla, envía el archivo .phys)" : "Enlace copiado: pégalo donde quieras compartirlo", 4200);
+        return;
+      }
+    } catch (e) { /* sin permiso de portapapeles */ }
+    window.prompt(I18N.t("Copia el enlace del montaje:"), url);
+  };
+
+  app.shareScene = async () => {
+    let url;
+    try { url = await app.buildShareLink(); } catch (e) { showToast("No se pudo crear el enlace"); return; }
+    const exp = app.currentExperiment ? app.currentExperiment.def : null;
+    const title = I18N.t(exp ? exp.title : "Montaje compartido") + " · " + I18N.t("Laboratorio de Física 2D");
+    // App Android: menú nativo de compartir
+    const C = window.Capacitor;
+    const share = isNative() && C ? (C.Plugins && C.Plugins.Share) || (typeof C.registerPlugin === "function" ? C.registerPlugin("Share") : null) : null;
+    if (share) {
+      try { await share.share({ title, text: title, url, dialogTitle: I18N.t("Compartir montaje") }); return; } catch (e) { /* cancelado o sin plugin: se copia */ }
+      return copyLink(url);
+    }
+    // Teléfonos y tabletas en el navegador: menú de compartir del sistema
+    if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      try { await navigator.share({ title, url }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    return copyLink(url);
+  };
+
+  /** Abre el montaje que viene en el enlace (…#m=código) y limpia la dirección */
+  app.openSharedFromHash = async () => {
+    const h = window.location.hash || "";
+    if (!h.startsWith(SHARE_PREFIX)) return false;
+    const code = h.slice(SHARE_PREFIX.length);
+    try { if (window.history && history.replaceState) history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) { /* nada */ }
+    let text;
+    try { text = await decodeShare(code); } catch (e) { showToast(e.message, 4200); return false; }
+    const ok = app.openSceneText(text, "");
+    if (ok) {
+      showToast("Montaje compartido abierto: pulsa ▶ para simular", 3600);
+      if (app.commitHistory) app.commitHistory();
+    }
+    return ok;
+  };
+  window.addEventListener("hashchange", () => app.openSharedFromHash());
+  setTimeout(() => app.openSharedFromHash(), 0);
+
+  // Arrastrar un .phys sobre la hoja (web de escritorio)
+  const canvas = app.renderer.canvas;
+  canvas.addEventListener("dragover", (e) => {
+    if (e.dataTransfer && [...(e.dataTransfer.items || [])].some((it) => it.kind === "file")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+  });
+  canvas.addEventListener("drop", (e) => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    e.preventDefault();
+    app.openSceneFile(f);
+  });
+  // Atajos: Ctrl+S guardar, Ctrl+O abrir
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === "s") { e.preventDefault(); app.saveScene(); }
+    else if (k === "o") { e.preventDefault(); app.pickScene(); }
   });
 }
 
@@ -409,7 +749,7 @@ function initGlobalLabParams(app) {
 const TOUR_STEPS = [
   { sel: ".toolbar", title: "Barra de herramientas", text: "Desde aquí se construye, se mide y se visualiza todo. Pasa el puntero sobre un botón para ver qué hace." },
   { sel: "#btn-add-toggle", title: "Agregar", text: "Elige un objeto (cuerpos, soportes, conectores, cargas, campos, instrumentos) y haz clic en la hoja para colocarlo; puedes colocar varios seguidos hasta pulsar la mano. Las guías punteadas lo alinean o lo centran entre otros dos; Alt las desactiva." },
-  { sel: "#btn-experiments-toggle", title: "Experimentos", text: "Carga un montaje listo de mecánica, ondas o electromagnetismo, con su teoría y la comparación teoría–medición." },
+  { sel: "#btn-experiments-toggle", title: "Experimentos", text: "Carga un montaje listo de mecánica, ondas o electromagnetismo, con su teoría y la comparación teoría–medición. Arriba, «Guardar» y «Abrir» guardan tus montajes en archivos .phys (Ctrl+S / Ctrl+O; también puedes arrastrar el archivo sobre la hoja)." },
   { sel: "#canvas", title: "La hoja", text: "Arrastra un objeto para moverlo. Doble clic (en pantallas táctiles, doble toque o mantener pulsado) abre su ventana para editar valores con la barra o escribiéndolos. Rueda o pellizco: zoom. Arrastrar el fondo: mover la vista.", area: "center" },
   { sel: "#btn-tool-delete", title: "Borrar", text: "Actívalo y toca los objetos que quieras quitar. También puedes seleccionar uno y pulsar Supr." },
   { sel: "#btn-tool-table", title: "Tabla de datos", text: "Elige un objeto y el salto Δt; graba en vivo o tabula lo ya simulado. «Copiar» la deja lista para pegar en una hoja de cálculo y «Exportar CSV» la guarda." },

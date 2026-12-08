@@ -2164,3 +2164,31 @@ html, body {
   z-index: 1000;
 }
 .app-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+/* Menú de experimentos: barra «Montaje» (guardar / abrir .phys) */
+.menu-file-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 8px;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.12);
+  margin-bottom: 2px;
+}
+.menu-file-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-gray);
+  margin-right: 4px;
+}
+.menu-file-bar { flex-wrap: wrap; }
+.menu-file-btn { flex: 0 1 auto; width: auto; border: 1px solid var(--line-color); }
+
+/* Deshacer / rehacer: mismo estilo que el zoom, en la esquina opuesta */
+.history-controls { right: auto; left: 20px; }
+.history-controls .zoom-btn .ico { width: 14px; height: 14px; }
+.history-controls .zoom-btn:disabled { color: #c4c4be; cursor: default; background: #fff; }
+@media (max-width: 900px) { #history-controls { bottom: 66px; left: 12px; } }
+@media (max-width: 640px) { #history-controls { bottom: 100px; } }

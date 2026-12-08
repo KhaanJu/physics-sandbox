@@ -1226,7 +1226,42 @@ const I18N_EN = {
   "Doble rendija (Young)": "Double slit (Young)",
   "Guardado en Documentos/LaboratorioFisica/{$}": "Saved to Documents/LaboratorioFisica/{$}",
   "Elige dónde guardar o compartir el archivo": "Choose where to save or share the file",
-  "No se pudo guardar el archivo": "Couldn't save the file"
+  "No se pudo guardar el archivo": "Couldn't save the file",
+  "Archivo": "File",
+  "Guardar (.phys)": "Save (.phys)",
+  "Abrir…": "Open…",
+  "Archivo de montaje": "Setup file",
+  "Guardar el montaje actual (estado inicial, parámetros y vista) en un archivo .phys": "Save the current setup (initial state, parameters and view) to a .phys file",
+  "Abrir un montaje guardado (.phys). También puedes arrastrar el archivo sobre la hoja": "Open a saved setup (.phys). You can also drag the file onto the sheet",
+  "Montaje abierto «{$}»": "Setup opened «{$}»",
+  "Montaje abierto": "Setup opened",
+  "Montaje abierto «{$}» (se omitieron objetos desconocidos)": "Setup opened «{$}» (unknown objects were skipped)",
+  "El archivo no es un montaje .phys válido (JSON dañado).": "The file is not a valid .phys setup (damaged JSON).",
+  "El archivo no es un montaje .phys.": "The file is not a .phys setup.",
+  "El archivo es de una versión más nueva del laboratorio.": "The file comes from a newer version of the lab.",
+  "No se pudo leer el archivo": "Couldn't read the file",
+  "Carga un montaje listo de mecánica, ondas o electromagnetismo, con su teoría y la comparación teoría–medición. Arriba, «Guardar» y «Abrir» guardan tus montajes en archivos .phys (Ctrl+S / Ctrl+O; también puedes arrastrar el archivo sobre la hoja).": "Load a ready-made mechanics, waves or electromagnetism setup, with its theory and a theory–measurement comparison. At the top, «Save» and «Open» keep your setups in .phys files (Ctrl+S / Ctrl+O; you can also drag the file onto the sheet).",
+  "Deshacer": "Undo",
+  "Rehacer": "Redo",
+  "Deshacer [Ctrl+Z]": "Undo [Ctrl+Z]",
+  "Rehacer [Ctrl+Y]": "Redo [Ctrl+Y]",
+  "Deshacer y rehacer": "Undo and redo",
+  "Deshecho": "Undone",
+  "Rehecho": "Redone",
+  // Enlaces para compartir
+  "Compartir enlace": "Share link",
+  "Crear un enlace con el montaje dentro, para enviarlo por WhatsApp, Classroom o correo: quien lo abra ve el mismo montaje": "Create a link with the setup inside, to send by WhatsApp, Classroom or email: whoever opens it sees the same setup",
+  "Copia el enlace del montaje:": "Copy the setup link:",
+  "Compartir montaje": "Share setup",
+  "Montaje compartido": "Shared setup",
+  "Enlace copiado: pégalo donde quieras compartirlo": "Link copied: paste it wherever you want to share it",
+  "Enlace copiado (es largo: algunas apps podrían cortarlo; si falla, envía el archivo .phys)": "Link copied (it is long: some apps may cut it; if it fails, send the .phys file)",
+  "Montaje compartido abierto: pulsa ▶ para simular": "Shared setup opened: press ▶ to run it",
+  "No se pudo crear el enlace": "Could not create the link",
+  "El enlace del montaje está incompleto o dañado.": "The setup link is incomplete or damaged.",
+  "El enlace contiene un montaje demasiado grande.": "The link contains a setup that is too large.",
+  "Este navegador no puede abrir enlaces de montajes; actualízalo.": "This browser can't open setup links; please update it.",
+  "El montaje tiene demasiados objetos para abrirlo.": "The setup has too many objects to open.",
 };
 
 
@@ -12115,7 +12150,7 @@ Object.assign(Renderer.prototype, {
     // Paneles flotantes visibles, barra de herramientas, zoom y leyenda
     if (typeof document !== "undefined") {
       const cr = this.canvas.getBoundingClientRect();
-      document.querySelectorAll(".hud-panel:not(.is-hidden), .time-bar, .toolbar, .zoom-controls, .cursor-coords-pill:not(.is-hidden), .dropdown.is-open .dropdown-menu").forEach((el) => {
+      document.querySelectorAll(".hud-panel:not(.is-hidden), .time-bar, .toolbar, .zoom-controls, .history-controls, .cursor-coords-pill:not(.is-hidden), .dropdown.is-open .dropdown-menu").forEach((el) => {
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) rects.push({ x: r.left - cr.left - 3, y: r.top - cr.top - 3, w: r.width + 6, h: r.height + 6, hud: true });
       });
@@ -17622,6 +17657,479 @@ const WELCOME_GUIDE = {
 
 
 /* ==========================================================================
+   FILE: js/scene_io.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * scene_io.js — Formato de archivo .phys (montajes del laboratorio)
+ *
+ * Un archivo .phys es texto JSON con:
+ *   format: "phys", version, app, saved (fecha), experiment (id o null),
+ *   world: hoja, escala, gravedad, amortiguamiento, restitución, rozamiento, choques, sistema de referencia,
+ *   view:  cámara y capas de visualización,
+ *   nodes / connectors / instruments: cada objeto con su tipo y sus parámetros.
+ *
+ * Se guarda el montaje en su estado inicial (el punto al que vuelve ↺), no el instante de la simulación.
+ * Al abrirlo, cada objeto se reconstruye con su constructor y recupera sus parámetros. Si el archivo
+ * viene de un experimento guiado y conserva su estructura, se carga el experimento (con su guía y sus
+ * mediciones) y se le aplican los parámetros guardados.
+ * Números especiales (Infinity) y vectores se codifican como {"$num": "Infinity"} y {"$vec": [x, y]}.
+ * ============================================================================
+ */
+
+
+
+
+
+
+const PHYS_FORMAT = "phys";
+const PHYS_VERSION = 1;
+const PHYS_EXTENSION = ".phys";
+
+/** Propiedades de estado pasajero o de interacción que no forman parte del montaje */
+const SKIP = new Set([
+  "type", "isDragging", "isHovered", "dragOffset", "force", "acceleration", "prevPosition",
+  "aMeasX", "aMeasY", "aMeasValid", "prescribed", "state", "crossings", "lastShot", "blockedNow",
+  "lastBlockTime", "lastGateSpeed", "lastCenterSpeed", "time", "arrival", "maxProbe", "hidden",
+  "nodeA", "nodeB", "nodes", "pulleyNode", "pulleyNodes", "currentForce", "currentLength", "tension",
+  "isTaut", "relSpeed", "power", "fx", "fy", "dx", "dy",
+  // mediciones internas que cambian al simular (aceleración del riel, seguimiento de la órbita)
+  "accel", "track", "rMin", "rMax"
+]);
+const KEEP_PRIVATE = new Set(["_wrap"]);
+/** Claves que un archivo (o un enlace compartido) nunca puede escribir en un objeto */
+const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
+/** Límites de un montaje leído de fuera: evitan que un archivo o enlace enorme bloquee la página */
+const MAX_OBJECTS = 3000;
+const MAX_ARRAY = 200000;
+
+const isVec = (v) => v && typeof v === "object" && typeof v.x === "number" && typeof v.y === "number" && typeof v.clone === "function";
+const isPrim = (v) => v === null || typeof v === "number" || typeof v === "string" || typeof v === "boolean";
+
+/** Parámetros guardables de un objeto: primitivos, vectores y listas de primitivos */
+function captureProps(obj) {
+  const out = {};
+  for (const k of Object.keys(obj)) {
+    if (SKIP.has(k)) continue;
+    if (k.startsWith("_") && !KEEP_PRIVATE.has(k)) continue;
+    const v = obj[k];
+    if (isPrim(v)) out[k] = v;
+    else if (isVec(v)) out[k] = { x: v.x, y: v.y };
+    else if (Array.isArray(v) && v.every(isPrim)) out[k] = v.slice();
+  }
+  return out;
+}
+
+/** Aplica parámetros guardados a un objeto ya construido (los vectores se copian en su sitio) */
+function applyProps(obj, props, skip = []) {
+  for (const k of Object.keys(props)) {
+    if (skip.includes(k) || k === "type" || FORBIDDEN.has(k)) continue;
+    const v = props[k];
+    const cur = obj[k];
+    // Nunca se sustituyen métodos, y un valor guardado debe ser del mismo tipo que el que tiene el objeto
+    if (typeof cur === "function") continue;
+    if (cur !== undefined && cur !== null && isPrim(v) && v !== null && typeof cur !== typeof v) continue;
+    if (Array.isArray(v) && v.length > MAX_ARRAY) continue;
+    if (v && typeof v === "object" && !Array.isArray(v) && typeof v.x === "number" && typeof v.y === "number") {
+      if (isVec(obj[k])) obj[k].set(v.x, v.y);
+      else obj[k] = new Vector2D(v.x, v.y);
+    } else if (Array.isArray(v)) obj[k] = v.slice();
+    else if (isPrim(v)) obj[k] = v;
+  }
+  if (isVec(obj.position) && isVec(obj.prevPosition)) obj.prevPosition.copy(obj.position);
+}
+
+/** Opciones de constructor a partir de los parámetros guardados (vectores como Vector2D) */
+function asOptions(props) {
+  const o = {};
+  for (const k of Object.keys(props)) {
+    if (k === "id" || FORBIDDEN.has(k)) continue; // identificadores nuevos: el contador interno no debe repetirse
+    const v = props[k];
+    o[k] = v && typeof v === "object" && !Array.isArray(v) && typeof v.x === "number" ? new Vector2D(v.x, v.y) : v;
+  }
+  return o;
+}
+
+/* ---------------------------- codificación JSON ---------------------------- */
+function encode(value) {
+  return JSON.stringify(value, (k, v) => {
+    if (typeof v === "number" && !isFinite(v)) return { $num: String(v) };
+    return v;
+  }, 2);
+}
+
+function decode(text) {
+  return JSON.parse(text, (k, v) => {
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      if (typeof v.$num === "string") return v.$num === "Infinity" ? Infinity : v.$num === "-Infinity" ? -Infinity : null;
+      if (Array.isArray(v.$vec)) return { x: v.$vec[0], y: v.$vec[1] };
+    }
+    return v;
+  });
+}
+
+/* ------------------------------- guardar -------------------------------- */
+const isSceneInstrument = (i) => i && i.type !== "monitor" && !(i.hidden && typeof i.onSubStep === "function" && !i.getValues);
+
+/**
+ * Convierte el montaje del motor en un objeto .phys (sin escribir el archivo).
+ * meta: { experiment, camera: {x, y, zoom}, viz: {…}, app }
+ */
+function serializeScene(engine, meta = {}) {
+  // Estado inicial de los nodos (el de ↺): posición, velocidad y coordenadas del riel
+  const snap = new Map();
+  if (engine.snapshot && engine.snapshot.nodes) for (const it of engine.snapshot.nodes) snap.set(it.node, it);
+  const nodeIds = new Map();
+  const nodes = engine.nodes.filter((n) => !n.isProjectile || (engine.snapshot && snap.has(n))).map((n, i) => {
+    const p = captureProps(n);
+    const s = snap.get(n);
+    if (s) {
+      p.position = { x: s.x, y: s.y };
+      p.velocity = { x: s.vx, y: s.vy };
+      if (s.s !== undefined) p.s = s.s;
+      if (s.sVel !== undefined) p.sVel = s.sVel;
+      if (s.railCenter) p.railCenter = { x: s.railCenter.x, y: s.railCenter.y };
+    }
+    const id = n.id || `n${i}`;
+    nodeIds.set(n, id);
+    return { type: n.type, sliderType: n.sliderType, ...p, id };
+  });
+  const connectors = engine.connectors.map((c) => {
+    const chain = c.nodes ? c.nodes : [c.nodeA, c.nodeB];
+    return { type: c.type, ...captureProps(c), nodes: chain.map((n) => nodeIds.get(n)).filter(Boolean) };
+  }).filter((c) => c.nodes.length >= 2);
+  // Instrumentos con estado inicial propio (la cuerda tensa ya vibrando en régimen estacionario): se guarda el de ↺
+  const instSnap = new Map();
+  if (engine.snapshot && engine.snapshot.instStates) for (const it of engine.snapshot.instStates) instSnap.set(it.inst, it.state);
+  const plain = (st) => {
+    const o = {};
+    for (const k of Object.keys(st || {})) {
+      const v = st[k];
+      if (ArrayBuffer.isView(v)) o[k] = Array.from(v, (x) => Math.round(x * 1e9) / 1e9);
+      else if (isPrim(v)) o[k] = v;
+    }
+    return o;
+  };
+  const instruments = (engine.instruments || []).filter(isSceneInstrument).map((i) => {
+    const p = { type: i.type, ...captureProps(i) };
+    if (i.saveState && i.restoreState && instSnap.has(i)) p.$state = plain(instSnap.get(i));
+    return p;
+  });
+  const rf = engine.referenceFrame;
+  return {
+    format: PHYS_FORMAT,
+    version: PHYS_VERSION,
+    app: meta.app || "Laboratorio de Física 2D",
+    saved: new Date().toISOString(),
+    experiment: meta.experiment || null,
+    world: {
+      pixelsPerMeter: engine.pixelsPerMeter,
+      gravity: engine.targetGravityVal !== undefined ? engine.targetGravityVal : engine.gravityVal,
+      damping: engine.defaultDamping,
+      restitution: engine.restitution,
+      floorFriction: engine.floorFriction,
+      collisions: engine.collisionsEnabled,
+      infiniteSheet: !!(engine.sheet && engine.sheet.infinite),
+      referenceFrame: rf ? {
+        originX: rf.origin.x, originY: rf.origin.y, pixelsPerMeter: rf.pixelsPerMeter, potentialZeroY: rf.potentialZeroY,
+        showAxes: rf.showAxes, showGrid: rf.showGrid, showPotentialZero: rf.showPotentialZero
+      } : null
+    },
+    view: { camera: meta.camera || null, viz: meta.viz || null },
+    nodes,
+    connectors,
+    instruments
+  };
+}
+
+/** Texto del archivo .phys */
+function sceneToText(engine, meta) {
+  return encode(serializeScene(engine, meta));
+}
+
+/* -------------------------------- abrir --------------------------------- */
+/** Lee y valida el texto de un archivo .phys; lanza un error con un mensaje claro si no lo es */
+function parseScene(text) {
+  let data;
+  try { data = decode(text); } catch (e) { throw new Error("El archivo no es un montaje .phys válido (JSON dañado)."); }
+  if (!data || data.format !== PHYS_FORMAT) throw new Error("El archivo no es un montaje .phys.");
+  if (typeof data.version !== "number" || data.version > PHYS_VERSION) throw new Error("El archivo es de una versión más nueva del laboratorio.");
+  for (const k of ["nodes", "connectors", "instruments"]) if (!Array.isArray(data[k])) data[k] = [];
+  if (data.nodes.length + data.connectors.length + data.instruments.length > MAX_OBJECTS) throw new Error("El montaje tiene demasiados objetos para abrirlo.");
+  // Cada objeto debe ser un objeto con tipo; el resto se descarta
+  for (const k of ["nodes", "connectors", "instruments"]) data[k] = data[k].filter((o) => o && typeof o === "object" && !Array.isArray(o) && typeof o.type === "string");
+  if (data.world && typeof data.world !== "object") data.world = {};
+  if (data.view && typeof data.view !== "object") data.view = {};
+  return data;
+}
+
+/* --------------------------- enlaces para compartir --------------------------- */
+/*
+ * El montaje viaja dentro del propio enlace, después de «#m=»: JSON compacto, comprimido (deflate) y en
+ * base64url. Lo que va tras «#» no se envía al servidor: el montaje no pasa por ningún sitio intermedio.
+ */
+const SHARE_PREFIX = "#m=";
+const MAX_SHARE_TEXT = 4 * 1024 * 1024; // tamaño máximo del montaje descomprimido
+
+/** Texto compacto del montaje (sin sangrías, sin fecha) para incrustarlo en un enlace */
+function sceneToCompactText(engine, meta) {
+  const d = serializeScene(engine, meta);
+  delete d.saved;
+  delete d.app;
+  return JSON.stringify(d, (k, v) => (typeof v === "number" && !isFinite(v) ? { $num: String(v) } : v));
+}
+
+const toB64url = (bytes) => {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const fromB64url = (str) => {
+  const b = atob(str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4));
+  const out = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+  return out;
+};
+
+async function pipeBytes(bytes, stream, limit) {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) { try { await reader.cancel(); } catch (e) { /* nada */ } throw new Error("El enlace contiene un montaje demasiado grande."); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
+/** Código del enlace: «z» + deflate + base64url (o «j» + base64url sin comprimir si no hay CompressionStream) */
+async function encodeShare(text) {
+  const bytes = new TextEncoder().encode(text);
+  if (typeof CompressionStream === "function") {
+    try { return "z" + toB64url(await pipeBytes(bytes, new CompressionStream("deflate-raw"), Infinity)); } catch (e) { /* sin compresión */ }
+  }
+  return "j" + toB64url(bytes);
+}
+
+/** Texto del montaje a partir del código de un enlace; lanza un error con mensaje claro si no es válido */
+async function decodeShare(code) {
+  code = String(code || "").trim();
+  if (!/^[zj][A-Za-z0-9_-]+$/.test(code)) throw new Error("El enlace del montaje está incompleto o dañado.");
+  let bytes;
+  try { bytes = fromB64url(code.slice(1)); } catch (e) { throw new Error("El enlace del montaje está incompleto o dañado."); }
+  if (code[0] === "z") {
+    if (typeof DecompressionStream !== "function") throw new Error("Este navegador no puede abrir enlaces de montajes; actualízalo.");
+    try { bytes = await pipeBytes(bytes, new DecompressionStream("deflate-raw"), MAX_SHARE_TEXT); } catch (e) {
+      throw new Error(/grande/.test(e.message) ? e.message : "El enlace del montaje está incompleto o dañado.");
+    }
+  } else if (bytes.length > MAX_SHARE_TEXT) throw new Error("El enlace contiene un montaje demasiado grande.");
+  return new TextDecoder().decode(bytes);
+}
+
+function makeNode(p) {
+  const o = asOptions(p);
+  switch (p.type) {
+    case "body": return new Body(o);
+    case "anchor": return new Anchor(o);
+    case "slider": return p.sliderType === "motorized" || p.isMotorized ? new MotorizedSlider(o) : new Slider(o);
+    case "pulley": return new Pulley(o);
+    case "charge": return new PointCharge(o);
+    case "attractor": return new Attractor(o);
+    default: return null;
+  }
+}
+
+function makeConnector(p, chain) {
+  const o = asOptions(p);
+  const [a, b] = [chain[0], chain[chain.length - 1]];
+  switch (p.type) {
+    case "spring": return new Spring(a, b, o);
+    case "rod": return new Rod(a, b, o);
+    case "damper": return new Damper(a, b, o);
+    case "spring2d": return new Spring2D(a, b, o);
+    case "rope": return new Rope(chain, o);
+    case "pulley_rope": return new PulleyRope(a, chain.slice(1, -1), b, o);
+    default: return null;
+  }
+}
+
+function makeInstrument(p) {
+  const o = asOptions(p);
+  switch (p.type) {
+    case "launcher": return new Launcher(o);
+    case "fluid": return new FluidTank(o);
+    case "photogate": return new Photogate(o);
+    case "ruler": return new Ruler(o);
+    case "efield": return new UniformEField(o);
+    case "bfield": return new UniformBField(o);
+    case "string": return new WaveString(o);
+    case "ripple": return new RippleTank(o);
+    case "capacitor": return new ParallelPlateCapacitor(o);
+    default: return null;
+  }
+}
+
+/** Después de aplicar parámetros: rehace lo que se calcula a partir de ellos */
+function finishObject(obj) {
+  if (obj.type === "slider" && obj.updatePositionFromS) obj.updatePositionFromS();
+  if (obj.type === "string" && obj.setRest) obj.setRest();
+  if (obj.type === "ripple" && obj.setMode) obj.setMode(obj.mode);
+}
+
+/** Estado inicial guardado de un instrumento (listas → Float64Array, como las usa el instrumento) */
+function restoreInstState(inst, st) {
+  if (!st || !inst.restoreState) return;
+  const o = {};
+  for (const k of Object.keys(st)) o[k] = Array.isArray(st[k]) ? Float64Array.from(st[k]) : st[k];
+  try { inst.restoreState(o); } catch (e) { /* estado incompatible: queda en reposo */ }
+}
+
+/** Aplica el ambiente (escala, gravedad, hoja, sistema de referencia) al motor */
+function applyWorld(engine, world = {}) {
+  if (world.pixelsPerMeter && engine.setPixelsPerMeter) engine.setPixelsPerMeter(world.pixelsPerMeter);
+  if (typeof world.gravity === "number") engine.setGravity(world.gravity, true);
+  if (typeof world.damping === "number") engine.setDamping(world.damping);
+  if (typeof world.restitution === "number") engine.restitution = world.restitution;
+  if (typeof world.floorFriction === "number") engine.floorFriction = world.floorFriction;
+  if (typeof world.collisions === "boolean") engine.collisionsEnabled = world.collisions;
+  const rf = engine.referenceFrame, w = world.referenceFrame;
+  if (rf && w) {
+    rf.setOrigin(w.originX, w.originY);
+    if (w.pixelsPerMeter) rf.pixelsPerMeter = w.pixelsPerMeter;
+    rf.setPotentialZeroY(w.potentialZeroY);
+    rf.showAxes = !!w.showAxes;
+    rf.showGrid = !!w.showGrid;
+    rf.showPotentialZero = !!w.showPotentialZero;
+  }
+}
+
+/**
+ * Quita de los parámetros leídos lo que no encaja con un objeto recién construido del mismo tipo
+ * (métodos, claves prohibidas, valores de otro tipo): así un archivo o enlace manipulado no puede
+ * pasar, por ejemplo, un texto donde el constructor espera una masa.
+ */
+const REF_CACHE = new Map();
+function referenceOf(kind, p) {
+  const key = `${kind}:${p.type}:${p.sliderType || ""}`;
+  if (REF_CACHE.has(key)) return REF_CACHE.get(key);
+  let ref = null;
+  try {
+    const base = { type: p.type, sliderType: p.sliderType };
+    if (kind === "node") ref = makeNode(base);
+    else if (kind === "inst") ref = makeInstrument(base);
+    else ref = makeConnector(base, [new Anchor({ position: new Vector2D(0, 0) }), new Pulley({ position: new Vector2D(50, 0) }), new Anchor({ position: new Vector2D(100, 0) })]);
+  } catch (e) { ref = null; }
+  REF_CACHE.set(key, ref);
+  return ref;
+}
+function sanitize(kind, p) {
+  const ref = referenceOf(kind, p);
+  const out = {};
+  for (const k of Object.keys(p)) {
+    if (FORBIDDEN.has(k)) continue;
+    const v = p[k];
+    if (ref && k !== "type" && k !== "nodes" && k !== "id" && k !== "$state") {
+      const cur = ref[k];
+      if (typeof cur === "function") continue;
+      if (cur !== undefined && cur !== null && v !== null && isPrim(v) && typeof cur !== typeof v) continue;
+      if (cur !== undefined && cur !== null && isPrim(cur) && v !== null && !isPrim(v)) continue;
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+/** Reconstruye todo el montaje del archivo en un motor vacío (no toca la interfaz) */
+function buildScene(engine, data) {
+  engine.clear();
+  applyWorld(engine, data.world);
+  const byId = new Map();
+  const skipped = [];
+  for (const raw of data.nodes) {
+    const p = sanitize("node", raw);
+    const n = makeNode(p);
+    if (!n) { skipped.push(p.type); continue; }
+    applyProps(n, p, ["sliderType", "id"]);
+    finishObject(n);
+    engine.addNode(n);
+    byId.set(p.id, n);
+  }
+  for (const raw of data.connectors) {
+    const p = sanitize("conn", raw);
+    const chain = (p.nodes || []).map((id) => byId.get(id));
+    if (chain.length < 2 || chain.some((n) => !n)) { skipped.push(p.type); continue; }
+    const c = makeConnector(p, chain);
+    if (!c) { skipped.push(p.type); continue; }
+    applyProps(c, p, ["nodes", "id"]);
+    engine.addConnector(c);
+  }
+  for (const raw of data.instruments) {
+    const p = sanitize("inst", raw);
+    const i = makeInstrument(p);
+    if (!i) { skipped.push(p.type); continue; }
+    applyProps(i, p, ["id", "$state"]);
+    finishObject(i);
+    restoreInstState(i, p.$state);
+    engine.addInstrument(i);
+  }
+  engine.saveSnapshot();
+  return { skipped };
+}
+
+/**
+ * Si el motor ya tiene la misma estructura que el archivo (p. ej. tras cargar el experimento del que vino),
+ * le aplica los parámetros guardados sin reconstruir nada y devuelve true; si no coincide, false.
+ */
+function applyToMatching(engine, data) {
+  const insts = (engine.instruments || []).filter(isSceneInstrument);
+  const same = (a, b, key = "type") => a.length === b.length && a.every((x, i) => x[key] === b[i].type);
+  if (!same(engine.nodes, data.nodes) || !same(engine.connectors, data.connectors) || !same(insts, data.instruments)) return false;
+  applyWorld(engine, data.world);
+  engine.nodes.forEach((n, i) => { applyProps(n, data.nodes[i], ["id", "sliderType"]); finishObject(n); });
+  engine.connectors.forEach((c, i) => applyProps(c, data.connectors[i], ["id", "nodes"]));
+  insts.forEach((inst, i) => { applyProps(inst, data.instruments[i], ["id", "$state"]); finishObject(inst); restoreInstState(inst, data.instruments[i].$state); });
+  engine.saveSnapshot();
+  return true;
+}
+
+/** Nombre de archivo seguro a partir de un título */
+function sceneFileName(title) {
+  const base = String(title || "montaje").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || "montaje";
+  return base + PHYS_EXTENSION;
+}
+
+/* ---------------------------- deshacer / rehacer ---------------------------- */
+/** Estado del montaje para el historial de deshacer: sin fecha ni vista (cámara, capas) */
+function captureState(engine, experiment = null) {
+  const d = serializeScene(engine, { experiment });
+  // Identificadores por posición: al reconstruir, los objetos reciben ids nuevos y el montaje es el mismo
+  const idx = new Map(d.nodes.map((n, i) => [n.id, `n${i}`]));
+  const nodes = d.nodes.map((n) => ({ ...n, id: idx.get(n.id) }));
+  const connectors = d.connectors.map((c) => { const o = { ...c, nodes: c.nodes.map((id) => idx.get(id)) }; delete o.id; return o; });
+  const instruments = d.instruments.map((i) => { const o = { ...i }; delete o.id; return o; });
+  return encode({ experiment: d.experiment, world: d.world, nodes, connectors, instruments });
+}
+
+/** Vuelve a un estado del historial: aplica los valores si la estructura coincide, si no reconstruye */
+function restoreState(engine, text) {
+  const data = decode(text);
+  data.format = PHYS_FORMAT;
+  data.version = PHYS_VERSION;
+  for (const k of ["nodes", "connectors", "instruments"]) if (!Array.isArray(data[k])) data[k] = [];
+  if (applyToMatching(engine, data)) return { rebuilt: false, data };
+  buildScene(engine, data);
+  return { rebuilt: true, data };
+}
+
+
+/* ==========================================================================
    FILE: js/settings.js
    ========================================================================== */
 /**
@@ -17739,6 +18247,8 @@ function initSettings(app) {
 
 
 
+
+
 const $ = (id) => document.getElementById(id);
 
 /** Preferencias de visualización y gráfica por experimento */
@@ -17824,6 +18334,8 @@ function installLabUI(app) {
   });
 
   buildExperimentsMenu(app);
+  initSceneFiles(app);
+  initUndoHistory(app);
   initVizToggles(app);
   initGlobalLabParams(app);
   initLabInspector(app);
@@ -17978,7 +18490,20 @@ function buildExperimentsMenu(app) {
       <span class="item-icon">${e.icon || "•"}</span><span class="item-text">${escapeHtml(e.title)}</span>
     </button>`;
   };
-  menu.innerHTML = AREAS.map((area) => {
+  // Barra «Montaje»: guardar el montaje actual en un archivo .phys o abrir uno
+  const fileBar = `<div class="menu-file-bar" role="group" aria-label="Archivo de montaje">
+      <span class="menu-file-title">Archivo</span>
+      <button class="dropdown-item menu-file-btn" id="btn-scene-save" type="button" title="Guardar el montaje actual (estado inicial, parámetros y vista) en un archivo .phys">
+        <span class="item-icon">↓</span><span class="item-text">Guardar (.phys)</span>
+      </button>
+      <button class="dropdown-item menu-file-btn" id="btn-scene-open" type="button" title="Abrir un montaje guardado (.phys). También puedes arrastrar el archivo sobre la hoja">
+        <span class="item-icon">↑</span><span class="item-text">Abrir…</span>
+      </button>
+      <button class="dropdown-item menu-file-btn" id="btn-scene-share" type="button" title="Crear un enlace con el montaje dentro, para enviarlo por WhatsApp, Classroom o correo: quien lo abra ve el mismo montaje">
+        <span class="item-icon">⇗</span><span class="item-text">Compartir enlace</span>
+      </button>
+    </div>`;
+  menu.innerHTML = fileBar + AREAS.map((area) => {
     const cats = area.categories.map((cat) => {
       const items = active.filter((e) => e.category === cat);
       if (!items.length) return "";
@@ -17992,6 +18517,329 @@ function buildExperimentsMenu(app) {
       $("dropdown-experiments").classList.remove("is-open");
       app.loadExperiment(btn.dataset.exp);
     });
+  });
+  const close = () => $("dropdown-experiments").classList.remove("is-open");
+  $("btn-scene-save").addEventListener("click", (e) => { e.stopPropagation(); close(); app.saveScene(); });
+  $("btn-scene-open").addEventListener("click", (e) => { e.stopPropagation(); close(); app.pickScene(); });
+  $("btn-scene-share").addEventListener("click", (e) => { e.stopPropagation(); close(); app.shareScene(); });
+}
+
+/* ==========================================================================
+   DESHACER / REHACER (Ctrl+Z / Ctrl+Y): historial de ediciones del montaje
+   Tras cada edición (soltar un objeto, cambiar un valor, borrar, limpiar, cargar un experimento…) se
+   guarda una «foto» del montaje en el formato de los archivos .phys. Deshacer vuelve a la foto anterior.
+   ========================================================================== */
+function initUndoHistory(app) {
+  const engine = app.engine;
+  const MAX = 80;
+  const undo = [];
+  const redo = [];
+  let current = null;
+  let restoring = false;
+  let timer = null;
+  const expId = () => (app.currentExperiment ? app.currentExperiment.def.id : null);
+  const snap = () => {
+    if (!engine.snapshot) engine.saveSnapshot();
+    return captureState(engine, expId());
+  };
+
+  const sync = () => {
+    const u = $("btn-undo"), r = $("btn-redo");
+    if (u) u.disabled = undo.length === 0;
+    if (r) r.disabled = redo.length === 0;
+  };
+
+  /** Registra el estado actual si cambió desde la última foto */
+  app.commitHistory = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (restoring) return;
+    const s = snap();
+    if (current === null) { current = s; sync(); return; }
+    if (s === current) return;
+    undo.push(current);
+    if (undo.length > MAX) undo.shift();
+    redo.length = 0;
+    current = s;
+    sync();
+  };
+  // Las ediciones se agrupan: se guarda la foto un instante después de terminar el gesto
+  app.scheduleHistoryCommit = (ms = 250) => {
+    if (restoring) return;
+    clearTimeout(timer);
+    timer = setTimeout(app.commitHistory, ms);
+  };
+
+  const apply = (text) => {
+    restoring = true;
+    clearTimeout(timer);
+    app.pauseSimulation();
+    const selected = app.input.selectedEntity;
+    const { rebuilt, data } = restoreState(engine, text);
+    if (rebuilt) {
+      // La estructura cambió (objetos añadidos o borrados): si era un experimento, se recupera con su guía
+      const def = data.experiment ? EXPERIMENTS.find((e) => e.id === data.experiment) : null;
+      let ok = false;
+      if (def) {
+        const ctx = def.build(engine);
+        ok = applyToMatching(engine, data);
+        if (ok) app.currentExperiment = { def, ctx };
+      }
+      if (!ok) {
+        buildScene(engine, data);
+        if (!def) app.currentExperiment = null;
+      }
+      app.closeInspector();
+      app.input.selectEntity(null);
+    } else if (selected && app.editingEntity) {
+      app.updateInspectorValues(app.editingEntity);
+    }
+    app.hasModifiedSetup = true;
+    app.syncGlobalParamsUI();
+    app.updateReferenceFrameUI();
+    app.updateDynamicParametersUI();
+    app.updateTimelineUI();
+    if (app.tableManager) { app.tableManager.updateTargetList(); app.tableManager.clearTable(); }
+    if (app.graph) { app.graph.updateTargetList(); app.graph.clear(); }
+    app.renderer.render(engine, app.input);
+    app.updateTelemetry();
+    current = text;
+    restoring = false;
+    sync();
+  };
+
+  app.undo = () => {
+    app.commitHistory(); // una edición en curso cuenta antes de deshacer
+    if (!undo.length) return false;
+    redo.push(current);
+    apply(undo.pop());
+    showToast("Deshecho", 1200);
+    return true;
+  };
+  app.redo = () => {
+    app.commitHistory();
+    if (!redo.length) return false;
+    undo.push(current);
+    apply(redo.pop());
+    showToast("Rehecho", 1200);
+    return true;
+  };
+
+  // Botones
+  const bu = $("btn-undo"), br = $("btn-redo");
+  if (bu) bu.addEventListener("click", (e) => { e.stopPropagation(); app.undo(); });
+  if (br) br.addEventListener("click", (e) => { e.stopPropagation(); app.redo(); });
+
+  // Momentos en que puede haber terminado una edición
+  const prevMod = app.input.onSceneModified;
+  app.input.onSceneModified = () => { if (prevMod) prevMod(); app.scheduleHistoryCommit(); };
+  window.addEventListener("pointerup", () => app.scheduleHistoryCommit(), true);
+  document.addEventListener("change", () => app.scheduleHistoryCommit(), true);
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("#btn-undo, #btn-redo")) return;
+    app.scheduleHistoryCommit();
+  }, true);
+  document.addEventListener("keyup", (e) => { if (e.key === "Delete" || e.key === "Backspace" || e.key === "Enter") app.scheduleHistoryCommit(); }, true);
+
+  // Atajos: Ctrl+Z deshacer; Ctrl+Y o Ctrl+Shift+Z rehacer (no mientras se escribe en un campo)
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const t = e.target;
+    if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(t.type)))) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); app.undo(); }
+    else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); app.redo(); }
+  });
+
+  // Para pruebas: tamaño del historial y resumen de cada foto
+  app.historyInfo = () => ({
+    undo: undo.length,
+    redo: redo.length,
+    states: undo.concat([current]).map((t) => { const d = JSON.parse(t); return `${d.nodes.length}n/${d.connectors.length}c ` + d.nodes.map((n) => `${n.type}@${Math.round((n.position && n.position.x) || 0)},${Math.round((n.position && n.position.y) || 0)} m=${typeof n.mass === "number" ? n.mass : "∞"}`).join(" "); })
+  });
+
+  app.commitHistory(); // estado de partida
+}
+
+/* ==========================================================================
+   ARCHIVOS DE MONTAJE (.phys): guardar, abrir y arrastrar sobre la hoja
+   ========================================================================== */
+function initSceneFiles(app) {
+  const engine = app.engine;
+  const isNative = () => !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+
+  const sceneMeta = () => {
+    const exp = app.currentExperiment ? app.currentExperiment.def : null;
+    const cam = app.renderer.camera;
+    return { experiment: exp ? exp.id : null, camera: { x: cam.x, y: cam.y, zoom: cam.zoom }, viz: { ...app.renderer.viz } };
+  };
+
+  app.saveScene = () => {
+    if (!engine.snapshot) engine.saveSnapshot();
+    const exp = app.currentExperiment ? app.currentExperiment.def : null;
+    const text = sceneToText(engine, sceneMeta());
+    const name = sceneFileName(exp ? exp.title : "montaje");
+    saveFile(new Blob([text], { type: "application/json" }), name, "application/json");
+  };
+
+  // Selector de archivos (en la app Android se abre el selector del sistema)
+  let input = document.getElementById("scene-file-input");
+  if (!input) {
+    input = document.createElement("input");
+    input.type = "file";
+    input.id = "scene-file-input";
+    input.hidden = true;
+    document.body.appendChild(input);
+  }
+  // Android no conoce el tipo .phys: allí se muestran todos los archivos
+  if (!isNative()) input.accept = `${PHYS_EXTENSION},application/json`;
+  input.addEventListener("change", () => {
+    const f = input.files && input.files[0];
+    input.value = "";
+    if (f) app.openSceneFile(f);
+  });
+  app.pickScene = () => input.click();
+
+  app.openSceneFile = (file) => {
+    const reader = new FileReader();
+    reader.onload = () => app.openSceneText(String(reader.result), file.name);
+    reader.onerror = () => showToast("No se pudo leer el archivo");
+    reader.readAsText(file);
+  };
+
+  app.openSceneText = (text, fileName = "") => {
+    let data;
+    try { data = parseScene(text); } catch (err) { showToast(err.message, 4200); return false; }
+    app.pauseSimulation();
+    app.closeInspector();
+    app.input.setTool("select");
+    app.input.selectEntity(null);
+    // La hoja (finita o infinita) se ajusta antes de reconstruir, para que nada quede recortado
+    const inf = !!(data.world && data.world.infiniteSheet);
+    if (!!(engine.sheet && engine.sheet.infinite) !== inf && app.setInfiniteSheet) app.setInfiniteSheet(inf);
+    // Si viene de un experimento con la misma estructura: se carga el experimento (guía y mediciones) con los valores guardados
+    const def = data.experiment ? EXPERIMENTS.find((e) => e.id === data.experiment) : null;
+    let viaExperiment = false;
+    if (def) {
+      app.loadExperiment(def.id);
+      viaExperiment = applyToMatching(engine, data);
+    }
+    let skipped = [];
+    if (!viaExperiment) {
+      skipped = buildScene(engine, data).skipped;
+      app.currentExperiment = null;
+      const gp = $("guide-panel");
+      if (gp) gp.classList.add("is-hidden");
+      if (app.showWelcome) app.showWelcome();
+    }
+    app.hasModifiedSetup = false;
+    // Vista guardada: capas de visualización y cámara
+    const view = data.view || {};
+    if (view.viz) Object.keys(app.renderer.viz).forEach((k) => { if (k in view.viz) app.renderer.viz[k] = !!view.viz[k]; });
+    app.renderer.resetVizScales();
+    syncVizCheckboxes(app);
+    if (view.camera && isFinite(view.camera.zoom)) {
+      const cam = app.renderer.camera;
+      cam.x = view.camera.x; cam.y = view.camera.y; cam.zoom = view.camera.zoom;
+      app.renderer._autoFit = false;
+      if (app.renderer.clampCamera) app.renderer.clampCamera();
+    } else if (!viaExperiment && app.centerView) app.centerView();
+    app.syncGlobalParamsUI();
+    app.updateReferenceFrameUI();
+    if (app.syncSheetUI) app.syncSheetUI();
+    app.updateDynamicParametersUI();
+    app.updateTimelineUI();
+    if (app.tableManager) { app.tableManager.updateTargetList(); app.tableManager.clearTable(); }
+    if (app.graph) { app.graph.updateTargetList(); app.graph.clear(); }
+    if (app.onZoomChange) app.onZoomChange(app.renderer.camera.zoom);
+    app.renderer.render(engine, app.input);
+    app.updateTelemetry();
+    const shown = fileName ? `«${fileName}»` : "";
+    showToast(skipped.length ? `Montaje abierto ${shown} (se omitieron objetos desconocidos)` : `Montaje abierto ${shown}`.trim());
+    return true;
+  };
+
+  /* ---------------- Enlace para compartir (el montaje va dentro del enlace, tras «#m=») ---------------- */
+  // Dirección pública de la web: la usan la app Android y las copias locales, cuyos enlaces no servirían a otros
+  const PUBLIC_URL = "https://physics-sandbox.camilobueno2020.workers.dev/";
+  const shareBase = () => {
+    const loc = window.location;
+    if (isNative() || !/^https?:$/.test(loc.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(loc.hostname) && !app.shareLocal) return PUBLIC_URL;
+    return loc.origin + loc.pathname;
+  };
+
+  app.buildShareLink = async () => {
+    if (!engine.snapshot) engine.saveSnapshot();
+    const code = await encodeShare(sceneToCompactText(engine, sceneMeta()));
+    return shareBase() + SHARE_PREFIX + code;
+  };
+
+  /** Copia en el portapapeles; si el navegador no lo permite, muestra el enlace para copiarlo a mano */
+  const copyLink = async (url) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+        showToast(url.length > 6000 ? "Enlace copiado (es largo: algunas apps podrían cortarlo; si falla, envía el archivo .phys)" : "Enlace copiado: pégalo donde quieras compartirlo", 4200);
+        return;
+      }
+    } catch (e) { /* sin permiso de portapapeles */ }
+    window.prompt(I18N.t("Copia el enlace del montaje:"), url);
+  };
+
+  app.shareScene = async () => {
+    let url;
+    try { url = await app.buildShareLink(); } catch (e) { showToast("No se pudo crear el enlace"); return; }
+    const exp = app.currentExperiment ? app.currentExperiment.def : null;
+    const title = I18N.t(exp ? exp.title : "Montaje compartido") + " · " + I18N.t("Laboratorio de Física 2D");
+    // App Android: menú nativo de compartir
+    const C = window.Capacitor;
+    const share = isNative() && C ? (C.Plugins && C.Plugins.Share) || (typeof C.registerPlugin === "function" ? C.registerPlugin("Share") : null) : null;
+    if (share) {
+      try { await share.share({ title, text: title, url, dialogTitle: I18N.t("Compartir montaje") }); return; } catch (e) { /* cancelado o sin plugin: se copia */ }
+      return copyLink(url);
+    }
+    // Teléfonos y tabletas en el navegador: menú de compartir del sistema
+    if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      try { await navigator.share({ title, url }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    return copyLink(url);
+  };
+
+  /** Abre el montaje que viene en el enlace (…#m=código) y limpia la dirección */
+  app.openSharedFromHash = async () => {
+    const h = window.location.hash || "";
+    if (!h.startsWith(SHARE_PREFIX)) return false;
+    const code = h.slice(SHARE_PREFIX.length);
+    try { if (window.history && history.replaceState) history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) { /* nada */ }
+    let text;
+    try { text = await decodeShare(code); } catch (e) { showToast(e.message, 4200); return false; }
+    const ok = app.openSceneText(text, "");
+    if (ok) {
+      showToast("Montaje compartido abierto: pulsa ▶ para simular", 3600);
+      if (app.commitHistory) app.commitHistory();
+    }
+    return ok;
+  };
+  window.addEventListener("hashchange", () => app.openSharedFromHash());
+  setTimeout(() => app.openSharedFromHash(), 0);
+
+  // Arrastrar un .phys sobre la hoja (web de escritorio)
+  const canvas = app.renderer.canvas;
+  canvas.addEventListener("dragover", (e) => {
+    if (e.dataTransfer && [...(e.dataTransfer.items || [])].some((it) => it.kind === "file")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+  });
+  canvas.addEventListener("drop", (e) => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    e.preventDefault();
+    app.openSceneFile(f);
+  });
+  // Atajos: Ctrl+S guardar, Ctrl+O abrir
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === "s") { e.preventDefault(); app.saveScene(); }
+    else if (k === "o") { e.preventDefault(); app.pickScene(); }
   });
 }
 
@@ -18136,7 +18984,7 @@ function initGlobalLabParams(app) {
 const TOUR_STEPS = [
   { sel: ".toolbar", title: "Barra de herramientas", text: "Desde aquí se construye, se mide y se visualiza todo. Pasa el puntero sobre un botón para ver qué hace." },
   { sel: "#btn-add-toggle", title: "Agregar", text: "Elige un objeto (cuerpos, soportes, conectores, cargas, campos, instrumentos) y haz clic en la hoja para colocarlo; puedes colocar varios seguidos hasta pulsar la mano. Las guías punteadas lo alinean o lo centran entre otros dos; Alt las desactiva." },
-  { sel: "#btn-experiments-toggle", title: "Experimentos", text: "Carga un montaje listo de mecánica, ondas o electromagnetismo, con su teoría y la comparación teoría–medición." },
+  { sel: "#btn-experiments-toggle", title: "Experimentos", text: "Carga un montaje listo de mecánica, ondas o electromagnetismo, con su teoría y la comparación teoría–medición. Arriba, «Guardar» y «Abrir» guardan tus montajes en archivos .phys (Ctrl+S / Ctrl+O; también puedes arrastrar el archivo sobre la hoja)." },
   { sel: "#canvas", title: "La hoja", text: "Arrastra un objeto para moverlo. Doble clic (en pantallas táctiles, doble toque o mantener pulsado) abre su ventana para editar valores con la barra o escribiéndolos. Rueda o pellizco: zoom. Arrastrar el fondo: mover la vista.", area: "center" },
   { sel: "#btn-tool-delete", title: "Borrar", text: "Actívalo y toca los objetos que quieras quitar. También puedes seleccionar uno y pulsar Supr." },
   { sel: "#btn-tool-table", title: "Tabla de datos", text: "Elige un objeto y el salto Δt; graba en vivo o tabula lo ya simulado. «Copiar» la deja lista para pegar en una hoja de cálculo y «Exportar CSV» la guarda." },
