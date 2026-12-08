@@ -18,6 +18,7 @@
 
 import { solveCircuit, splitWiresAtTerminals, CIRCUIT_TYPES, SHORT_CURRENT, LED_VF, LED_COLORS, forwardVoltage, psuLimits, batteryState } from "./circuit_solver.js";
 import { CircuitDMM } from "./circuit_dmm.js";
+import { boardLinks, sanitizeBoards, drawBoards, pbAt, pbContains, pbHoleName, PB_COLS, PB_ROWS } from "./circuit_board.js";
 import { FEATURES } from "./features.js";
 import { CIRCUIT_EXPERIMENTS } from "./circuit_experiments.js";
 import { encodeShare, SHARE_PREFIX, PHYS_FORMAT, PHYS_VERSION, sceneFileName } from "./scene_io.js";
@@ -81,7 +82,7 @@ function colorBands(R) {
 const C_PREFIX = { battery: "ε", resistor: "R", bulb: "L", switch: "S", ammeter: "A", voltmeter: "V", wire: "", diode: "D", led: "LED", capacitor: "C", ohmmeter: "Ω", psu: "F", fuse: "FU" };
 const C_TYPE_NAME = {
   wire: "Cable", battery: "Pila", resistor: "Resistencia", bulb: "Bombilla", switch: "Interruptor", ammeter: "Amperímetro", voltmeter: "Voltímetro",
-  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro", psu: "Fuente", fuse: "Fusible"
+  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro", psu: "Fuente", fuse: "Fusible", board: "Protoboard"
 };
 const C_ORDER = ["psu", "battery", "resistor", "bulb", "diode", "led", "capacitor", "switch", "fuse", "ammeter", "voltmeter", "ohmmeter", "wire"];
 const LED_IMAX = 0.05; // A: por encima, un LED real se fundiría (se avisa)
@@ -110,7 +111,9 @@ const C_MENU = [
     ["voltmeter", "Voltímetro", "voltaje, en paralelo"],
     ["ohmmeter", "Óhmetro", "resistencia, sin tensión"],
     ...(REAL_LAB ? [["dmm", "Multímetro", "V, A, Ω y diodos, con puntas"]] : [])
-  ] }
+  ] },
+  // Sólo en modo realista (se oculta con CSS fuera de él)
+  ...(REAL_LAB ? [{ title: "Montaje", real: true, items: [["board", "Protoboard", "filas de 5 unidas, canal y rieles"]] }] : [])
 ];
 const C_MENU_TITLE = {
   battery: "Pila: toca para colocarla o arrástrala de su borne − a su borne +",
@@ -125,7 +128,8 @@ const C_MENU_TITLE = {
   ohmmeter: "Óhmetro: mide la resistencia entre sus bornes, con las pilas apagadas (como uno real)",
   psu: "Fuente de laboratorio: fija el voltaje y la corriente máxima; si el circuito pide más, limita la corriente (CC)",
   fuse: "Fusible: se funde y abre el circuito si la corriente supera su valor nominal",
-  dmm: "Multímetro digital: selector, bornes y dos puntas que se arrastran al circuito"
+  dmm: "Multímetro digital: selector, bornes y dos puntas que se arrastran al circuito",
+  board: "Protoboard: toca para colocarla y pincha los componentes en sus agujeros (cada columna de 5 está unida por dentro)"
 };
 
 /** Iconos de la paleta (SVG en línea con el trazo de la interfaz) */
@@ -143,6 +147,7 @@ const C_ICONS = {
   led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2M12.3 2.5H14v1.7"/>',
   capacitor: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
   add: '<path d="M8 3v10M3 8h10"/>',
+  board: '<rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M1.5 8h13"/><path d="M4.5 5.5v.1M7 5.5v.1M9.5 5.5v.1M12 5.5v.1M4.5 10.5v.1M7 10.5v.1M9.5 10.5v.1M12 10.5v.1" stroke-width="2"/>',
   psu: '<rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M4 6h5M11.5 5.5v2M10.5 6.5h2M4 10.5h1.5M10.5 10.5h2"/>',
   fuse: '<path d="M1 8h3M12 8h3"/><rect x="4" y="5.5" width="8" height="5"/><path d="M4 8h8"/>',
   dmm: '<rect x="3" y="1.5" width="10" height="13" rx="1.5"/><rect x="5" y="3.5" width="6" height="3"/><circle cx="8" cy="10.5" r="2"/><path d="M8 10.5 9.2 9.3"/>',
@@ -232,6 +237,9 @@ class CircuitWorkspace {
     this.app = app;
     this.active = false;
     this.elements = [];
+    this.boards = []; // protoboards (modo realista)
+    this.selBoard = null;
+    this.showLinks = false; // ver las láminas internas de las protoboards
     this.experiment = null;
     this.tool = "select";
     this.selected = null;
@@ -274,6 +282,7 @@ class CircuitWorkspace {
     try {
       const d = JSON.parse(raw);
       this.elements = sanitizeElements(d && d.elements);
+      this.boards = REAL_LAB ? sanitizeBoards(d && d.boards, newId) : [];
       this.experiment = d && d.experiment ? C_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
       this.showPot = !!(d && d.pot);
     } catch (e) { /* guardado dañado: se empieza vacío */ }
@@ -312,7 +321,7 @@ class CircuitWorkspace {
         <div class="cw-add-dd" id="cw-add-dd">
           <button type="button" class="cw-tool cw-add-btn" id="cw-add-btn" aria-expanded="false" aria-haspopup="menu" title="Agregar componentes: pilas, resistencias, diodos, condensadores, medidores…"><span class="cw-add-ico" id="cw-add-ico">${svgIcon("add")}</span><span id="cw-add-lbl">Agregar</span><span class="cw-chev">▾</span></button>
           <div class="cw-add-menu" id="cw-add-menu" role="menu">
-            ${C_MENU.map((c) => `<div class="menu-category"><div class="menu-category-title">${esc(c.title)}</div>${c.items.map(([id, name, sub]) => `<button type="button" class="dropdown-item" role="menuitem" data-tool="${id}" title="${esc(C_MENU_TITLE[id])}"><span class="item-icon">${svgIcon(id)}</span><span class="item-text">${esc(name)}<span class="item-sub">${esc(sub)}</span></span></button>`).join("")}</div>`).join("")}
+            ${C_MENU.map((c) => `<div class="menu-category${c.real ? " cw-real-only" : ""}"><div class="menu-category-title">${esc(c.title)}</div>${c.items.map(([id, name, sub]) => `<button type="button" class="dropdown-item" role="menuitem" data-tool="${id}" title="${esc(C_MENU_TITLE[id])}"><span class="item-icon">${svgIcon(id)}</span><span class="item-text">${esc(name)}<span class="item-sub">${esc(sub)}</span></span></button>`).join("")}</div>`).join("")}
           </div>
         </div>
         <button type="button" class="cw-tool" data-tool="delete" title="${esc(C_TOOLS.find((t) => t.id === "delete").title)}">${svgIcon("delete")}<span>Borrar</span></button>
@@ -590,8 +599,10 @@ class CircuitWorkspace {
     $("cw-undo").addEventListener("click", () => this.undo());
     $("cw-redo").addEventListener("click", () => this.redo());
     $("cw-clear").addEventListener("click", () => {
-      if (!this.elements.length) return;
+      if (!this.elements.length && !this.boards.length) return;
       this.elements = [];
+      this.boards = [];
+      this.selBoard = null;
       this.experiment = null;
       this.select(null);
       this.changed(true);
@@ -670,6 +681,7 @@ class CircuitWorkspace {
       if (typing) return;
       if ((k === "delete" || k === "backspace") && this.group.length) { e.preventDefault(); this.removeGroup(); }
       else if ((k === "delete" || k === "backspace") && this.selected) { e.preventDefault(); this.removeElement(this.selected); }
+      else if ((k === "delete" || k === "backspace") && this.selBoard) { e.preventDefault(); this.removeBoard(this.selBoard); }
       else if (k === "r" && this.selected) { e.preventDefault(); this.rotate(this.selected); }
       else if (k === "p") this.togglePot();
       else if (k === "enter" && this.data.open && !(t && (t.tagName === "BUTTON" || t.tagName === "SELECT"))) { e.preventDefault(); this.data.record(true); }
@@ -779,7 +791,8 @@ class CircuitWorkspace {
       select: this.elements.length ? "" : "Abre «Agregar», elige un componente y colócalo en la cuadrícula, o carga un experimento",
       wire: "Arrastra de un punto a otro para tender un cable",
       delete: "Toca un elemento para borrarlo",
-      battery: "Toca para colocar la pila o arrastra de su borne − a su borne +"
+      battery: "Toca para colocar la pila o arrastra de su borne − a su borne +",
+      board: "Toca donde quieras poner la protoboard"
     };
     const msg = this.tool in msgs ? msgs[this.tool] : "Toca para colocarlo o arrástralo entre dos puntos de la cuadrícula";
     h.textContent = msg;
@@ -832,6 +845,9 @@ class CircuitWorkspace {
     for (const e of this.elements) for (const p of [e.a, e.b]) {
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
     }
+    for (const b of this.boards) {
+      minX = Math.min(minX, b.x - 1); maxX = Math.max(maxX, b.x + b.cols); minY = Math.min(minY, b.y - 1); maxY = Math.max(maxY, b.y + PB_ROWS);
+    }
     if (!isFinite(minX)) { minX = 0; maxX = 10; minY = 0; maxY = 6; }
     const bw = (maxX - minX + 2) * GRID, bh = (maxY - minY + 2) * GRID;
     const z = Math.max(0.4, Math.min(1.6, Math.min((W - left - right) / bw, (H - top - bottom) / bh)));
@@ -868,9 +884,41 @@ class CircuitWorkspace {
 
   select(e) {
     this.selected = e;
+    this.selBoard = null;
     this.group = [];
     this.renderInspector();
     this.render();
+  }
+
+  /** Elige una protoboard (su inspector: tamaño, rieles partidos, láminas) */
+  selectBoard(b) {
+    this.selected = null;
+    this.group = [];
+    this.selBoard = b;
+    this.renderInspector();
+    this.render();
+  }
+
+  /** Protoboard bajo el punto w del mundo (px) */
+  boardAt(w) {
+    const f = { x: w.x / GRID, y: w.y / GRID };
+    for (let i = this.boards.length - 1; i >= 0; i--) if (pbContains(this.boards[i], f)) return this.boards[i];
+    return null;
+  }
+
+  /** Coloca una protoboard centrada en el punto g */
+  addBoard(g) {
+    if (this.boards.length >= 8) { showToast("Ya hay demasiadas protoboards en la hoja", 2200); return null; }
+    const b = { id: newId(), x: g.x - 15, y: g.y - 8, cols: 30, split: false };
+    this.boards.push(b);
+    return b;
+  }
+
+  removeBoard(b) {
+    this.boards = this.boards.filter((x) => x !== b);
+    if (this.selBoard === b) this.selBoard = null;
+    this.renderInspector();
+    this.changed(true);
   }
 
   /** Selección múltiple (un solo elemento se elige como siempre) */
@@ -1003,7 +1051,13 @@ class CircuitWorkspace {
       else if (!hit && e.shiftKey) this.drag = { kind: "box", w0: w, w1: w };
       else if (hit && hit.end) this.drag = { kind: "end", el: hit.el, which: hit.end, g0: { ...hit.el[hit.end] } };
       else if (hit) this.drag = { kind: "move", el: hit.el, g0: g, a0: { ...hit.el.a }, b0: { ...hit.el.b }, attached: this.attachedWires(hit.el) };
-      else {
+      else if (this.selBoard && this.boardAt(w) === this.selBoard) {
+        // Protoboard elegida: se arrastra con todo lo que tiene pinchado
+        const b = this.selBoard;
+        const on = (p) => pbContains(b, p);
+        const items = this.elements.filter((el) => on(el.a) && on(el.b));
+        this.drag = { kind: "bmove", board: b, g0: g, x0: b.x, y0: b.y, items: items.map((el) => ({ el, a0: { ...el.a }, b0: { ...el.b } })), attached: this.groupAttached(items) };
+      } else {
         // Fondo: arrastrar desplaza la hoja; mantener pulsado un momento y arrastrar selecciona un área
         const d = (this.drag = { kind: "pan", s0: s, c0: { ...this.camera } });
         d.lpT = setTimeout(() => {
@@ -1014,12 +1068,15 @@ class CircuitWorkspace {
         }, 450);
       }
       this.downHit = hit;
+      this.downBoard = hit ? null : this.boardAt(w);
     } else if (this.tool === "delete") {
       this.drag = { kind: "pan", s0: s, c0: { ...this.camera } };
       this.downHit = hit;
+      this.downBoard = hit ? null : this.boardAt(w);
     } else {
       this.drag = { kind: "place", type: this.tool, start: g, cur: g };
       this.downHit = null;
+      this.downBoard = null;
     }
     this.render();
   }
@@ -1036,7 +1093,9 @@ class CircuitWorkspace {
       if (this.tool === "select" || this.tool === "delete") {
         const hit = e.pointerType === "touch" ? null : this.hitTest(w);
         const hv = hit ? hit.el : null;
-        this.canvas.style.cursor = !hit ? (this.tool === "select" ? "grab" : "default") : this.tool === "delete" ? "pointer" : hit.end ? "crosshair" : hv.type === "switch" ? "pointer" : "move";
+        const hb = !hit && this.boards.length ? this.boardAt(w) : null;
+        this.canvas.style.cursor = !hit ? (hb ? (this.tool === "delete" ? "pointer" : hb === this.selBoard ? "move" : "pointer") : this.tool === "select" ? "grab" : "default") : this.tool === "delete" ? "pointer" : hit.end ? "crosshair" : hv.type === "switch" ? "pointer" : "move";
+        if (this.boards.length) this.render(); // agujero y lámina bajo el puntero
         if (hv !== this.hover) { this.hover = hv; this.render(); }
       } else {
         this.canvas.style.cursor = "crosshair";
@@ -1070,6 +1129,12 @@ class CircuitWorkspace {
       d.w1 = this.toWorld(s.x, s.y);
     } else if (d.kind === "gmove" && this.moved) {
       const dx = g.x - d.g0.x, dy = g.y - d.g0.y;
+      for (const it of d.items) { it.el.a = { x: it.a0.x + dx, y: it.a0.y + dy }; it.el.b = { x: it.b0.x + dx, y: it.b0.y + dy }; }
+      for (const at of d.attached) at.w[at.end] = { x: at.p0.x + dx, y: at.p0.y + dy };
+      this.solve();
+    } else if (d.kind === "bmove" && this.moved) {
+      const dx = g.x - d.g0.x, dy = g.y - d.g0.y;
+      d.board.x = d.x0 + dx; d.board.y = d.y0 + dy;
       for (const it of d.items) { it.el.a = { x: it.a0.x + dx, y: it.a0.y + dy }; it.el.b = { x: it.b0.x + dx, y: it.b0.y + dy }; }
       for (const at of d.attached) at.w[at.end] = { x: at.p0.x + dx, y: at.p0.y + dy };
       this.solve();
@@ -1115,7 +1180,13 @@ class CircuitWorkspace {
       this.setGroup(this.elements.filter((el) => inside(el.a) && inside(el.b)));
       return;
     }
-    if (d.kind === "gmove" && this.moved) { this.changed(true); return; }
+    if ((d.kind === "gmove" || d.kind === "bmove") && this.moved) { this.changed(true); return; }
+    if (d.kind === "place" && d.type === "board") {
+      const b = this.addBoard(d.cur);
+      this.setTool("select");
+      if (b) { this.selectBoard(b); this.changed(true); }
+      return;
+    }
     if (d.kind === "place") {
       const segs = this.placeRoute(d);
       if (!segs.length) { this.render(); return; }
@@ -1130,11 +1201,12 @@ class CircuitWorkspace {
     }
     if (!this.moved) {
       const hit = this.downHit;
-      if (this.tool === "delete") { if (hit) this.removeElement(hit.el); else this.render(); return; }
+      if (this.tool === "delete") { if (hit) this.removeElement(hit.el); else if (this.downBoard) this.removeBoard(this.downBoard); else this.render(); return; }
       if (hit) {
         if (hit.el.type === "switch") { hit.el.closed = !hit.el.closed; this.select(hit.el); this.changed(true); return; }
         this.select(hit.el);
-      } else this.select(null);
+      } else if (this.downBoard) this.selectBoard(this.downBoard);
+      else this.select(null);
       return;
     }
     if (d.kind === "move" || d.kind === "end") this.changed(true);
@@ -1209,6 +1281,7 @@ class CircuitWorkspace {
   /** Modo realista: instrumentos reales, tolerancias, componentes que se queman y pilas que se gastan */
   toggleReal() {
     this.real = !this.real;
+    if (!this.real && this.tool === "board") this.setTool("select");
     lsSet(LS_REAL, this.real ? "1" : "0");
     this.syncReal();
     this.solve();
@@ -1282,7 +1355,9 @@ class CircuitWorkspace {
   /** Tras cualquier cambio: resuelve, redibuja y (si commit) guarda un paso para deshacer */
   changed(commit = false) {
     if (commit) {
-      const r = splitWiresAtTerminals(this.elements, newId);
+      // En la protoboard un cable sólo conecta por sus dos puntas (no por donde pasa por encima)
+      const onBoard = this.boards.length ? (e) => !!(pbAt(this.boards, e.a) && pbAt(this.boards, e.b)) : null;
+      const r = splitWiresAtTerminals(this.elements, newId, onBoard);
       if (r.changed) this.elements = r.elements;
     }
     if (this.group.length) this.group = this.group.filter((e) => this.elements.includes(e));
@@ -1308,7 +1383,12 @@ class CircuitWorkspace {
 
   /** Elementos para el motor: los del circuito y el multímetro (si sus puntas tocan el circuito) */
   solverElements() {
-    return this.dmm ? this.elements.concat(this.dmm.elements((p) => this.probeNode(p))) : this.elements;
+    const els = this.dmm ? this.elements.concat(this.dmm.elements((p) => this.probeNode(p))) : this.elements;
+    if (!this.boards.length) return els;
+    // Protoboards: las láminas unen por dentro los agujeros ocupados (patas, cables y puntas)
+    const pts = [];
+    for (const e of els) pts.push(e.a, e.b);
+    return els.concat(boardLinks(this.boards, pts));
   }
 
   solve() {
@@ -1401,6 +1481,7 @@ class CircuitWorkspace {
     if (Math.abs(p.x - x) > 1e-6 || Math.abs(p.y - y) > 1e-6) return null;
     const q = { x, y };
     for (const e of this.elements) if (samePt(e.a, q) || samePt(e.b, q)) return q;
+    if (this.boards.length && pbAt(this.boards, q)) return q; // un agujero de la protoboard
     for (const w of this.elements) {
       if (w.type !== "wire") continue;
       const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
@@ -1445,7 +1526,9 @@ class CircuitWorkspace {
 
   /* -------------------------------------------------------- deshacer */
   serialize() {
-    return JSON.stringify({ experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => stripTransient({ ...e })) });
+    const o = { experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => stripTransient({ ...e })) };
+    if (this.boards.length) o.boards = this.boards.map((b) => ({ ...b }));
+    return JSON.stringify(o);
   }
 
   commit() {
@@ -1474,6 +1557,8 @@ class CircuitWorkspace {
   restore(s) {
     const d = JSON.parse(s);
     this.elements = d.elements;
+    this.boards = Array.isArray(d.boards) ? d.boards : [];
+    this.selBoard = null;
     this.experiment = d.experiment ? C_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
     this.current = s;
     this.selected = null;
@@ -1508,6 +1593,9 @@ class CircuitWorkspace {
     const def = C_EXPERIMENTS.find((e) => e.id === id);
     if (!def) return;
     this.elements = [];
+    this.boards = REAL_LAB && def.boards ? sanitizeBoards(def.boards(), newId) : [];
+    this.selBoard = null;
+    if (this.boards.length && !this.real) this.toggleReal(); // la protoboard es del modo realista
     for (const p of def.build()) this.addElement(p.type, p.a, p.b, p);
     this.experiment = def;
     this.selected = null;
@@ -1542,7 +1630,7 @@ class CircuitWorkspace {
       saved: new Date().toISOString(),
       workspace: "circuits",
       experiment: this.experiment ? this.experiment.id : null,
-      circuit: { elements: this.elements.map((e) => { const o = stripTransient({ ...e }); delete o.id; return o; }) },
+      circuit: { elements: this.elements.map((e) => { const o = stripTransient({ ...e }); delete o.id; return o; }), ...(this.boards.length ? { boards: this.boards.map(({ id, ...b }) => b) } : {}) },
       view: { camera: { ...this.camera } },
       nodes: [], connectors: [], instruments: []
     };
@@ -1572,6 +1660,8 @@ class CircuitWorkspace {
     const els = sanitizeElements(raw);
     this.enter();
     this.elements = els;
+    this.boards = REAL_LAB ? sanitizeBoards(data.circuit && data.circuit.boards, newId) : [];
+    this.selBoard = null;
     this.experiment = data.experiment ? C_EXPERIMENTS.find((x) => x.id === data.experiment) || null : null;
     this.selected = null;
     this.setTool("select");
@@ -1591,6 +1681,7 @@ class CircuitWorkspace {
   renderInspector(valuesOnly = false) {
     const panel = this.$("cw-inspector");
     if (this.group.length > 1) return this.renderGroupInspector(valuesOnly);
+    if (!this.selected && this.selBoard && this.boards.includes(this.selBoard)) return this.renderBoardInspector(valuesOnly);
     const el = this.selected;
     if (!el || !this.elements.includes(el)) { panel.classList.add("is-hidden"); this.selected = null; return; }
     const body = this.$("cw-insp-body");
@@ -1740,6 +1831,29 @@ class CircuitWorkspace {
       this.renderInspector();
       this.changed(true);
     }));
+  }
+
+  /** Inspector de una protoboard */
+  renderBoardInspector(valuesOnly) {
+    const panel = this.$("cw-inspector");
+    const b = this.selBoard;
+    const key = `board:${b.id}:${b.cols}:${b.split}:${this.showLinks}`;
+    if (valuesOnly && panel.dataset.for === key && !panel.classList.contains("is-hidden")) return;
+    panel.dataset.for = key;
+    this.$("cw-insp-title").textContent = tr("PROTOBOARD");
+    const body = this.$("cw-insp-body");
+    body.innerHTML = `<div class="control-group"><div class="control-label"><span>${esc(tr("Tamaño (columnas)"))}</span></div>
+        <div class="rf-seg rf-seg-4 cw-seg">${PB_COLS.map((n) => `<button type="button" class="preset-btn${b.cols === n ? " active" : ""}" data-cols="${n}">${n}</button>`).join("")}</div></div>
+      <label class="st-row" title="${esc(tr("Como en muchas protoboards reales: cada riel está cortado a la mitad y hay que unir las dos mitades con un cable"))}"><span><b>${esc(tr("Rieles partidos a la mitad"))}</b><small>${esc(tr("Hay que unir las dos mitades con un puente"))}</small></span><input type="checkbox" class="st-switch" data-split${b.split ? " checked" : ""}></label>
+      <label class="st-row"><span><b>${esc(tr("Ver conexiones internas"))}</b><small>${esc(tr("Las láminas que unen los agujeros por dentro"))}</small></span><input type="checkbox" class="st-switch" data-links${this.showLinks ? " checked" : ""}></label>
+      <p class="cw-help">${esc(tr("Cada columna de 5 agujeros (a–e y f–j) está unida por dentro; el canal central las separa. Los rieles + y − recorren la placa a lo largo. Las dos patas de un componente en la misma columna lo dejan en cortocircuito. Un cable sólo conecta por sus puntas."))}</p>
+      <p class="cw-help">${esc(tr("Con «Seleccionar», arrastra la placa para moverla con todo lo que tiene pinchado."))}</p>
+      <div class="cw-actions cw-actions-2"><button type="button" class="schematic-btn cw-del" data-act="delete" title="${esc(tr("Quitar la protoboard (los componentes se quedan) [Supr]"))}">${esc(tr("Eliminar"))}</button></div>`;
+    panel.classList.remove("is-hidden");
+    body.querySelectorAll("[data-cols]").forEach((btn) => btn.addEventListener("click", () => { b.cols = +btn.dataset.cols; this.renderInspector(); this.changed(true); }));
+    body.querySelector("[data-split]").addEventListener("change", (e) => { b.split = e.target.checked; this.renderInspector(); this.changed(true); });
+    body.querySelector("[data-links]").addEventListener("change", (e) => { this.showLinks = e.target.checked; this.renderInspector(); this.render(); });
+    body.querySelector('[data-act="delete"]').addEventListener("click", () => this.removeBoard(b));
   }
 
   /** Inspector de una selección múltiple: qué hay y qué se puede hacer con ello */
@@ -1896,6 +2010,15 @@ class CircuitWorkspace {
     // Grado de cada punto (cuántos bornes llegan): uniones y bornes sueltos
     const deg = new Map();
     for (const e of this.elements) for (const p of [e.a, e.b]) { const k = `${p.x},${p.y}`; deg.set(k, (deg.get(k) || 0) + 1); }
+    // Protoboards, debajo de todo (con la lámina del agujero bajo el puntero resaltada)
+    let hot = null;
+    if (this.boards.length) {
+      const dd = this.drag;
+      const hp = dd && dd.kind === "place" && dd.type !== "board" ? dd.cur : !dd && this.hoverPt ? this.hoverPt : null;
+      const at = hp ? pbAt(this.boards, hp) : null;
+      hot = at ? { board: at.board, group: at.group, p: hp } : null;
+      drawBoards(ctx, this.boards, { grid: GRID, selected: this.selBoard, links: this.showLinks, hot, used: deg });
+    }
     // Mapa de potencial: potencial de cada punto (0 V = borne − de la pila de cada circuito)
     const sol = this.solution;
     this._pot = null;
@@ -1923,7 +2046,7 @@ class CircuitWorkspace {
     for (const [k, n] of deg) {
       const [x, y] = k.split(",").map(Number);
       if (n >= 3) { ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(x * GRID, y * GRID, 4.2, 0, Math.PI * 2); ctx.fill(); }
-      else if (n === 1) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x * GRID, y * GRID, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      else if (n === 1 && !(this.boards.length && pbAt(this.boards, { x, y }))) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x * GRID, y * GRID, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     }
     // Asas en los extremos del elemento elegido (se arrastran para reconectarlo)
     if (this.selected && this.elements.includes(this.selected)) {
@@ -1947,6 +2070,10 @@ class CircuitWorkspace {
       ctx.fillRect(x, y, Math.abs(d.w1.x - d.w0.x), Math.abs(d.w1.y - d.w0.y));
       ctx.strokeRect(x, y, Math.abs(d.w1.x - d.w0.x), Math.abs(d.w1.y - d.w0.y));
       ctx.setLineDash([]);
+    } else if (d && d.kind === "place" && d.type === "board") {
+      ctx.globalAlpha = 0.5;
+      drawBoards(ctx, [{ x: d.cur.x - 15, y: d.cur.y - 8, cols: 30, split: false }], { grid: GRID });
+      ctx.globalAlpha = 1;
     } else if (d && d.kind === "place") {
       ctx.globalAlpha = 0.45;
       for (const sg of this.placeRoute(d)) this.drawElement(ctx, { type: d.type, a: sg.a, b: sg.b, ...C_DEFAULTS[d.type] }, true);
@@ -1955,6 +2082,22 @@ class CircuitWorkspace {
       ctx.strokeStyle = "rgba(21,101,192,0.7)";
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(this.hoverPt.x * GRID, this.hoverPt.y * GRID, 6, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Nombre del agujero bajo el puntero (a12, + arriba…)
+    if (hot && !this.drag) {
+      const name = tr(pbHoleName(hot.board, hot.p));
+      if (name) {
+        const z = this.camera.zoom;
+        ctx.font = `600 ${12 / z}px 'SF Mono', ui-monospace, monospace`;
+        const tw = ctx.measureText(name).width + 10 / z;
+        const tx = hot.p.x * GRID + 12 / z, ty = hot.p.y * GRID - 26 / z;
+        ctx.fillStyle = "rgba(17,17,17,0.86)";
+        ctx.fillRect(tx, ty, tw, 18 / z);
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(name, tx + 5 / z, ty + 9 / z);
+      }
     }
     ctx.restore();
     if (this._pot) this.drawPotLegend(ctx);

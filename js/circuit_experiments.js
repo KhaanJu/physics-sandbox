@@ -10,7 +10,7 @@
  */
 
 const ceTr = (t) => (typeof I18N !== "undefined" ? I18N.t(t) : t);
-import { forwardVoltage, psuLimits, R_VOLTMETER_REAL } from "./circuit_solver.js";
+import { forwardVoltage, psuLimits, R_VOLTMETER_REAL, actualR } from "./circuit_solver.js";
 
 const P = (x, y) => ({ x, y });
 
@@ -499,6 +499,54 @@ export const CIRCUIT_EXPERIMENTS = [
           { label: cc ? "I = Ilim (A1)" : "I = Vset/R (A1)", theo: f(I, "A"), meas: f(A1 && A1.I, "A") },
           { label: cc ? "V = Ilim·R (V1)" : "V = Vset (V1)", theo: f(I * R.R, "V"), meas: f(V1 && V1.V, "V") },
           { label: "Fusible", theo: `${FU.rating} A`, meas: FU.blown ? "fundido" : "bien", info: true }
+        ];
+      }
+    }
+  },
+  {
+    id: "protoboard",
+    real: true, // del modo realista: se oculta con FEATURES.realLab = false
+    data: { cols: ["R1.R", "LED1.I", "LED1.V"], x: "R1.R", y: "LED1.I" },
+    title: "Montaje en protoboard",
+    icon: "▦",
+    // Protoboard de 30 columnas con su esquina superior izquierda en (0, 0)
+    boards: () => [{ x: 0, y: 0, cols: 30, split: false }],
+    // Multímetro en V⎓ 20 con las puntas en las columnas del LED (e23 y e27)
+    dmm: { dial: "V", range: 2, jack: "v", red: [22, 7], black: [26, 7] },
+    build: () => [
+      el("psu", "F1", [-3, 4], [-3, 0], { Vset: 9, Ilim: 0.1 }),
+      wire([-3, 0], [0, 0]), // + de la fuente → riel + (arriba)
+      wire([-3, 4], [-1, 4]), wire([-1, 4], [-1, 1]), wire([-1, 1], [0, 1]), // − de la fuente → riel −
+      wire([18, 0], [18, 3]), // puente: riel + → a19
+      el("resistor", "R1", [18, 5], [22, 5], { R: 330 }), // c19 – c23
+      el("led", "LED1", [22, 6], [26, 6], { color: "red" }), // d23 (ánodo) – d27 (cátodo)
+      wire([26, 4], [26, 1]) // puente: b27 → riel −
+    ],
+    guide: {
+      objetivo: "Montar un circuito en una protoboard como en el laboratorio y aprender qué agujeros están unidos por dentro.",
+      teoria: "En una protoboard cada columna de 5 agujeros (a–e arriba, f–j abajo) está unida por una lámina metálica; el canal central separa las dos mitades. Los rieles + (rojo) y − (azul) recorren la placa a lo largo y llevan la alimentación. Dos patas en la misma columna quedan unidas: por eso un componente se pone siempre entre dos columnas distintas. Un cable sólo conecta por sus puntas. En muchas placas los rieles están cortados a la mitad.",
+      ecuaciones: ["I = (V − Vf)/R", "V_R = V − Vf", "V_LED = Vf (rojo ≈ 1,8 V)"],
+      pasos: [
+        "Mira el montaje: la fuente alimenta los rieles; un cable lleva el + a a19, R1 va de c19 a c23, el LED de d23 a d27 y otro cable devuelve b27 al riel −. Pasa el puntero por los agujeros: se resalta todo lo que está unido.",
+        "Toca la placa (fuera de los componentes) y activa «Ver conexiones internas».",
+        "Activa «Rieles partidos a la mitad»: el LED se apaga, porque la fuente entra por la mitad izquierda de los rieles y el circuito está en la derecha. Une las dos mitades del + y del − con un cable cada una.",
+        "Error típico: arrastra el extremo derecho del LED hasta b23. Sus dos patas quedan en la misma columna, unidas por la lámina: el LED no se enciende.",
+        "Mide con el multímetro el voltaje del LED (puntas en e23 y e27) y el de R1 (puntas en e19 y e23). Cambia R1 y registra la corriente en la tabla de datos."
+      ],
+      live(ws) {
+        const F = ws.byName("F1"), R = ws.byName("R1"), L = ws.byName("LED1");
+        if (!F || !R || !L) return [];
+        const { Vset } = psuLimits(F);
+        const Vf = forwardVoltage(L);
+        const Rr = actualR(R, ws.real);
+        const I = Vset > Vf ? (Vset - Vf) / Rr : 0;
+        const rR = ws.reading("R1"), rl = ws.reading("LED1");
+        const on = !!(rl && rl.on);
+        return [
+          { label: "¿Se enciende el LED?", theo: "sí", meas: on ? "sí" : "no", info: true },
+          { label: "I = (V − Vf)/R (R1)", theo: f(I, "A", 4), meas: f(rR && rR.I, "A", 4) },
+          { label: "V del LED = Vf", theo: f(Vf, "V"), meas: f(rl && rl.V, "V") },
+          { label: "V de R1 = V − Vf", theo: f(Vset - Vf, "V"), meas: f(rR && rR.V, "V") }
         ];
       }
     }

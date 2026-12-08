@@ -1092,7 +1092,7 @@ export class InputController {
             this.draggedNode.velocity.set(0, 0);
             this.draggedNode.sVel = 0;
           }
-          this.engine.solveConstraints(false);
+          this.engine.solveDragConstraints(this.draggedNode);
           if (this.onEntityPropertyChange) {
             this.onEntityPropertyChange(this.draggedNode);
           }
@@ -1120,7 +1120,8 @@ export class InputController {
         this.draggedNode.velocity.set(0, 0);
 
         // Resolver restricciones de varillas y cuerdas de inmediato para mantener rigidez geométrica
-        this.engine.solveConstraints(false);
+        // (si el puntero va más allá de su alcance, el objeto se queda en el límite: no se estiran)
+        this.engine.solveDragConstraints(this.draggedNode);
         if (this.onEntityPropertyChange) {
           this.onEntityPropertyChange(this.draggedNode);
         }

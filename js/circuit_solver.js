@@ -322,9 +322,10 @@ function solveLinearCircuit(els, st, dt, real) {
  * Parte los cables en los puntos de la cuadrícula donde otro elemento tiene un borne a mitad de cable,
  * para que queden conectados (como al soldar una derivación). Un cruce de cables sin borne común no
  * se une (convenio de los esquemas: sin punto no hay conexión).
+ * keep(e) = true: ese cable no se parte (un puente de la protoboard sólo conecta por sus puntas).
  * Devuelve { elements, changed }; los tramos nuevos reciben id con newId().
  */
-export function splitWiresAtTerminals(elements, newId) {
+export function splitWiresAtTerminals(elements, newId, keep = null) {
   const pts = new Set();
   for (const e of elements) { pts.add(key(e.a)); pts.add(key(e.b)); }
   const gcd = (p, q) => (q ? gcd(q, p % q) : p);
@@ -333,7 +334,7 @@ export function splitWiresAtTerminals(elements, newId) {
   for (const e of elements) {
     const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
     const n = gcd(Math.abs(dx), Math.abs(dy));
-    if (e.type !== "wire" || n <= 1) { out.push(e); continue; }
+    if (e.type !== "wire" || n <= 1 || (keep && keep(e))) { out.push(e); continue; }
     const sx = dx / n, sy = dy / n;
     const cuts = [];
     for (let k = 1; k < n; k++) {

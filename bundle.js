@@ -1796,6 +1796,38 @@ const I18N_EN = {
   "Sentido convencional: del borne + al − por fuera de la pila": "Conventional direction: from the + terminal to − outside the battery",
   "Si los quitas, los valores siguen en el inspector y en Mediciones": "If you hide them, the values remain in the inspector and in Measurements",
   "Volver a los valores de fábrica de los ajustes de Circuitos": "Restore the default Circuit settings",
+  // Protoboard
+  "Protoboard": "Breadboard",
+  "PROTOBOARD": "BREADBOARD",
+  "filas de 5 unidas, canal y rieles": "rows of 5 joined, channel and rails",
+  "Protoboard: toca para colocarla y pincha los componentes en sus agujeros (cada columna de 5 está unida por dentro)": "Breadboard: tap to place it and plug components into its holes (each column of 5 is joined inside)",
+  "Toca donde quieras poner la protoboard": "Tap where you want to put the breadboard",
+  "Ya hay demasiadas protoboards en la hoja": "There are already too many breadboards on the sheet",
+  "Tamaño (columnas)": "Size (columns)",
+  "Rieles partidos a la mitad": "Rails split in half",
+  "Hay que unir las dos mitades con un puente": "The two halves must be joined with a jumper",
+  "Como en muchas protoboards reales: cada riel está cortado a la mitad y hay que unir las dos mitades con un cable": "As on many real breadboards: each rail is cut in half and the two halves must be joined with a wire",
+  "Ver conexiones internas": "Show internal connections",
+  "Las láminas que unen los agujeros por dentro": "The metal strips that join the holes inside",
+  "Cada columna de 5 agujeros (a–e y f–j) está unida por dentro; el canal central las separa. Los rieles + y − recorren la placa a lo largo. Las dos patas de un componente en la misma columna lo dejan en cortocircuito. Un cable sólo conecta por sus puntas.": "Each column of 5 holes (a–e and f–j) is joined inside; the central channel separates them. The + and − rails run along the board. Both legs of a component in the same column short it out. A wire only connects at its ends.",
+  "Con «Seleccionar», arrastra la placa para moverla con todo lo que tiene pinchado.": "With “Select”, drag the board to move it with everything plugged into it.",
+  "Quitar la protoboard (los componentes se quedan) [Supr]": "Remove the breadboard (the components stay) [Del]",
+  "+ arriba": "+ top",
+  "− arriba": "− top",
+  "+ abajo": "+ bottom",
+  "− abajo": "− bottom",
+  "Montaje en protoboard": "Breadboard assembly",
+  "Montar un circuito en una protoboard como en el laboratorio y aprender qué agujeros están unidos por dentro.": "Build a circuit on a breadboard as in the lab and learn which holes are joined inside.",
+  "En una protoboard cada columna de 5 agujeros (a–e arriba, f–j abajo) está unida por una lámina metálica; el canal central separa las dos mitades. Los rieles + (rojo) y − (azul) recorren la placa a lo largo y llevan la alimentación. Dos patas en la misma columna quedan unidas: por eso un componente se pone siempre entre dos columnas distintas. Un cable sólo conecta por sus puntas. En muchas placas los rieles están cortados a la mitad.": "On a breadboard each column of 5 holes (a–e on top, f–j below) is joined by a metal strip; the central channel separates the two halves. The + (red) and − (blue) rails run along the board and carry the power. Two legs in the same column are joined: that is why a component always goes between two different columns. A wire only connects at its ends. On many boards the rails are cut in half.",
+  "V_LED = Vf (rojo ≈ 1,8 V)": "V_LED = Vf (red ≈ 1.8 V)",
+  "Mira el montaje: la fuente alimenta los rieles; un cable lleva el + a a19, R1 va de c19 a c23, el LED de d23 a d27 y otro cable devuelve b27 al riel −. Pasa el puntero por los agujeros: se resalta todo lo que está unido.": "Look at the setup: the power supply feeds the rails; a wire takes + to a19, R1 goes from c19 to c23, the LED from d23 to d27 and another wire returns b27 to the − rail. Move the pointer over the holes: everything joined is highlighted.",
+  "Toca la placa (fuera de los componentes) y activa «Ver conexiones internas».": "Tap the board (away from the components) and turn on “Show internal connections”.",
+  "Activa «Rieles partidos a la mitad»: el LED se apaga, porque la fuente entra por la mitad izquierda de los rieles y el circuito está en la derecha. Une las dos mitades del + y del − con un cable cada una.": "Turn on “Rails split in half”: the LED goes out, because the supply enters the left half of the rails and the circuit is on the right. Join the two halves of + and of − with a wire each.",
+  "Error típico: arrastra el extremo derecho del LED hasta b23. Sus dos patas quedan en la misma columna, unidas por la lámina: el LED no se enciende.": "Typical mistake: drag the right end of the LED to b23. Both legs end up in the same column, joined by the strip: the LED does not light.",
+  "Mide con el multímetro el voltaje del LED (puntas en e23 y e27) y el de R1 (puntas en e19 y e23). Cambia R1 y registra la corriente en la tabla de datos.": "Measure with the multimeter the voltage of the LED (probes on e23 and e27) and of R1 (probes on e19 and e23). Change R1 and record the current in the data table.",
+  "¿Se enciende el LED?": "Does the LED light up?",
+  "V del LED = Vf": "LED voltage = Vf",
+  "V de R1 = V − Vf": "R1 voltage = V − Vf",
 };
 
 
@@ -7977,6 +8009,30 @@ class PhysicsEngine {
         rigidConnectors[i].solveVelocityConstraint(this._subDt, this.pixelsPerMeter);
       }
     }
+  }
+
+  /**
+   * Restricciones mientras se arrastra un objeto (en pausa o en marcha): varillas y cuerdas son
+   * inextensibles, así que el objeto arrastrado no puede llevarlas más allá de su longitud. Si el
+   * puntero pide un punto inalcanzable, el objeto se queda en el alcance máximo (sólo el resorte,
+   * que es elástico, se estira).
+   */
+  solveDragConstraints(node) {
+    this.solveConstraints(false);
+    if (!node || node.isStatic) return;
+    const stretched = () => this.connectors.some((c) => {
+      if (c.type === "rod") return Math.abs(c.nodeA.position.dist(c.nodeB.position) - c.length) > 0.5;
+      if (c.type === "rope" || c.type === "pulley_rope") {
+        const len = c.getGeometry ? c.getGeometry().totalLength : c.nodeA.position.dist(c.nodeB.position);
+        return isFinite(len) && len - c.length > 0.5;
+      }
+      return false;
+    });
+    if (!stretched()) return;
+    const was = node.isDragging;
+    node.isDragging = false; // el objeto deja de ser «fijo»: las ligaduras lo devuelven a su alcance
+    for (let k = 0; k < 30 && stretched(); k++) this.solveConstraints(false);
+    node.isDragging = was;
   }
 
   solveRodConstraints(solveVelocity = true) {
@@ -14176,7 +14232,7 @@ class InputController {
             this.draggedNode.velocity.set(0, 0);
             this.draggedNode.sVel = 0;
           }
-          this.engine.solveConstraints(false);
+          this.engine.solveDragConstraints(this.draggedNode);
           if (this.onEntityPropertyChange) {
             this.onEntityPropertyChange(this.draggedNode);
           }
@@ -14204,7 +14260,8 @@ class InputController {
         this.draggedNode.velocity.set(0, 0);
 
         // Resolver restricciones de varillas y cuerdas de inmediato para mantener rigidez geométrica
-        this.engine.solveConstraints(false);
+        // (si el puntero va más allá de su alcance, el objeto se queda en el límite: no se estiran)
+        this.engine.solveDragConstraints(this.draggedNode);
         if (this.onEntityPropertyChange) {
           this.onEntityPropertyChange(this.draggedNode);
         }
@@ -19440,9 +19497,10 @@ function solveLinearCircuit(els, st, dt, real) {
  * Parte los cables en los puntos de la cuadrícula donde otro elemento tiene un borne a mitad de cable,
  * para que queden conectados (como al soldar una derivación). Un cruce de cables sin borne común no
  * se une (convenio de los esquemas: sin punto no hay conexión).
+ * keep(e) = true: ese cable no se parte (un puente de la protoboard sólo conecta por sus puntas).
  * Devuelve { elements, changed }; los tramos nuevos reciben id con newId().
  */
-function splitWiresAtTerminals(elements, newId) {
+function splitWiresAtTerminals(elements, newId, keep = null) {
   const pts = new Set();
   for (const e of elements) { pts.add(key(e.a)); pts.add(key(e.b)); }
   const gcd = (p, q) => (q ? gcd(q, p % q) : p);
@@ -19451,7 +19509,7 @@ function splitWiresAtTerminals(elements, newId) {
   for (const e of elements) {
     const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
     const n = gcd(Math.abs(dx), Math.abs(dy));
-    if (e.type !== "wire" || n <= 1) { out.push(e); continue; }
+    if (e.type !== "wire" || n <= 1 || (keep && keep(e))) { out.push(e); continue; }
     const sx = dx / n, sy = dy / n;
     const cuts = [];
     for (let k = 1; k < n; k++) {
@@ -19971,6 +20029,54 @@ const CIRCUIT_EXPERIMENTS = [
           { label: cc ? "I = Ilim (A1)" : "I = Vset/R (A1)", theo: f(I, "A"), meas: f(A1 && A1.I, "A") },
           { label: cc ? "V = Ilim·R (V1)" : "V = Vset (V1)", theo: f(I * R.R, "V"), meas: f(V1 && V1.V, "V") },
           { label: "Fusible", theo: `${FU.rating} A`, meas: FU.blown ? "fundido" : "bien", info: true }
+        ];
+      }
+    }
+  },
+  {
+    id: "protoboard",
+    real: true, // del modo realista: se oculta con FEATURES.realLab = false
+    data: { cols: ["R1.R", "LED1.I", "LED1.V"], x: "R1.R", y: "LED1.I" },
+    title: "Montaje en protoboard",
+    icon: "▦",
+    // Protoboard de 30 columnas con su esquina superior izquierda en (0, 0)
+    boards: () => [{ x: 0, y: 0, cols: 30, split: false }],
+    // Multímetro en V⎓ 20 con las puntas en las columnas del LED (e23 y e27)
+    dmm: { dial: "V", range: 2, jack: "v", red: [22, 7], black: [26, 7] },
+    build: () => [
+      el("psu", "F1", [-3, 4], [-3, 0], { Vset: 9, Ilim: 0.1 }),
+      wire([-3, 0], [0, 0]), // + de la fuente → riel + (arriba)
+      wire([-3, 4], [-1, 4]), wire([-1, 4], [-1, 1]), wire([-1, 1], [0, 1]), // − de la fuente → riel −
+      wire([18, 0], [18, 3]), // puente: riel + → a19
+      el("resistor", "R1", [18, 5], [22, 5], { R: 330 }), // c19 – c23
+      el("led", "LED1", [22, 6], [26, 6], { color: "red" }), // d23 (ánodo) – d27 (cátodo)
+      wire([26, 4], [26, 1]) // puente: b27 → riel −
+    ],
+    guide: {
+      objetivo: "Montar un circuito en una protoboard como en el laboratorio y aprender qué agujeros están unidos por dentro.",
+      teoria: "En una protoboard cada columna de 5 agujeros (a–e arriba, f–j abajo) está unida por una lámina metálica; el canal central separa las dos mitades. Los rieles + (rojo) y − (azul) recorren la placa a lo largo y llevan la alimentación. Dos patas en la misma columna quedan unidas: por eso un componente se pone siempre entre dos columnas distintas. Un cable sólo conecta por sus puntas. En muchas placas los rieles están cortados a la mitad.",
+      ecuaciones: ["I = (V − Vf)/R", "V_R = V − Vf", "V_LED = Vf (rojo ≈ 1,8 V)"],
+      pasos: [
+        "Mira el montaje: la fuente alimenta los rieles; un cable lleva el + a a19, R1 va de c19 a c23, el LED de d23 a d27 y otro cable devuelve b27 al riel −. Pasa el puntero por los agujeros: se resalta todo lo que está unido.",
+        "Toca la placa (fuera de los componentes) y activa «Ver conexiones internas».",
+        "Activa «Rieles partidos a la mitad»: el LED se apaga, porque la fuente entra por la mitad izquierda de los rieles y el circuito está en la derecha. Une las dos mitades del + y del − con un cable cada una.",
+        "Error típico: arrastra el extremo derecho del LED hasta b23. Sus dos patas quedan en la misma columna, unidas por la lámina: el LED no se enciende.",
+        "Mide con el multímetro el voltaje del LED (puntas en e23 y e27) y el de R1 (puntas en e19 y e23). Cambia R1 y registra la corriente en la tabla de datos."
+      ],
+      live(ws) {
+        const F = ws.byName("F1"), R = ws.byName("R1"), L = ws.byName("LED1");
+        if (!F || !R || !L) return [];
+        const { Vset } = psuLimits(F);
+        const Vf = forwardVoltage(L);
+        const Rr = actualR(R, ws.real);
+        const I = Vset > Vf ? (Vset - Vf) / Rr : 0;
+        const rR = ws.reading("R1"), rl = ws.reading("LED1");
+        const on = !!(rl && rl.on);
+        return [
+          { label: "¿Se enciende el LED?", theo: "sí", meas: on ? "sí" : "no", info: true },
+          { label: "I = (V − Vf)/R (R1)", theo: f(I, "A", 4), meas: f(rR && rR.I, "A", 4) },
+          { label: "V del LED = Vf", theo: f(Vf, "V"), meas: f(rl && rl.V, "V") },
+          { label: "V de R1 = V − Vf", theo: f(Vset - Vf, "V"), meas: f(rR && rR.V, "V") }
         ];
       }
     }
@@ -20851,6 +20957,252 @@ class CircuitDMM {
 
 
 /* ==========================================================================
+   FILE: js/circuit_board.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * circuit_board.js — Protoboard del espacio «Circuitos» (modo realista)
+ *
+ * Una protoboard (placa de pruebas) como la de un laboratorio de estudiantes. Cada agujero es un punto
+ * de la cuadrícula; los componentes y los cables se pinchan con sus patas en los agujeros. Por dentro:
+ *   - Filas 3–7 (a–e) y 9–13 (f–j): cada COLUMNA de 5 agujeros está unida por una lámina metálica.
+ *   - Fila 8: el canal central, sin agujeros; separa las dos mitades (ahí se pone un integrado).
+ *   - Filas 0–1 y 15–16: rieles de alimentación (+ rojo y − azul) que recorren la placa a lo largo,
+ *     con los agujeros en grupos de 5. Con «rieles partidos» cada riel está cortado a la mitad, como en
+ *     muchas protoboards reales: hay que unir las dos mitades con un puente.
+ *
+ * Así se pueden cometer los errores típicos: las dos patas de una resistencia en la misma columna
+ * (queda en cortocircuito), olvidar el puente del riel partido o un LED al revés.
+ *
+ * Para el motor, las láminas son cables: boardLinks() une con cables ideales los agujeros ocupados de
+ * cada lámina. Las funciones de este archivo son puras (se prueban en tests/circuit_validation.mjs).
+ * Forma parte del modo realista del espacio de circuitos (FEATURES.realLab).
+ * ============================================================================
+ */
+
+const PB_ROWS = 17; // filas de agujeros (0 … 16)
+const PB_COLS = [20, 30, 45, 60]; // tamaños de placa (columnas)
+const PB_STRIP_ROWS = "abcdefghij";
+
+/** Fila de la placa → { kind: "rail" | "strip" | null, ... } */
+function pbRowInfo(r) {
+  if (r === 0) return { kind: "rail", side: "t", pol: "+" };
+  if (r === 1) return { kind: "rail", side: "t", pol: "-" };
+  if (r >= 3 && r <= 7) return { kind: "strip", half: "u", letter: PB_STRIP_ROWS[r - 3] };
+  if (r >= 9 && r <= 13) return { kind: "strip", half: "l", letter: PB_STRIP_ROWS[r - 4] };
+  if (r === 15) return { kind: "rail", side: "b", pol: "+" };
+  if (r === 16) return { kind: "rail", side: "b", pol: "-" };
+  return { kind: null };
+}
+
+/** En los rieles los agujeros van en grupos de 5 (cada sexta columna no hay agujero) */
+const pbRailGap = (c) => c % 6 === 5;
+
+/** ¿Hay agujero en (columna c, fila r) de una placa de «cols» columnas? */
+function pbHasHole(cols, c, r) {
+  if (c < 0 || c >= cols || r < 0 || r >= PB_ROWS) return false;
+  const ri = pbRowInfo(r);
+  if (ri.kind === "strip") return true;
+  if (ri.kind === "rail") return !pbRailGap(c);
+  return false;
+}
+
+/** Lámina a la que pertenece el agujero del punto p en la placa b (null si no es un agujero) */
+function pbGroup(b, p) {
+  const c = p.x - b.x, r = p.y - b.y;
+  if (!pbHasHole(b.cols, c, r)) return null;
+  const ri = pbRowInfo(r);
+  if (ri.kind === "strip") return `${ri.half}${c}`;
+  const half = b.split ? (c < b.cols / 2 ? "L" : "R") : "";
+  return `${ri.side}${ri.pol}${half}`;
+}
+
+/** Nombre del agujero como en una placa real: «a12», «+ arriba 7»… */
+function pbHoleName(b, p) {
+  const c = p.x - b.x, r = p.y - b.y;
+  if (!pbHasHole(b.cols, c, r)) return "";
+  const ri = pbRowInfo(r);
+  if (ri.kind === "strip") return `${ri.letter}${c + 1}`;
+  return `${ri.pol === "+" ? "+" : "−"} ${ri.side === "t" ? "arriba" : "abajo"}`;
+}
+
+/** Agujeros de la lámina g de la placa b (para resaltarla) */
+function pbGroupHoles(b, g) {
+  const out = [];
+  for (let r = 0; r < PB_ROWS; r++) for (let c = 0; c < b.cols; c++) {
+    const p = { x: b.x + c, y: b.y + r };
+    if (pbGroup(b, p) === g) out.push(p);
+  }
+  return out;
+}
+
+/** Placa (y lámina) bajo el punto p: la última dibujada manda */
+function pbAt(boards, p) {
+  for (let i = boards.length - 1; i >= 0; i--) {
+    const g = pbGroup(boards[i], p);
+    if (g) return { board: boards[i], index: i, group: g };
+  }
+  return null;
+}
+
+/** ¿El punto de mundo w (en celdas) cae sobre el cuerpo de la placa b? */
+function pbContains(b, f) {
+  return f.x >= b.x - 0.7 && f.x <= b.x + b.cols - 1 + 0.7 && f.y >= b.y - 0.7 && f.y <= b.y + PB_ROWS - 1 + 0.7;
+}
+
+/**
+ * Cables internos de las placas: en cada lámina se unen en cadena los agujeros ocupados
+ * (points: lista de puntos con una pata o una punta). Devuelve elementos «wire» para el motor.
+ */
+function boardLinks(boards, points) {
+  if (!boards || !boards.length) return [];
+  const groups = new Map();
+  const seen = new Set();
+  for (const p of points) {
+    const k = `${p.x},${p.y}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const at = pbAt(boards, p);
+    if (!at) continue;
+    const gk = `${at.index}:${at.group}`;
+    if (!groups.has(gk)) groups.set(gk, []);
+    groups.get(gk).push({ x: p.x, y: p.y });
+  }
+  const out = [];
+  let n = 0;
+  for (const pts of groups.values()) {
+    if (pts.length < 2) continue;
+    pts.sort((p, q) => p.x - q.x || p.y - q.y);
+    for (let i = 1; i < pts.length; i++) out.push({ id: `pb${n++}`, type: "wire", a: pts[i - 1], b: pts[i], _board: true });
+  }
+  return out;
+}
+
+/** Placas de un archivo, enlace o guardado: se descarta lo que no encaja */
+function sanitizeBoards(raw, newId) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const r of raw.slice(0, 8)) {
+    if (!r || typeof r !== "object") continue;
+    if (![r.x, r.y].every((v) => typeof v === "number" && isFinite(v) && Math.abs(v) < 1e5)) continue;
+    out.push({ id: newId(), x: Math.round(r.x), y: Math.round(r.y), cols: PB_COLS.includes(r.cols) ? r.cols : 30, split: r.split === true });
+  }
+  return out;
+}
+
+/**
+ * Dibuja las placas en coordenadas de mundo (GRID px por celda).
+ * opts: { grid, selected (placa elegida), links (ver láminas), hot: { board, group } (lámina bajo el puntero),
+ *         used: Set("x,y") de agujeros ocupados, tr (traducción) }
+ */
+function drawBoards(ctx, boards, opts) {
+  const G = opts.grid;
+  for (const b of boards) {
+    const x0 = (b.x - 0.75) * G, y0 = (b.y - 0.75) * G;
+    const w = (b.cols - 1 + 1.5) * G, h = (PB_ROWS - 1 + 1.5) * G;
+    // Cuerpo
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.12)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = "#f3f1ea";
+    pbRoundRect(ctx, x0, y0, w, h, 10);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = b === opts.selected ? "#1565c0" : "#cbc6b8";
+    ctx.lineWidth = b === opts.selected ? 3 : 1.5;
+    pbRoundRect(ctx, x0, y0, w, h, 10);
+    ctx.stroke();
+    // Canal central
+    ctx.fillStyle = "#e2ded2";
+    ctx.fillRect(x0 + 6, (b.y + 7.62) * G, w - 12, 0.76 * G);
+    // Separación de los rieles
+    ctx.fillStyle = "#e9e6dc";
+    ctx.fillRect(x0 + 6, (b.y + 1.55) * G, w - 12, 0.9 * G);
+    ctx.fillRect(x0 + 6, (b.y + 13.55) * G, w - 12, 0.9 * G);
+    // Líneas roja (+) y azul (−) de los rieles
+    const line = (yy, col) => { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0 + 14, yy * G); ctx.lineTo(x0 + w - 14, yy * G); ctx.stroke(); };
+    line(b.y - 0.5, "#d32f2f"); line(b.y + 1.5, "#1e63c8");
+    line(b.y + 14.5, "#d32f2f"); line(b.y + 16.5, "#1e63c8");
+    if (b.split) {
+      // Corte de los rieles a la mitad
+      const cx = (b.x + b.cols / 2 - 0.5) * G;
+      ctx.strokeStyle = "#f3f1ea"; ctx.lineWidth = 8;
+      for (const yy of [-0.5, 1.5, 14.5, 16.5]) { ctx.beginPath(); ctx.moveTo(cx - 6, (b.y + yy) * G); ctx.lineTo(cx + 6, (b.y + yy) * G); ctx.stroke(); }
+    }
+    // Rótulos: + y − de los rieles, letras de las filas y números de las columnas
+    ctx.font = "600 13px 'SF Mono', ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const rails = [[0, "+", "#d32f2f"], [1, "−", "#1e63c8"], [15, "+", "#d32f2f"], [16, "−", "#1e63c8"]];
+    for (const [r, s, col] of rails) {
+      ctx.fillStyle = col;
+      ctx.fillText(s, (b.x - 0.45) * G, (b.y + r) * G);
+      ctx.fillText(s, (b.x + b.cols - 0.55) * G, (b.y + r) * G);
+    }
+    ctx.font = "11px 'SF Mono', ui-monospace, monospace";
+    ctx.fillStyle = "#8a8578";
+    for (let r = 0; r < PB_ROWS; r++) {
+      const ri = pbRowInfo(r);
+      if (ri.kind !== "strip") continue;
+      ctx.fillText(ri.letter, (b.x - 0.45) * G, (b.y + r) * G);
+      ctx.fillText(ri.letter, (b.x + b.cols - 0.55) * G, (b.y + r) * G);
+    }
+    for (let c = 0; c < b.cols; c++) {
+      if (c !== 0 && (c + 1) % 5 !== 0) continue;
+      ctx.fillText(String(c + 1), (b.x + c) * G, (b.y + 2.35) * G);
+      ctx.fillText(String(c + 1), (b.x + c) * G, (b.y + 13.65) * G);
+    }
+    // Láminas internas (vista de rayos X)
+    const strip = (p0, p1, col) => {
+      ctx.strokeStyle = col; ctx.lineWidth = 0.34 * G; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(p0.x * G, p0.y * G); ctx.lineTo(p1.x * G, p1.y * G); ctx.stroke();
+    };
+    if (opts.links) {
+      for (let c = 0; c < b.cols; c++) {
+        strip({ x: b.x + c, y: b.y + 3 }, { x: b.x + c, y: b.y + 7 }, "rgba(176,140,60,0.32)");
+        strip({ x: b.x + c, y: b.y + 9 }, { x: b.x + c, y: b.y + 13 }, "rgba(176,140,60,0.32)");
+      }
+      const halves = b.split ? [[0, Math.ceil(b.cols / 2) - 1], [Math.ceil(b.cols / 2), b.cols - 1]] : [[0, b.cols - 1]];
+      for (const [r, , col] of rails) for (const [c0, c1] of halves) {
+        let lo = c0, hi = c1;
+        while (lo <= hi && pbRailGap(lo)) lo++;
+        while (hi >= lo && pbRailGap(hi)) hi--;
+        if (lo <= hi) strip({ x: b.x + lo, y: b.y + r }, { x: b.x + hi, y: b.y + r }, col === "#d32f2f" ? "rgba(211,47,47,0.22)" : "rgba(30,99,200,0.22)");
+      }
+    }
+    // Lámina bajo el puntero
+    if (opts.hot && opts.hot.board === b) {
+      const holes = pbGroupHoles(b, opts.hot.group);
+      ctx.fillStyle = "rgba(21,101,192,0.22)";
+      for (const p of holes) ctx.fillRect((p.x - 0.32) * G, (p.y - 0.32) * G, 0.64 * G, 0.64 * G);
+    }
+    // Agujeros
+    const s = Math.max(7, 0.24 * G);
+    for (let r = 0; r < PB_ROWS; r++) for (let c = 0; c < b.cols; c++) {
+      if (!pbHasHole(b.cols, c, r)) continue;
+      const px = (b.x + c) * G, py = (b.y + r) * G;
+      const used = opts.used && opts.used.has(`${b.x + c},${b.y + r}`);
+      ctx.fillStyle = used ? "#9a8f6a" : "#4a4a4a";
+      ctx.fillRect(px - s / 2, py - s / 2, s, s);
+      ctx.fillStyle = "#d9d5c9";
+      ctx.fillRect(px - s / 2, py - s / 2, s, 1.5);
+    }
+  }
+}
+
+function pbRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+
+/* ==========================================================================
    FILE: js/circuit_tour.js
    ========================================================================== */
 /**
@@ -21120,6 +21472,7 @@ class CircuitTour {
 
 
 
+
 const GRID = 40; // px de mundo por celda de la cuadrícula
 const MAX_ELEMENTS = 2000;
 
@@ -21176,7 +21529,7 @@ function colorBands(R) {
 const C_PREFIX = { battery: "ε", resistor: "R", bulb: "L", switch: "S", ammeter: "A", voltmeter: "V", wire: "", diode: "D", led: "LED", capacitor: "C", ohmmeter: "Ω", psu: "F", fuse: "FU" };
 const C_TYPE_NAME = {
   wire: "Cable", battery: "Pila", resistor: "Resistencia", bulb: "Bombilla", switch: "Interruptor", ammeter: "Amperímetro", voltmeter: "Voltímetro",
-  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro", psu: "Fuente", fuse: "Fusible"
+  diode: "Diodo", led: "LED", capacitor: "Condensador", ohmmeter: "Óhmetro", psu: "Fuente", fuse: "Fusible", board: "Protoboard"
 };
 const C_ORDER = ["psu", "battery", "resistor", "bulb", "diode", "led", "capacitor", "switch", "fuse", "ammeter", "voltmeter", "ohmmeter", "wire"];
 const LED_IMAX = 0.05; // A: por encima, un LED real se fundiría (se avisa)
@@ -21205,7 +21558,9 @@ const C_MENU = [
     ["voltmeter", "Voltímetro", "voltaje, en paralelo"],
     ["ohmmeter", "Óhmetro", "resistencia, sin tensión"],
     ...(REAL_LAB ? [["dmm", "Multímetro", "V, A, Ω y diodos, con puntas"]] : [])
-  ] }
+  ] },
+  // Sólo en modo realista (se oculta con CSS fuera de él)
+  ...(REAL_LAB ? [{ title: "Montaje", real: true, items: [["board", "Protoboard", "filas de 5 unidas, canal y rieles"]] }] : [])
 ];
 const C_MENU_TITLE = {
   battery: "Pila: toca para colocarla o arrástrala de su borne − a su borne +",
@@ -21220,7 +21575,8 @@ const C_MENU_TITLE = {
   ohmmeter: "Óhmetro: mide la resistencia entre sus bornes, con las pilas apagadas (como uno real)",
   psu: "Fuente de laboratorio: fija el voltaje y la corriente máxima; si el circuito pide más, limita la corriente (CC)",
   fuse: "Fusible: se funde y abre el circuito si la corriente supera su valor nominal",
-  dmm: "Multímetro digital: selector, bornes y dos puntas que se arrastran al circuito"
+  dmm: "Multímetro digital: selector, bornes y dos puntas que se arrastran al circuito",
+  board: "Protoboard: toca para colocarla y pincha los componentes en sus agujeros (cada columna de 5 está unida por dentro)"
 };
 
 /** Iconos de la paleta (SVG en línea con el trazo de la interfaz) */
@@ -21238,6 +21594,7 @@ const C_ICONS = {
   led: '<path d="M1 9h4M10 9h5M4 5.5v7l5.5-3.5zM9.5 5.5v7M10 4.5l2-2M12 4.5l2-2M12.3 2.5H14v1.7"/>',
   capacitor: '<path d="M1 8h5.5M9.5 8H15M6.5 3.5v9M9.5 3.5v9"/>',
   add: '<path d="M8 3v10M3 8h10"/>',
+  board: '<rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M1.5 8h13"/><path d="M4.5 5.5v.1M7 5.5v.1M9.5 5.5v.1M12 5.5v.1M4.5 10.5v.1M7 10.5v.1M9.5 10.5v.1M12 10.5v.1" stroke-width="2"/>',
   psu: '<rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M4 6h5M11.5 5.5v2M10.5 6.5h2M4 10.5h1.5M10.5 10.5h2"/>',
   fuse: '<path d="M1 8h3M12 8h3"/><rect x="4" y="5.5" width="8" height="5"/><path d="M4 8h8"/>',
   dmm: '<rect x="3" y="1.5" width="10" height="13" rx="1.5"/><rect x="5" y="3.5" width="6" height="3"/><circle cx="8" cy="10.5" r="2"/><path d="M8 10.5 9.2 9.3"/>',
@@ -21327,6 +21684,9 @@ class CircuitWorkspace {
     this.app = app;
     this.active = false;
     this.elements = [];
+    this.boards = []; // protoboards (modo realista)
+    this.selBoard = null;
+    this.showLinks = false; // ver las láminas internas de las protoboards
     this.experiment = null;
     this.tool = "select";
     this.selected = null;
@@ -21369,6 +21729,7 @@ class CircuitWorkspace {
     try {
       const d = JSON.parse(raw);
       this.elements = sanitizeElements(d && d.elements);
+      this.boards = REAL_LAB ? sanitizeBoards(d && d.boards, newId) : [];
       this.experiment = d && d.experiment ? C_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
       this.showPot = !!(d && d.pot);
     } catch (e) { /* guardado dañado: se empieza vacío */ }
@@ -21407,7 +21768,7 @@ class CircuitWorkspace {
         <div class="cw-add-dd" id="cw-add-dd">
           <button type="button" class="cw-tool cw-add-btn" id="cw-add-btn" aria-expanded="false" aria-haspopup="menu" title="Agregar componentes: pilas, resistencias, diodos, condensadores, medidores…"><span class="cw-add-ico" id="cw-add-ico">${svgIcon("add")}</span><span id="cw-add-lbl">Agregar</span><span class="cw-chev">▾</span></button>
           <div class="cw-add-menu" id="cw-add-menu" role="menu">
-            ${C_MENU.map((c) => `<div class="menu-category"><div class="menu-category-title">${esc(c.title)}</div>${c.items.map(([id, name, sub]) => `<button type="button" class="dropdown-item" role="menuitem" data-tool="${id}" title="${esc(C_MENU_TITLE[id])}"><span class="item-icon">${svgIcon(id)}</span><span class="item-text">${esc(name)}<span class="item-sub">${esc(sub)}</span></span></button>`).join("")}</div>`).join("")}
+            ${C_MENU.map((c) => `<div class="menu-category${c.real ? " cw-real-only" : ""}"><div class="menu-category-title">${esc(c.title)}</div>${c.items.map(([id, name, sub]) => `<button type="button" class="dropdown-item" role="menuitem" data-tool="${id}" title="${esc(C_MENU_TITLE[id])}"><span class="item-icon">${svgIcon(id)}</span><span class="item-text">${esc(name)}<span class="item-sub">${esc(sub)}</span></span></button>`).join("")}</div>`).join("")}
           </div>
         </div>
         <button type="button" class="cw-tool" data-tool="delete" title="${esc(C_TOOLS.find((t) => t.id === "delete").title)}">${svgIcon("delete")}<span>Borrar</span></button>
@@ -21685,8 +22046,10 @@ class CircuitWorkspace {
     $("cw-undo").addEventListener("click", () => this.undo());
     $("cw-redo").addEventListener("click", () => this.redo());
     $("cw-clear").addEventListener("click", () => {
-      if (!this.elements.length) return;
+      if (!this.elements.length && !this.boards.length) return;
       this.elements = [];
+      this.boards = [];
+      this.selBoard = null;
       this.experiment = null;
       this.select(null);
       this.changed(true);
@@ -21765,6 +22128,7 @@ class CircuitWorkspace {
       if (typing) return;
       if ((k === "delete" || k === "backspace") && this.group.length) { e.preventDefault(); this.removeGroup(); }
       else if ((k === "delete" || k === "backspace") && this.selected) { e.preventDefault(); this.removeElement(this.selected); }
+      else if ((k === "delete" || k === "backspace") && this.selBoard) { e.preventDefault(); this.removeBoard(this.selBoard); }
       else if (k === "r" && this.selected) { e.preventDefault(); this.rotate(this.selected); }
       else if (k === "p") this.togglePot();
       else if (k === "enter" && this.data.open && !(t && (t.tagName === "BUTTON" || t.tagName === "SELECT"))) { e.preventDefault(); this.data.record(true); }
@@ -21874,7 +22238,8 @@ class CircuitWorkspace {
       select: this.elements.length ? "" : "Abre «Agregar», elige un componente y colócalo en la cuadrícula, o carga un experimento",
       wire: "Arrastra de un punto a otro para tender un cable",
       delete: "Toca un elemento para borrarlo",
-      battery: "Toca para colocar la pila o arrastra de su borne − a su borne +"
+      battery: "Toca para colocar la pila o arrastra de su borne − a su borne +",
+      board: "Toca donde quieras poner la protoboard"
     };
     const msg = this.tool in msgs ? msgs[this.tool] : "Toca para colocarlo o arrástralo entre dos puntos de la cuadrícula";
     h.textContent = msg;
@@ -21927,6 +22292,9 @@ class CircuitWorkspace {
     for (const e of this.elements) for (const p of [e.a, e.b]) {
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
     }
+    for (const b of this.boards) {
+      minX = Math.min(minX, b.x - 1); maxX = Math.max(maxX, b.x + b.cols); minY = Math.min(minY, b.y - 1); maxY = Math.max(maxY, b.y + PB_ROWS);
+    }
     if (!isFinite(minX)) { minX = 0; maxX = 10; minY = 0; maxY = 6; }
     const bw = (maxX - minX + 2) * GRID, bh = (maxY - minY + 2) * GRID;
     const z = Math.max(0.4, Math.min(1.6, Math.min((W - left - right) / bw, (H - top - bottom) / bh)));
@@ -21963,9 +22331,41 @@ class CircuitWorkspace {
 
   select(e) {
     this.selected = e;
+    this.selBoard = null;
     this.group = [];
     this.renderInspector();
     this.render();
+  }
+
+  /** Elige una protoboard (su inspector: tamaño, rieles partidos, láminas) */
+  selectBoard(b) {
+    this.selected = null;
+    this.group = [];
+    this.selBoard = b;
+    this.renderInspector();
+    this.render();
+  }
+
+  /** Protoboard bajo el punto w del mundo (px) */
+  boardAt(w) {
+    const f = { x: w.x / GRID, y: w.y / GRID };
+    for (let i = this.boards.length - 1; i >= 0; i--) if (pbContains(this.boards[i], f)) return this.boards[i];
+    return null;
+  }
+
+  /** Coloca una protoboard centrada en el punto g */
+  addBoard(g) {
+    if (this.boards.length >= 8) { showToast("Ya hay demasiadas protoboards en la hoja", 2200); return null; }
+    const b = { id: newId(), x: g.x - 15, y: g.y - 8, cols: 30, split: false };
+    this.boards.push(b);
+    return b;
+  }
+
+  removeBoard(b) {
+    this.boards = this.boards.filter((x) => x !== b);
+    if (this.selBoard === b) this.selBoard = null;
+    this.renderInspector();
+    this.changed(true);
   }
 
   /** Selección múltiple (un solo elemento se elige como siempre) */
@@ -22098,7 +22498,13 @@ class CircuitWorkspace {
       else if (!hit && e.shiftKey) this.drag = { kind: "box", w0: w, w1: w };
       else if (hit && hit.end) this.drag = { kind: "end", el: hit.el, which: hit.end, g0: { ...hit.el[hit.end] } };
       else if (hit) this.drag = { kind: "move", el: hit.el, g0: g, a0: { ...hit.el.a }, b0: { ...hit.el.b }, attached: this.attachedWires(hit.el) };
-      else {
+      else if (this.selBoard && this.boardAt(w) === this.selBoard) {
+        // Protoboard elegida: se arrastra con todo lo que tiene pinchado
+        const b = this.selBoard;
+        const on = (p) => pbContains(b, p);
+        const items = this.elements.filter((el) => on(el.a) && on(el.b));
+        this.drag = { kind: "bmove", board: b, g0: g, x0: b.x, y0: b.y, items: items.map((el) => ({ el, a0: { ...el.a }, b0: { ...el.b } })), attached: this.groupAttached(items) };
+      } else {
         // Fondo: arrastrar desplaza la hoja; mantener pulsado un momento y arrastrar selecciona un área
         const d = (this.drag = { kind: "pan", s0: s, c0: { ...this.camera } });
         d.lpT = setTimeout(() => {
@@ -22109,12 +22515,15 @@ class CircuitWorkspace {
         }, 450);
       }
       this.downHit = hit;
+      this.downBoard = hit ? null : this.boardAt(w);
     } else if (this.tool === "delete") {
       this.drag = { kind: "pan", s0: s, c0: { ...this.camera } };
       this.downHit = hit;
+      this.downBoard = hit ? null : this.boardAt(w);
     } else {
       this.drag = { kind: "place", type: this.tool, start: g, cur: g };
       this.downHit = null;
+      this.downBoard = null;
     }
     this.render();
   }
@@ -22131,7 +22540,9 @@ class CircuitWorkspace {
       if (this.tool === "select" || this.tool === "delete") {
         const hit = e.pointerType === "touch" ? null : this.hitTest(w);
         const hv = hit ? hit.el : null;
-        this.canvas.style.cursor = !hit ? (this.tool === "select" ? "grab" : "default") : this.tool === "delete" ? "pointer" : hit.end ? "crosshair" : hv.type === "switch" ? "pointer" : "move";
+        const hb = !hit && this.boards.length ? this.boardAt(w) : null;
+        this.canvas.style.cursor = !hit ? (hb ? (this.tool === "delete" ? "pointer" : hb === this.selBoard ? "move" : "pointer") : this.tool === "select" ? "grab" : "default") : this.tool === "delete" ? "pointer" : hit.end ? "crosshair" : hv.type === "switch" ? "pointer" : "move";
+        if (this.boards.length) this.render(); // agujero y lámina bajo el puntero
         if (hv !== this.hover) { this.hover = hv; this.render(); }
       } else {
         this.canvas.style.cursor = "crosshair";
@@ -22165,6 +22576,12 @@ class CircuitWorkspace {
       d.w1 = this.toWorld(s.x, s.y);
     } else if (d.kind === "gmove" && this.moved) {
       const dx = g.x - d.g0.x, dy = g.y - d.g0.y;
+      for (const it of d.items) { it.el.a = { x: it.a0.x + dx, y: it.a0.y + dy }; it.el.b = { x: it.b0.x + dx, y: it.b0.y + dy }; }
+      for (const at of d.attached) at.w[at.end] = { x: at.p0.x + dx, y: at.p0.y + dy };
+      this.solve();
+    } else if (d.kind === "bmove" && this.moved) {
+      const dx = g.x - d.g0.x, dy = g.y - d.g0.y;
+      d.board.x = d.x0 + dx; d.board.y = d.y0 + dy;
       for (const it of d.items) { it.el.a = { x: it.a0.x + dx, y: it.a0.y + dy }; it.el.b = { x: it.b0.x + dx, y: it.b0.y + dy }; }
       for (const at of d.attached) at.w[at.end] = { x: at.p0.x + dx, y: at.p0.y + dy };
       this.solve();
@@ -22210,7 +22627,13 @@ class CircuitWorkspace {
       this.setGroup(this.elements.filter((el) => inside(el.a) && inside(el.b)));
       return;
     }
-    if (d.kind === "gmove" && this.moved) { this.changed(true); return; }
+    if ((d.kind === "gmove" || d.kind === "bmove") && this.moved) { this.changed(true); return; }
+    if (d.kind === "place" && d.type === "board") {
+      const b = this.addBoard(d.cur);
+      this.setTool("select");
+      if (b) { this.selectBoard(b); this.changed(true); }
+      return;
+    }
     if (d.kind === "place") {
       const segs = this.placeRoute(d);
       if (!segs.length) { this.render(); return; }
@@ -22225,11 +22648,12 @@ class CircuitWorkspace {
     }
     if (!this.moved) {
       const hit = this.downHit;
-      if (this.tool === "delete") { if (hit) this.removeElement(hit.el); else this.render(); return; }
+      if (this.tool === "delete") { if (hit) this.removeElement(hit.el); else if (this.downBoard) this.removeBoard(this.downBoard); else this.render(); return; }
       if (hit) {
         if (hit.el.type === "switch") { hit.el.closed = !hit.el.closed; this.select(hit.el); this.changed(true); return; }
         this.select(hit.el);
-      } else this.select(null);
+      } else if (this.downBoard) this.selectBoard(this.downBoard);
+      else this.select(null);
       return;
     }
     if (d.kind === "move" || d.kind === "end") this.changed(true);
@@ -22304,6 +22728,7 @@ class CircuitWorkspace {
   /** Modo realista: instrumentos reales, tolerancias, componentes que se queman y pilas que se gastan */
   toggleReal() {
     this.real = !this.real;
+    if (!this.real && this.tool === "board") this.setTool("select");
     lsSet(LS_REAL, this.real ? "1" : "0");
     this.syncReal();
     this.solve();
@@ -22377,7 +22802,9 @@ class CircuitWorkspace {
   /** Tras cualquier cambio: resuelve, redibuja y (si commit) guarda un paso para deshacer */
   changed(commit = false) {
     if (commit) {
-      const r = splitWiresAtTerminals(this.elements, newId);
+      // En la protoboard un cable sólo conecta por sus dos puntas (no por donde pasa por encima)
+      const onBoard = this.boards.length ? (e) => !!(pbAt(this.boards, e.a) && pbAt(this.boards, e.b)) : null;
+      const r = splitWiresAtTerminals(this.elements, newId, onBoard);
       if (r.changed) this.elements = r.elements;
     }
     if (this.group.length) this.group = this.group.filter((e) => this.elements.includes(e));
@@ -22403,7 +22830,12 @@ class CircuitWorkspace {
 
   /** Elementos para el motor: los del circuito y el multímetro (si sus puntas tocan el circuito) */
   solverElements() {
-    return this.dmm ? this.elements.concat(this.dmm.elements((p) => this.probeNode(p))) : this.elements;
+    const els = this.dmm ? this.elements.concat(this.dmm.elements((p) => this.probeNode(p))) : this.elements;
+    if (!this.boards.length) return els;
+    // Protoboards: las láminas unen por dentro los agujeros ocupados (patas, cables y puntas)
+    const pts = [];
+    for (const e of els) pts.push(e.a, e.b);
+    return els.concat(boardLinks(this.boards, pts));
   }
 
   solve() {
@@ -22496,6 +22928,7 @@ class CircuitWorkspace {
     if (Math.abs(p.x - x) > 1e-6 || Math.abs(p.y - y) > 1e-6) return null;
     const q = { x, y };
     for (const e of this.elements) if (samePt(e.a, q) || samePt(e.b, q)) return q;
+    if (this.boards.length && pbAt(this.boards, q)) return q; // un agujero de la protoboard
     for (const w of this.elements) {
       if (w.type !== "wire") continue;
       const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
@@ -22540,7 +22973,9 @@ class CircuitWorkspace {
 
   /* -------------------------------------------------------- deshacer */
   serialize() {
-    return JSON.stringify({ experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => stripTransient({ ...e })) });
+    const o = { experiment: this.experiment ? this.experiment.id : null, elements: this.elements.map((e) => stripTransient({ ...e })) };
+    if (this.boards.length) o.boards = this.boards.map((b) => ({ ...b }));
+    return JSON.stringify(o);
   }
 
   commit() {
@@ -22569,6 +23004,8 @@ class CircuitWorkspace {
   restore(s) {
     const d = JSON.parse(s);
     this.elements = d.elements;
+    this.boards = Array.isArray(d.boards) ? d.boards : [];
+    this.selBoard = null;
     this.experiment = d.experiment ? C_EXPERIMENTS.find((x) => x.id === d.experiment) || null : null;
     this.current = s;
     this.selected = null;
@@ -22603,6 +23040,9 @@ class CircuitWorkspace {
     const def = C_EXPERIMENTS.find((e) => e.id === id);
     if (!def) return;
     this.elements = [];
+    this.boards = REAL_LAB && def.boards ? sanitizeBoards(def.boards(), newId) : [];
+    this.selBoard = null;
+    if (this.boards.length && !this.real) this.toggleReal(); // la protoboard es del modo realista
     for (const p of def.build()) this.addElement(p.type, p.a, p.b, p);
     this.experiment = def;
     this.selected = null;
@@ -22637,7 +23077,7 @@ class CircuitWorkspace {
       saved: new Date().toISOString(),
       workspace: "circuits",
       experiment: this.experiment ? this.experiment.id : null,
-      circuit: { elements: this.elements.map((e) => { const o = stripTransient({ ...e }); delete o.id; return o; }) },
+      circuit: { elements: this.elements.map((e) => { const o = stripTransient({ ...e }); delete o.id; return o; }), ...(this.boards.length ? { boards: this.boards.map(({ id, ...b }) => b) } : {}) },
       view: { camera: { ...this.camera } },
       nodes: [], connectors: [], instruments: []
     };
@@ -22667,6 +23107,8 @@ class CircuitWorkspace {
     const els = sanitizeElements(raw);
     this.enter();
     this.elements = els;
+    this.boards = REAL_LAB ? sanitizeBoards(data.circuit && data.circuit.boards, newId) : [];
+    this.selBoard = null;
     this.experiment = data.experiment ? C_EXPERIMENTS.find((x) => x.id === data.experiment) || null : null;
     this.selected = null;
     this.setTool("select");
@@ -22686,6 +23128,7 @@ class CircuitWorkspace {
   renderInspector(valuesOnly = false) {
     const panel = this.$("cw-inspector");
     if (this.group.length > 1) return this.renderGroupInspector(valuesOnly);
+    if (!this.selected && this.selBoard && this.boards.includes(this.selBoard)) return this.renderBoardInspector(valuesOnly);
     const el = this.selected;
     if (!el || !this.elements.includes(el)) { panel.classList.add("is-hidden"); this.selected = null; return; }
     const body = this.$("cw-insp-body");
@@ -22835,6 +23278,29 @@ class CircuitWorkspace {
       this.renderInspector();
       this.changed(true);
     }));
+  }
+
+  /** Inspector de una protoboard */
+  renderBoardInspector(valuesOnly) {
+    const panel = this.$("cw-inspector");
+    const b = this.selBoard;
+    const key = `board:${b.id}:${b.cols}:${b.split}:${this.showLinks}`;
+    if (valuesOnly && panel.dataset.for === key && !panel.classList.contains("is-hidden")) return;
+    panel.dataset.for = key;
+    this.$("cw-insp-title").textContent = tr("PROTOBOARD");
+    const body = this.$("cw-insp-body");
+    body.innerHTML = `<div class="control-group"><div class="control-label"><span>${esc(tr("Tamaño (columnas)"))}</span></div>
+        <div class="rf-seg rf-seg-4 cw-seg">${PB_COLS.map((n) => `<button type="button" class="preset-btn${b.cols === n ? " active" : ""}" data-cols="${n}">${n}</button>`).join("")}</div></div>
+      <label class="st-row" title="${esc(tr("Como en muchas protoboards reales: cada riel está cortado a la mitad y hay que unir las dos mitades con un cable"))}"><span><b>${esc(tr("Rieles partidos a la mitad"))}</b><small>${esc(tr("Hay que unir las dos mitades con un puente"))}</small></span><input type="checkbox" class="st-switch" data-split${b.split ? " checked" : ""}></label>
+      <label class="st-row"><span><b>${esc(tr("Ver conexiones internas"))}</b><small>${esc(tr("Las láminas que unen los agujeros por dentro"))}</small></span><input type="checkbox" class="st-switch" data-links${this.showLinks ? " checked" : ""}></label>
+      <p class="cw-help">${esc(tr("Cada columna de 5 agujeros (a–e y f–j) está unida por dentro; el canal central las separa. Los rieles + y − recorren la placa a lo largo. Las dos patas de un componente en la misma columna lo dejan en cortocircuito. Un cable sólo conecta por sus puntas."))}</p>
+      <p class="cw-help">${esc(tr("Con «Seleccionar», arrastra la placa para moverla con todo lo que tiene pinchado."))}</p>
+      <div class="cw-actions cw-actions-2"><button type="button" class="schematic-btn cw-del" data-act="delete" title="${esc(tr("Quitar la protoboard (los componentes se quedan) [Supr]"))}">${esc(tr("Eliminar"))}</button></div>`;
+    panel.classList.remove("is-hidden");
+    body.querySelectorAll("[data-cols]").forEach((btn) => btn.addEventListener("click", () => { b.cols = +btn.dataset.cols; this.renderInspector(); this.changed(true); }));
+    body.querySelector("[data-split]").addEventListener("change", (e) => { b.split = e.target.checked; this.renderInspector(); this.changed(true); });
+    body.querySelector("[data-links]").addEventListener("change", (e) => { this.showLinks = e.target.checked; this.renderInspector(); this.render(); });
+    body.querySelector('[data-act="delete"]').addEventListener("click", () => this.removeBoard(b));
   }
 
   /** Inspector de una selección múltiple: qué hay y qué se puede hacer con ello */
@@ -22991,6 +23457,15 @@ class CircuitWorkspace {
     // Grado de cada punto (cuántos bornes llegan): uniones y bornes sueltos
     const deg = new Map();
     for (const e of this.elements) for (const p of [e.a, e.b]) { const k = `${p.x},${p.y}`; deg.set(k, (deg.get(k) || 0) + 1); }
+    // Protoboards, debajo de todo (con la lámina del agujero bajo el puntero resaltada)
+    let hot = null;
+    if (this.boards.length) {
+      const dd = this.drag;
+      const hp = dd && dd.kind === "place" && dd.type !== "board" ? dd.cur : !dd && this.hoverPt ? this.hoverPt : null;
+      const at = hp ? pbAt(this.boards, hp) : null;
+      hot = at ? { board: at.board, group: at.group, p: hp } : null;
+      drawBoards(ctx, this.boards, { grid: GRID, selected: this.selBoard, links: this.showLinks, hot, used: deg });
+    }
     // Mapa de potencial: potencial de cada punto (0 V = borne − de la pila de cada circuito)
     const sol = this.solution;
     this._pot = null;
@@ -23018,7 +23493,7 @@ class CircuitWorkspace {
     for (const [k, n] of deg) {
       const [x, y] = k.split(",").map(Number);
       if (n >= 3) { ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(x * GRID, y * GRID, 4.2, 0, Math.PI * 2); ctx.fill(); }
-      else if (n === 1) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x * GRID, y * GRID, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      else if (n === 1 && !(this.boards.length && pbAt(this.boards, { x, y }))) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x * GRID, y * GRID, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     }
     // Asas en los extremos del elemento elegido (se arrastran para reconectarlo)
     if (this.selected && this.elements.includes(this.selected)) {
@@ -23042,6 +23517,10 @@ class CircuitWorkspace {
       ctx.fillRect(x, y, Math.abs(d.w1.x - d.w0.x), Math.abs(d.w1.y - d.w0.y));
       ctx.strokeRect(x, y, Math.abs(d.w1.x - d.w0.x), Math.abs(d.w1.y - d.w0.y));
       ctx.setLineDash([]);
+    } else if (d && d.kind === "place" && d.type === "board") {
+      ctx.globalAlpha = 0.5;
+      drawBoards(ctx, [{ x: d.cur.x - 15, y: d.cur.y - 8, cols: 30, split: false }], { grid: GRID });
+      ctx.globalAlpha = 1;
     } else if (d && d.kind === "place") {
       ctx.globalAlpha = 0.45;
       for (const sg of this.placeRoute(d)) this.drawElement(ctx, { type: d.type, a: sg.a, b: sg.b, ...C_DEFAULTS[d.type] }, true);
@@ -23050,6 +23529,22 @@ class CircuitWorkspace {
       ctx.strokeStyle = "rgba(21,101,192,0.7)";
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(this.hoverPt.x * GRID, this.hoverPt.y * GRID, 6, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Nombre del agujero bajo el puntero (a12, + arriba…)
+    if (hot && !this.drag) {
+      const name = tr(pbHoleName(hot.board, hot.p));
+      if (name) {
+        const z = this.camera.zoom;
+        ctx.font = `600 ${12 / z}px 'SF Mono', ui-monospace, monospace`;
+        const tw = ctx.measureText(name).width + 10 / z;
+        const tx = hot.p.x * GRID + 12 / z, ty = hot.p.y * GRID - 26 / z;
+        ctx.fillStyle = "rgba(17,17,17,0.86)";
+        ctx.fillRect(tx, ty, tw, 18 / z);
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(name, tx + 5 / z, ty + 9 / z);
+      }
     }
     ctx.restore();
     if (this._pot) this.drawPotLegend(ctx);

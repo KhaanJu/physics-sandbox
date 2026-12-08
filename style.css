@@ -2617,3 +2617,6 @@ body.ws-circuits { background: #f7f7f3; }
   #guide-panel { bottom: calc(56px + var(--sa-b)); }
   .hud-panel:not(.is-minimized):not(.cw-panel) { left: calc(16px + var(--sa-l)) !important; width: calc(100vw - 32px - var(--sa-l) - var(--sa-r)) !important; }
 }
+
+/* Protoboard: sólo se ofrece en modo realista */
+.cw:not(.cw-is-real) .cw-real-only { display: none; }

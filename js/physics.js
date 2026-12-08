@@ -1176,6 +1176,30 @@ export class PhysicsEngine {
     }
   }
 
+  /**
+   * Restricciones mientras se arrastra un objeto (en pausa o en marcha): varillas y cuerdas son
+   * inextensibles, así que el objeto arrastrado no puede llevarlas más allá de su longitud. Si el
+   * puntero pide un punto inalcanzable, el objeto se queda en el alcance máximo (sólo el resorte,
+   * que es elástico, se estira).
+   */
+  solveDragConstraints(node) {
+    this.solveConstraints(false);
+    if (!node || node.isStatic) return;
+    const stretched = () => this.connectors.some((c) => {
+      if (c.type === "rod") return Math.abs(c.nodeA.position.dist(c.nodeB.position) - c.length) > 0.5;
+      if (c.type === "rope" || c.type === "pulley_rope") {
+        const len = c.getGeometry ? c.getGeometry().totalLength : c.nodeA.position.dist(c.nodeB.position);
+        return isFinite(len) && len - c.length > 0.5;
+      }
+      return false;
+    });
+    if (!stretched()) return;
+    const was = node.isDragging;
+    node.isDragging = false; // el objeto deja de ser «fijo»: las ligaduras lo devuelven a su alcance
+    for (let k = 0; k < 30 && stretched(); k++) this.solveConstraints(false);
+    node.isDragging = was;
+  }
+
   solveRodConstraints(solveVelocity = true) {
     this.solveConstraints(solveVelocity);
   }

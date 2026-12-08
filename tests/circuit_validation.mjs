@@ -9,6 +9,7 @@
 import { solveCircuit, splitWiresAtTerminals, LED_VF, actualR, batteryState } from "../js/circuit_solver.js";
 import { dmmDefaults, dmmModel, dmmReading, dmmPosition, DMM_POSITIONS } from "../js/circuit_dmm.js";
 import { CIRCUIT_EXPERIMENTS } from "../js/circuit_experiments.js";
+import { boardLinks, pbGroup, pbHasHole, pbHoleName, sanitizeBoards } from "../js/circuit_board.js";
 
 let total = 0, failed = 0, nid = 0;
 const check = (name, ok, info = "") => {
@@ -172,7 +173,9 @@ console.log("■ Circuitos: diodos, LED, condensadores y óhmetro");
 
 console.log("■ Circuitos: experimentos guiados (teoría vs. medición)");
 for (const def of CIRCUIT_EXPERIMENTS) {
-  const els = def.build().map((p) => ({ id: `x${nid++}`, ...p }));
+  const els0 = def.build().map((p) => ({ id: `x${nid++}`, ...p }));
+  // Con protoboard, sus láminas unen por dentro los agujeros ocupados
+  const els = def.boards ? els0.concat(boardLinks(def.boards(), els0.flatMap((e) => [e.a, e.b]))) : els0;
   const s = solveCircuit(els);
   const ws = {
     byName: (n) => els.find((e) => e.name === n) || null,
@@ -312,6 +315,43 @@ console.log("■ Circuitos: multímetro digital (escalas manuales de 3½ dígito
   check("Prueba de diodo: «700» mV directa, «1» inversa", di.text === "700" && diRev.text === "1", `${di.text} / ${diRev.text}`);
   check("Apagado: pantalla vacía", dmmReading(D({ dial: "off" }), { V: 5, I: 0 }).text === "");
   check("Selector: 16 posiciones, de OFF a la última escala de Ω", DMM_POSITIONS.length === 16 && DMM_POSITIONS[0][0] === "off" && dmmPosition(D({ dial: "A", range: 1 })) === 7);
+}
+
+console.log("■ Circuitos: protoboard");
+{
+  const B = { x: 0, y: 0, cols: 30, split: false };
+  const P2 = (x, y) => ({ x, y });
+  check("Columna de 5 (a–e): a1 y e1 en la misma lámina", pbGroup(B, P2(0, 3)) === pbGroup(B, P2(0, 7)) && pbGroup(B, P2(0, 3)) !== null);
+  check("El canal separa a–e de f–j", pbGroup(B, P2(0, 7)) !== pbGroup(B, P2(0, 9)));
+  check("Columnas vecinas no están unidas", pbGroup(B, P2(0, 3)) !== pbGroup(B, P2(1, 3)));
+  check("Canal central y fila de números sin agujeros", !pbHasHole(30, 0, 8) && !pbHasHole(30, 0, 2) && !pbHasHole(30, 0, 14));
+  check("Riel +: todo a lo largo; huecos cada 6 agujeros", pbGroup(B, P2(0, 0)) === pbGroup(B, P2(28, 0)) && !pbHasHole(30, 5, 0) && !pbHasHole(30, 29, 0) && pbHasHole(30, 6, 0));
+  check("Riel + y riel − no están unidos", pbGroup(B, P2(0, 0)) !== pbGroup(B, P2(0, 1)));
+  const Bs = { ...B, split: true };
+  check("Rieles partidos: las dos mitades no se unen", pbGroup(Bs, P2(0, 0)) !== pbGroup(Bs, P2(28, 0)));
+  check("Nombres de los agujeros: c19 y + arriba", pbHoleName(B, P2(18, 5)) === "c19" && pbHoleName(B, P2(0, 0)) === "+ arriba");
+  check("Archivo: placas dañadas se descartan, tamaño acotado", sanitizeBoards([{ x: 1, y: 2, cols: 31 }, { x: "a" }, null], () => "b").length === 1 && sanitizeBoards([{ x: 1, y: 2, cols: 31 }], () => "b")[0].cols === 30);
+  // Pila 9 V entre los rieles y una resistencia de 100 Ω entre dos columnas: I = 0,09 A
+  const solveOn = (board, parts) => {
+    const els = parts.map((p) => ({ id: `p${nid++}`, ...p }));
+    return { els, s: solveCircuit(els.concat(boardLinks([board], els.flatMap((e) => [e.a, e.b])))) };
+  };
+  const bat = () => E("battery", [-3, 1], [-3, 0], { emf: 9, r: 0 });
+  const feed = () => [E("wire", [-3, 0], [0, 0]), E("wire", [-3, 1], [0, 1]), E("wire", [24, 0], [24, 3]), E("wire", [27, 4], [27, 1])];
+  const R = E("resistor", [24, 5], [27, 5], { R: 100 });
+  const ok = solveOn(B, [bat(), ...feed(), R]);
+  check("Resistencia entre dos columnas: I = 9/100 = 0,09 A", near(res(ok.s, ok.els.find((e) => e.type === "resistor")).I, 0.09), res(ok.s, ok.els.find((e) => e.type === "resistor")).I.toFixed(4));
+  const cut = solveOn(Bs, [bat(), ...feed(), E("resistor", [24, 5], [27, 5], { R: 100 })]);
+  check("Rieles partidos sin puente: no pasa corriente", Math.abs(res(cut.s, cut.els.find((e) => e.type === "resistor")).I) < 1e-6);
+  const bridged = solveOn(Bs, [bat(), ...feed(), E("resistor", [24, 5], [27, 5], { R: 100 }), E("wire", [12, 0], [18, 0]), E("wire", [12, 1], [18, 1])]);
+  check("Rieles partidos con puentes: vuelve a pasar 0,09 A", near(res(bridged.s, bridged.els.find((e) => e.type === "resistor")).I, 0.09));
+  const same = solveOn(B, [bat(), ...feed(), E("resistor", [24, 4], [24, 6], { R: 100 }), E("resistor", [24, 7], [27, 7], { R: 100 })]);
+  const Rs = same.els.filter((e) => e.type === "resistor");
+  check("Dos patas en la misma columna: esa resistencia queda en cortocircuito (I ≈ 0)", Math.abs(res(same.s, Rs[0]).I) < 1e-6 && near(res(same.s, Rs[1]).I, 0.09));
+  // Un cable que pasa por encima de un agujero no conecta: sólo sus puntas
+  const over = [E("wire", [0, 3], [6, 3]), E("resistor", [3, 3], [3, 9], { R: 10 })];
+  const keep = (e) => !!(pbGroup(B, e.a) && pbGroup(B, e.b));
+  check("Puente sobre la placa: no se parte en los agujeros por los que pasa", !splitWiresAtTerminals(over, () => "x", keep).changed && splitWiresAtTerminals(over, () => "x").changed);
 }
 
 console.log(`\n${total - failed}/${total} comprobaciones correctas`);
