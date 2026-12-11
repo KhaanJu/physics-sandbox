@@ -280,7 +280,7 @@ export class GraphPanel {
           if (k === "angle" && val !== "—" && this.table && this.table.angleUnit === "pi") val = piText(last.v[k]);
           return `<span class="gr-key"><i style="background:${SERIES_COLORS[i]}"></i>${this.labels[k] || k}: <b>${val}</b></span>`;
         })
-        .join("");
+        .join("") + (this._theoryShown ? `<span class="gr-key gr-model"><i class="gr-dash"></i>modelo</span>` : "");
     }
   }
 
@@ -288,6 +288,7 @@ export class GraphPanel {
    * Dibuja la gráfica en un contexto dado. Al exportar se añaden título y leyenda dentro de la imagen.
    */
   paint(ctx, W, H, exporting) {
+    this._theoryShown = false;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, W, H);
 
@@ -317,6 +318,11 @@ export class GraphPanel {
     const hasData = isFinite(xMin) && isFinite(yMin) && pts.length > 1;
     if (!hasData) { xMin = 0; xMax = 1; yMin = -1; yMax = 1; }
     if (this.xKey === "t") xMax = Math.max(xMax, xMin + 0.5);
+    // Solución del modelo matemático (FEATURES.mathModels) frente a t: cubre lo medido y se adelanta un
+    // poco (predicción), así se distingue de los datos aunque coincida con ellos
+    const theory = hasData ? this.theorySamples(xMin, xMax + Math.max(0.5, 0.2 * (xMax - xMin))) : [];
+    if (theory.length) xMax += Math.max(0.5, 0.2 * (xMax - xMin));
+    for (const tc of theory) for (const p of tc.pts) if (p) { if (p[1] < yMin) yMin = p[1]; if (p[1] > yMax) yMax = p[1]; }
     if (xMax - xMin < 1e-9) { xMin -= 0.5; xMax += 0.5; }
     if (yMax - yMin < 1e-9) { yMin -= 0.5; yMax += 0.5; }
     const padY = (yMax - yMin) * 0.08;
@@ -367,6 +373,23 @@ export class GraphPanel {
     ctx.textAlign = "right";
     ctx.textBaseline = "top";
     ctx.fillText(this.labels[this.xKey] || "t (s)", m.l + pw, m.t + ph + (exporting ? 20 : 15));
+
+    // Curvas del modelo (discontinuas, del color de su magnitud, bajo las medidas)
+    for (const tc of theory) {
+      ctx.save();
+      ctx.strokeStyle = SERIES_COLORS[tc.i];
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = exporting ? 2 : 1.4;
+      ctx.setLineDash(exporting ? [8, 5] : [5, 4]);
+      ctx.beginPath();
+      let on = false;
+      for (const p of tc.pts) {
+        if (!p) { on = false; continue; }
+        if (!on) { ctx.moveTo(X(p[0]), Y(p[1])); on = true; } else ctx.lineTo(X(p[0]), Y(p[1]));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Curvas
     if (hasData) {
@@ -419,6 +442,31 @@ export class GraphPanel {
       ctx.font = '10px "SF Mono", monospace';
       ctx.fillText("Laboratorio de Física 2D", W - m.r, 24);
     }
+  }
+
+  /** Puntos de las curvas del modelo para las magnitudes elegidas (sólo frente a t), en las unidades de la gráfica */
+  theorySamples(t0, t1) {
+    if (this.xKey !== "t" || !this.theoryCurves) return [];
+    let curves = [];
+    try { curves = this.theoryCurves() || []; } catch (e) { curves = []; }
+    const unit = this.table ? this.table.angleUnit : "deg";
+    const out = [];
+    this.series.forEach((k, i) => {
+      const c = curves.find((q) => q.id === this.targetId && q.key === k);
+      if (!c) return;
+      const conv = k === "angle" ? (unit === "rad" ? Math.PI / 180 : unit === "pi" ? 1 / 180 : 1) : 1;
+      const n = 240;
+      const pts = [];
+      for (let j = 0; j <= n; j++) {
+        const t = t0 + ((t1 - t0) * j) / n;
+        let v = null;
+        try { v = c.f(t); } catch (e) { v = null; }
+        pts.push(v === null || v === undefined || !isFinite(v) ? null : [t, v * conv]);
+      }
+      if (pts.some(Boolean)) out.push({ i, pts });
+    });
+    this._theoryShown = out.length > 0;
+    return out;
   }
 
   /** Datos de la gráfica (t, eje X y curvas) en CSV */

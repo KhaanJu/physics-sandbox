@@ -45,7 +45,15 @@ const FEATURES = {
   minimalUI: true,
   // Experimento «Masas acopladas»: elegir la orientación de la cadena de resortes (horizontal o vertical, entre
   // techo y suelo). false la deja sólo en horizontal y quita el parámetro «Orientación» (y node build.js).
-  coupledOrientation: true
+  coupledOrientation: true,
+  // Modelo matemático de cada experimento (js/models.js y js/circuit_models.js): sección «Modelo matemático»
+  // en la guía (variables, hipótesis, ecuaciones, solución y valores actuales) y la solución dibujada como
+  // línea discontinua en la gráfica. false lo quita (y node build.js).
+  mathModels: true,
+  // Guía breve: sólo la teoría y el modelo matemático (general y con los valores usados), sin objetivo, tabla
+  // teoría–simulación ni actividad sugerida. Se abre con su propio botón (libro) de la barra superior, sin pasar
+  // por el recorrido de «?». false devuelve la guía completa y el acceso desde el recorrido (y node build.js).
+  compactGuide: true
 };
 
 
@@ -1833,7 +1841,7 @@ const I18N_EN = {
   "V de R1 = V − Vf": "R1 voltage = V − Vf",
   "Masas acopladas y modos normales": "Coupled masses and normal modes",
   "Estudiar los modos normales de un sistema de varias masas acopladas: cada modo oscila con una sola frecuencia y cualquier movimiento es una suma de modos.": "Study the normal modes of a system of several coupled masses: each mode oscillates at a single frequency and any motion is a sum of modes.",
-  "Con N masas acopladas hay N modos normales. En un modo todas las masas oscilan con la misma frecuencia ω_n y mantienen sus proporciones (la forma del modo). Resortes: cadena entre dos paredes, con las masas guiadas a lo largo del eje, ω_n = 2·√(k/m)·sen(nπ / 2(N+1)). Cuerdas: cadena colgante; la tensión crece hacia arriba y las frecuencias salen de diagonalizar el sistema. Cuerdas y resortes: péndulos de longitud L unidos por resortes; el modo 1 (todos en fase) no estira los resortes y oscila con ω₁ = √(g/L), y ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N). Si se desplaza sólo la primera masa se excitan todos los modos a la vez y la energía pasa de una masa a otra.": "With N coupled masses there are N normal modes. In a mode all the masses oscillate at the same frequency ω_n and keep their proportions (the mode shape). Springs: chain between two walls, with the masses guided along the axis, ω_n = 2·√(k/m)·sin(nπ / 2(N+1)). Ropes: hanging chain; the tension grows upwards and the frequencies come from diagonalizing the system. Ropes and springs: pendulums of length L joined by springs; mode 1 (all in phase) does not stretch the springs and oscillates with ω₁ = √(g/L), and ω_n² = g/L + (4k/m)·sin²((n−1)π / 2N). If only the first mass is displaced, all the modes are excited at once and the energy passes from one mass to another.",
+  "Con N masas acopladas hay N modos normales. En un modo todas las masas oscilan con la misma frecuencia ω_n y mantienen sus proporciones (la forma del modo). Resortes: cadena entre dos paredes, con las masas guiadas a lo largo del eje, ω_n = 2·√(k/m)·sen(nπ / 2(N+1)). Cuerdas: cadena colgante; la tensión crece hacia arriba y las frecuencias salen de diagonalizar el sistema. Cuerda horizontal: N cuentas en una cuerda tensa (tensión T, tramos de longitud a) que oscilan arriba y abajo; ω_n = 2·√(T/(m·a))·sen(nπ / 2(N+1)), como una cuerda de guitarra con cuentas. Cuerdas y resortes: péndulos de longitud L unidos por resortes; el modo 1 (todos en fase) no estira los resortes y oscila con ω₁ = √(g/L), y ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N). Si se desplaza sólo la primera masa se excitan todos los modos a la vez y la energía pasa de una masa a otra.": "With N coupled masses there are N normal modes. In a mode all the masses oscillate at the same frequency ω_n and keep their proportions (the mode shape). Springs: chain between two walls, with the masses guided along the axis, ω_n = 2·√(k/m)·sin(nπ / 2(N+1)). Ropes: hanging chain; the tension grows upwards and the frequencies come from diagonalizing the system. Horizontal rope: N beads on a taut rope (tension T, segments of length a) that oscillate up and down; ω_n = 2·√(T/(m·a))·sin(nπ / 2(N+1)), like a guitar string with beads. Ropes and springs: pendulums of length L joined by springs; mode 1 (all in phase) does not stretch the springs and oscillates with ω₁ = √(g/L), and ω_n² = g/L + (4k/m)·sin²((n−1)π / 2N). If only the first mass is displaced, all the modes are excited at once and the energy passes from one mass to another.",
   "Resortes: ω_n = 2√(k/m)·sen(nπ / 2(N+1))": "Springs: ω_n = 2√(k/m)·sin(nπ / 2(N+1))",
   "Péndulos acoplados: ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N)": "Coupled pendulums: ω_n² = g/L + (4k/m)·sin²((n−1)π / 2N)",
   "En la ventana «Masas acopladas» elige el acoplamiento (resortes, cuerdas o ambos), la orientación de los resortes y el número de masas.": "In the «Coupled masses» window choose the coupling (springs, ropes or both), the orientation of the springs and the number of masses.",
@@ -1858,6 +1866,310 @@ const I18N_EN = {
   "Orientación: con resortes en vertical (entre techo y suelo) la gravedad sólo baja el equilibrio de cada masa; las frecuencias son las mismas fórmulas.": "Orientation: with vertical springs (between ceiling and floor) gravity only lowers the equilibrium of each mass; the frequencies follow the same formulas.",
   "Masas acopladas": "Coupled masses",
   "Parámetros del experimento": "Experiment parameters",
+  // Modelo matemático de los experimentos (js/models.js, js/circuit_models.js)
+  "altura (eje Y hacia arriba)": "height (Y axis upward)",
+  "velocidad vertical": "vertical velocity",
+  "aceleración de la gravedad": "gravitational acceleration",
+  "masa (no aparece en la solución)": "mass (does not appear in the solution)",
+  "Sin rozamiento ni resistencia del aire.": "No friction or air resistance.",
+  "Gravedad uniforme g.": "Uniform gravity g.",
+  "Se suelta desde el reposo.": "Released from rest.",
+  "posición de la bala": "position of the projectile",
+  "rapidez de salida": "launch speed",
+  "ángulo de tiro": "launch angle",
+  "La bala es una partícula.": "The projectile is a point particle.",
+  "posición a lo largo del riel": "position along the rail",
+  "velocidad a lo largo del riel": "velocity along the rail",
+  "inclinación": "inclination",
+  "coeficiente de rozamiento": "coefficient of friction",
+  "fuerza normal": "normal force",
+  "El bloque es una partícula sobre un riel recto.": "The block is a particle on a straight rail.",
+  "Rozamiento de Coulomb con μ constante (igual al arrancar y al deslizar).": "Coulomb friction with constant μ (the same when starting and sliding).",
+  "Sin resistencia del aire.": "No air resistance.",
+  "m·s̈ = m·g·senθ − μ·N  (bajando)": "m·s̈ = m·g·sinθ − μ·N  (moving down)",
+  "aceleración común (m₂ hacia abajo)": "common acceleration (m₂ downward)",
+  "tensión de la cuerda": "rope tension",
+  "masas": "masses",
+  "alturas": "heights",
+  "Cuerda inextensible y sin masa.": "Inextensible, massless rope.",
+  "Polea ideal: sin masa ni rozamiento.": "Ideal pulley: massless and frictionless.",
+  "aceleración de la carga (hacia abajo)": "acceleration of the load (downward)",
+  "aceleración del esfuerzo": "acceleration of the effort",
+  "carga + polea móvil": "load + movable pulley",
+  "masa de esfuerzo": "effort mass",
+  "Poleas sin rozamiento; la fija sin masa y la móvil se suma a la carga.": "Frictionless pulleys; the fixed one is massless and the movable one is added to the load.",
+  "Tramos de cuerda verticales.": "Vertical rope segments.",
+  "Ligadura: a_e = −2·a_c": "Constraint: a_e = −2·a_c",
+  "ángulo con la vertical": "angle from the vertical",
+  "longitud de la cuerda": "rope length",
+  "amplitud (se suelta en reposo)": "amplitude (released from rest)",
+  "frecuencia angular para ángulos pequeños": "angular frequency for small angles",
+  "Masa puntual y cuerda inextensible sin masa, siempre tensa.": "Point mass and inextensible, massless rope, always taut.",
+  "Ángulos pequeños: θ̈ + ω₀²·θ = 0": "Small angles: θ̈ + ω₀²·θ = 0",
+  "Ángulos pequeños: θ(t) ≈ θ₀·cos(ω₀t)": "Small angles: θ(t) ≈ θ₀·cos(ω₀t)",
+  "posición medida desde el equilibrio": "position measured from equilibrium",
+  "constante del resorte": "spring constant",
+  "masa": "mass",
+  "frecuencia angular": "angular frequency",
+  "amplitud": "amplitude",
+  "Resorte ideal sin masa (ley de Hooke).": "Ideal massless spring (Hooke's law).",
+  "Movimiento sólo vertical.": "Vertical motion only.",
+  "E = ½·k·A² = constante": "E = ½·k·A² = constant",
+  "coeficiente de amortiguamiento": "damping coefficient",
+  "tasa de amortiguamiento": "damping rate",
+  "frecuencia natural": "natural frequency",
+  "frecuencia amortiguada": "damped frequency",
+  "Resorte ideal (Hooke) y amortiguador viscoso: F = −c·v.": "Ideal spring (Hooke) and viscous damper: F = −c·v.",
+  "ángulos de cada varilla con la vertical": "angle of each rod from the vertical",
+  "longitudes": "lengths",
+  "energía mecánica": "mechanical energy",
+  "Varillas rígidas sin masa y masas puntuales.": "Rigid massless rods and point masses.",
+  "Sin solución analítica: el sistema es caótico y se integra numéricamente.": "No analytic solution: the system is chaotic and is integrated numerically.",
+  "Ángulos pequeños (L₁ = L₂ = L, m₁ = m₂): ω² = (g/L)·(2 ± √2)": "Small angles (L₁ = L₂ = L, m₁ = m₂): ω² = (g/L)·(2 ± √2)",
+  "desplazamiento de la masa j desde su equilibrio": "displacement of mass j from its equilibrium",
+  "número de masas": "number of masses",
+  "frecuencia del modo n": "frequency of mode n",
+  "forma del modo n (vector propio)": "shape of mode n (eigenvector)",
+  "amplitud del modo n": "amplitude of mode n",
+  "Oscilaciones pequeñas (ecuaciones lineales).": "Small oscillations (linear equations).",
+  "Resortes ideales y cuerdas inextensibles sin masa.": "Ideal springs and inextensible, massless ropes.",
+  "Forma matricial: m·ẍ = −K·x  ⇒  K·uₙ = m·ωₙ²·uₙ": "Matrix form: m·ẍ = −K·x  ⇒  K·uₙ = m·ωₙ²·uₙ",
+  "x(t) = Σₙ cₙ·uₙ·cos(ωₙ·t)  (desde el reposo)": "x(t) = Σₙ cₙ·uₙ·cos(ωₙ·t)  (from rest)",
+  "cₙ = uₙ·x(0)  (proyección sobre cada modo)": "cₙ = uₙ·x(0)  (projection onto each mode)",
+  "m·ẍⱼ = −(m·g/L)·xⱼ + k·(xⱼ₊₁ − 2xⱼ + xⱼ₋₁)  (los extremos tienen un solo vecino)": "m·ẍⱼ = −(m·g/L)·xⱼ + k·(xⱼ₊₁ − 2xⱼ + xⱼ₋₁)  (the ends have a single neighbour)",
+  "posición respecto al centro": "position relative to the centre",
+  "constantes del resorte en cada eje": "spring constants on each axis",
+  "frecuencias angulares": "angular frequencies",
+  "desfase": "phase shift",
+  "Oscilador bidimensional con fuerzas independientes en cada eje.": "Two-dimensional oscillator with independent forces on each axis.",
+  "Sin gravedad.": "No gravity.",
+  "Figura cerrada si ωₓ/ω_y es racional": "Closed figure if ωₓ/ω_y is rational",
+  "velocidades antes del choque": "velocities before the collision",
+  "velocidades después": "velocities after",
+  "coeficiente de restitución": "coefficient of restitution",
+  "momento lineal total": "total linear momentum",
+  "Choque frontal en una dimensión.": "Head-on collision in one dimension.",
+  "Sin fuerzas externas horizontales (mesa de aire, μ = 0).": "No external horizontal forces (air table, μ = 0).",
+  "El choque dura un instante.": "The collision lasts an instant.",
+  "velocidad de cada esfera": "velocity of each sphere",
+  "masa de cada esfera (iguales)": "mass of each sphere (all equal)",
+  "Esferas iguales, alineadas y apenas separadas.": "Equal spheres, aligned and barely apart.",
+  "Choques elásticos (e = 1) y sucesivos, de dos en dos.": "Elastic collisions (e = 1), one pair at a time.",
+  "Péndulos ideales sin rozamiento.": "Ideal frictionless pendulums.",
+  "Σ ½·m·v² antes = Σ ½·m·v² después": "Σ ½·m·v² before = Σ ½·m·v² after",
+  "Choque de dos masas iguales con e = 1: v'₁ = v₂,  v'₂ = v₁ (intercambian velocidades)": "Collision of two equal masses with e = 1: v'₁ = v₂,  v'₂ = v₁ (they swap velocities)",
+  "Sale la última esfera con la velocidad de la primera": "The last sphere leaves with the velocity of the first",
+  "E_mecánica = constante": "E_mechanical = constant",
+  "posición del planeta respecto a la estrella": "position of the planet relative to the star",
+  "parámetro gravitatorio de la estrella": "gravitational parameter of the star",
+  "semieje mayor": "semi-major axis",
+  "excentricidad": "eccentricity",
+  "periodo": "period",
+  "La estrella es mucho más masiva y queda fija.": "The star is much more massive and stays fixed.",
+  "Sólo actúa la gravedad de Newton (problema de dos cuerpos).": "Only Newtonian gravity acts (two-body problem).",
+  "Masas puntuales.": "Point masses.",
+  "Se conservan E = ½·m·v² − G·M·m/r y L = m·r × v": "E = ½·m·v² − G·M·m/r and L = m·r × v are conserved",
+  "Cónica: r(φ) = a·(1 − e²) / (1 + e·cos(φ − φ₀))": "Conic: r(φ) = a·(1 − e²) / (1 + e·cos(φ − φ₀))",
+  "Posición en el tiempo: ecuación de Kepler  M = E − e·senE": "Position in time: Kepler's equation  M = E − e·sinE",
+  "empuje": "buoyant force",
+  "densidad del fluido": "fluid density",
+  "densidad del cuerpo": "density of the body",
+  "volumen sumergido": "submerged volume",
+  "volumen del cuerpo": "volume of the body",
+  "Fluido en reposo, incompresible y de densidad uniforme.": "Fluid at rest, incompressible and of uniform density.",
+  "La presión crece con la profundidad: p = p₀ + ρ_f·g·h.": "Pressure grows with depth: p = p₀ + ρ_f·g·h.",
+  "Las esferas son rígidas.": "The spheres are rigid.",
+  "m·ÿ = E − m·g  (más el rozamiento del fluido)": "m·ÿ = E − m·g  (plus the fluid drag)",
+  "Equilibrio flotando: ρ_f·V_sum = m  ⇒  V_sum/V = ρ/ρ_f": "Floating equilibrium: ρ_f·V_sum = m  ⇒  V_sum/V = ρ/ρ_f",
+  "Si ρ > ρ_f se hunde: peso aparente = (m − ρ_f·V)·g": "If ρ > ρ_f it sinks: apparent weight = (m − ρ_f·V)·g",
+  "ángulo de cada hilo con la vertical": "angle of each thread from the vertical",
+  "distancia entre las cargas": "distance between the charges",
+  "cargas": "charges",
+  "masa de cada esfera": "mass of each sphere",
+  "tensión del hilo": "thread tension",
+  "Cargas puntuales y hilos inextensibles sin masa.": "Point charges and inextensible, massless threads.",
+  "Equilibrio estático (el amortiguamiento frena la oscilación).": "Static equilibrium (damping stops the oscillation).",
+  "Ley de Coulomb en el vacío.": "Coulomb's law in vacuum.",
+  "tanθ·(2L·senθ)² = k·q₁·q₂ / (m·g)  (se resuelve numéricamente)": "tanθ·(2L·sinθ)² = k·q₁·q₂ / (m·g)  (solved numerically)",
+  "Ángulos pequeños: θ ≈ (k·q₁·q₂ / (4·m·g·L²))^(1/3)": "Small angles: θ ≈ (k·q₁·q₂ / (4·m·g·L²))^(1/3)",
+  "campo eléctrico": "electric field",
+  "potencial": "potential",
+  "cargas fuente (fijas)": "source charges (fixed)",
+  "carga y masa de prueba": "test charge and mass",
+  "Cargas fuente puntuales y fijas.": "Point source charges, fixed in place.",
+  "Electrostática: la carga de prueba no altera el campo.": "Electrostatics: the test charge does not alter the field.",
+  "Sin gravedad ni rozamiento.": "No gravity or friction.",
+  "Sin solución cerrada: se integra numéricamente.": "No closed-form solution: it is integrated numerically.",
+  "Se conserva ½·m·v² + q·V(r)  ⇒  v(r) = √(v₀² + 2q·(V₀ − V(r))/m)": "½·m·v² + q·V(r) is conserved  ⇒  v(r) = √(v₀² + 2q·(V₀ − V(r))/m)",
+  "capacidad": "capacitance",
+  "área de las placas": "plate area",
+  "separación": "separation",
+  "constante dieléctrica": "dielectric constant",
+  "permitividad del vacío": "vacuum permittivity",
+  "Placas planas y paralelas con d mucho menor que su tamaño.": "Flat parallel plates with d much smaller than their size.",
+  "Campo uniforme entre las placas, sin efectos de borde.": "Uniform field between the plates, no edge effects.",
+  "Dieléctrico lineal que llena el hueco.": "Linear dielectric filling the gap.",
+  "posición de la partícula": "position of the particle",
+  "velocidad de entrada": "entry velocity",
+  "campo entre las placas": "field between the plates",
+  "carga y masa": "charge and mass",
+  "longitud de las placas": "plate length",
+  "Campo uniforme sólo entre las placas.": "Uniform field only between the plates.",
+  "Velocidades no relativistas.": "Non-relativistic speeds.",
+  "m·ÿ = q·E  (entre las placas)": "m·ÿ = q·E  (between the plates)",
+  "y(t) = y_entrada + ½·(qE/m)·(t − t_entrada)²": "y(t) = y_entry + ½·(qE/m)·(t − t_entry)²",
+  "Δy = q·E·L² / (2·m·v₀²);  fuera, línea recta": "Δy = q·E·L² / (2·m·v₀²);  outside, a straight line",
+  "velocidad (gira, con módulo constante)": "velocity (rotates, constant magnitude)",
+  "campo magnético perpendicular": "perpendicular magnetic field",
+  "radio de la órbita": "orbit radius",
+  "frecuencia de ciclotrón": "cyclotron frequency",
+  "Campo B uniforme y perpendicular al plano.": "Uniform B field perpendicular to the plane.",
+  "Movimiento circular uniforme: r = m·v/(|q|·B)": "Uniform circular motion: r = m·v/(|q|·B)",
+  "T = 2π·m/(|q|·B), independiente de v": "T = 2π·m/(|q|·B), independent of v",
+  "velocidad de la partícula": "velocity of the particle",
+  "campo magnético": "magnetic field",
+  "Campos E y B uniformes y cruzados, en la misma región.": "Uniform crossed E and B fields in the same region.",
+  "Con v = E/B la fuerza neta es cero y pasa sin desviarse": "With v = E/B the net force is zero and it passes undeflected",
+  "En general: deriva v_d = E/B más un giro de frecuencia ω = |q|·B/m (cicloide)": "In general: drift v_d = E/B plus a rotation of frequency ω = |q|·B/m (cycloid)",
+  "desplazamiento transversal de la cuerda": "transverse displacement of the string",
+  "tensión": "tension",
+  "densidad lineal": "linear density",
+  "rapidez de las ondas": "wave speed",
+  "longitud": "length",
+  "Cuerda flexible con tensión uniforme.": "Flexible string with uniform tension.",
+  "Desplazamientos pequeños (ecuación lineal).": "Small displacements (linear equation).",
+  "Sin rozamiento.": "No friction.",
+  "Extremos fijos: y = 2A·sen(kₙx)·cos(ωₙt),  kₙ = nπ/L": "Fixed ends: y = 2A·sin(kₙx)·cos(ωₙt),  kₙ = nπ/L",
+  "altura de la superficie": "surface height",
+  "frecuencia de las fuentes": "frequency of the sources",
+  "longitud de onda": "wavelength",
+  "diferencia de caminos": "path difference",
+  "Ondas lineales: se superponen sumando.": "Linear waves: they superpose by adding.",
+  "Medio uniforme (c constante).": "Uniform medium (constant c).",
+  "Fuentes puntuales en fase.": "Point sources in phase.",
+  "Constructiva: Δr = m·λ;  destructiva: Δr = (m + ½)·λ": "Constructive: Δr = m·λ;  destructive: Δr = (m + ½)·λ",
+  "Dos fuentes a distancia d: d·senθₘ = m·λ": "Two sources a distance d apart: d·sinθₘ = m·λ",
+  "voltaje en la resistencia": "voltage across the resistor",
+  "corriente": "current",
+  "resistencia": "resistance",
+  "fem y resistencia interna de la pila": "emf and internal resistance of the battery",
+  "potencia disipada": "dissipated power",
+  "Resistencia óhmica: R no depende de V ni de I.": "Ohmic resistor: R does not depend on V or I.",
+  "Cables sin resistencia; medidores ideales (amperímetro sin resistencia, voltímetro de resistencia infinita).": "Resistanceless wires; ideal meters (ammeter with no resistance, voltmeter with infinite resistance).",
+  "V = I·R  (ley de Ohm)": "V = I·R  (Ohm's law)",
+  "ε = I·(R + r)  (malla)": "ε = I·(R + r)  (loop)",
+  "voltajes en R₁ y R₂": "voltages across R₁ and R₂",
+  "fem de la pila": "battery emf",
+  "resistencias en serie": "resistors in series",
+  "corriente común": "common current",
+  "Resistencias óhmicas en serie: la misma corriente por las dos.": "Ohmic resistors in series: the same current through both.",
+  "resistencia equivalente": "equivalent resistance",
+  "corriente de cada rama": "current in each branch",
+  "potencia de cada bombilla (su brillo)": "power of each bulb (its brightness)",
+  "Bombillas con resistencia constante.": "Bulbs with constant resistance.",
+  "Serie: I = ε/(R₁ + R₂),  P₁ = ε²·R₁/(R₁ + R₂)²": "Series: I = ε/(R₁ + R₂),  P₁ = ε²·R₁/(R₁ + R₂)²",
+  "Paralelo: cada bombilla con V = ε,  P₃ = ε²/R₃": "Parallel: each bulb with V = ε,  P₃ = ε²/R₃",
+  "corrientes de cada rama": "currents in each branch",
+  "fem de las pilas": "battery emfs",
+  "resistencias": "resistances",
+  "Resistencias óhmicas.": "Ohmic resistors.",
+  "Se supone un sentido para cada corriente: si sale negativa, circula al revés.": "A direction is assumed for each current: if it comes out negative, it flows the other way.",
+  "Nodo: I₃ = I₁ + I₂": "Node: I₃ = I₁ + I₂",
+  "voltaje entre los bornes de la pila": "voltage across the battery terminals",
+  "fem": "emf",
+  "resistencia interna": "internal resistance",
+  "resistencia de carga": "load resistance",
+  "Pila real = fem ideal ε en serie con r constante.": "Real battery = ideal emf ε in series with a constant r.",
+  "P_R = ε²·R / (R + r)²,  máxima con R = r: P_máx = ε²/(4r)": "P_R = ε²·R / (R + r)²,  maximum at R = r: P_max = ε²/(4r)",
+  "corriente por el LED": "current through the LED",
+  "caída en directa del LED": "forward voltage of the LED",
+  "resistencia limitadora": "current-limiting resistor",
+  "LED ideal: no conduce hasta V_f y luego mantiene V_f fija.": "Ideal LED: it does not conduct below V_f and then holds V_f fixed.",
+  "V_LED = V_f si conduce;  I = 0 si ε < V_f": "V_LED = V_f if it conducts;  I = 0 if ε < V_f",
+  "V_LED = V_f (conduce) o ε (no conduce)": "V_LED = V_f (conducting) or ε (not conducting)",
+  "voltaje del condensador": "capacitor voltage",
+  "carga eléctrica": "electric charge",
+  "constante de tiempo": "time constant",
+  "voltaje al cerrar el interruptor": "voltage when the switch closes",
+  "Condensador ideal (sin pérdidas) y resistencia óhmica.": "Ideal (lossless) capacitor and ohmic resistor.",
+  "El tiempo t se cuenta desde el último cambio (cerrar S1).": "Time t is counted from the last change (closing S1).",
+  "Q(t) = C·V_C(t);  tras 5τ queda cargado": "Q(t) = C·V_C(t);  after 5τ it is charged",
+  "Resistencias óhmicas en serie.": "Ohmic resistors in series.",
+  "El voltímetro se pone en paralelo y el amperímetro en serie; ideales, no cambian el circuito.": "The voltmeter goes in parallel and the ammeter in series; being ideal, they do not change the circuit.",
+  "V = I·R en cada resistencia": "V = I·R in each resistor",
+  "V₂ = R₂·I  (recta que pasa por el origen)": "V₂ = R₂·I  (a straight line through the origin)",
+  "voltaje en R₂": "voltage across R₂",
+  "resistencia del voltímetro": "voltmeter resistance",
+  "R₂ en paralelo con el voltímetro": "R₂ in parallel with the voltmeter",
+  "El voltímetro es una resistencia R_V en paralelo con lo que mide.": "The voltmeter is a resistance R_V in parallel with what it measures.",
+  "Resistencias óhmicas; pila ideal.": "Ohmic resistors; ideal battery.",
+  "Sin voltímetro: V = ε·R₂ / (R₁ + R₂)": "Without the voltmeter: V = ε·R₂ / (R₁ + R₂)",
+  "Con R_V ≫ R₂ el error es despreciable;  error ≈ R₁R₂ / ((R₁ + R₂)·R_V)": "With R_V ≫ R₂ the error is negligible;  error ≈ R₁R₂ / ((R₁ + R₂)·R_V)",
+  "voltaje fijado": "set voltage",
+  "límite de corriente": "current limit",
+  "salida de la fuente": "supply output",
+  "Fuente ideal con dos modos: voltaje constante (CV) o corriente constante (CC).": "Ideal supply with two modes: constant voltage (CV) or constant current (CC).",
+  "Resistencia óhmica; el fusible sano no tiene resistencia.": "Ohmic resistor; an intact fuse has no resistance.",
+  "CV: V = V_set,  I = V_set/R  (si V_set/R < I_lím)": "CV: V = V_set,  I = V_set/R  (if V_set/R < I_lim)",
+  "CC: I = I_lím,  V = I_lím·R": "CC: I = I_lim,  V = I_lim·R",
+  "V = mín(V_set, I_lím·R)": "V = min(V_set, I_lim·R)",
+  "I = mín(V_set/R, I_lím)": "I = min(V_set/R, I_lim)",
+  "Cambia de modo en R = V_set / I_lím": "It changes mode at R = V_set / I_lim",
+  "caída del LED": "LED voltage drop",
+  "voltaje de la fuente": "supply voltage",
+  "La protoboard une por dentro los agujeros de cada lámina (sin resistencia).": "The breadboard joins the holes of each strip internally (no resistance).",
+  "LED ideal con V_f fija; fuente con límite de corriente.": "Ideal LED with fixed V_f; supply with a current limit.",
+  "I ≤ I_lím": "I ≤ I_lim",
+  "I = (V − V_f) / R  (si no llega a I_lím)": "I = (V − V_f) / R  (if it does not reach I_lim)",
+  "R mínima para I_máx: R = (V − V_f) / I_máx": "Minimum R for I_max: R = (V − V_f) / I_max",
+  "Modelo matemático": "Mathematical model",
+  "Variables": "Variables",
+  "Hipótesis": "Assumptions",
+  "Ecuaciones del modelo": "Model equations",
+  "Solución": "Solution",
+  "Con los valores actuales (t = 0)": "With the current values (t = 0)",
+  "Con los valores actuales": "With the current values",
+  "En la gráfica, la línea discontinua es esta solución para la magnitud elegida (frente a t).": "In the graph, the dashed line is this solution for the chosen quantity (versus t).",
+  "En «Datos», la línea discontinua de la gráfica es esta solución para los ejes elegidos.": "In «Data», the dashed line in the graph is this solution for the chosen axes.",
+  "modelo": "model",
+  "{$}: y(t) = {$}  (m),  hasta t = {$} s": "{$}: y(t) = {$}  (m),  until t = {$} s",
+  "tanθ = {$} ≤ μ: reposo": "tanθ = {$} ≤ μ: at rest",
+  "Llega al extremo en t = {$} s": "Reaches the end at t = {$} s",
+  "Válido hasta t = {$} s": "Valid until t = {$} s",
+  "{$}  (subamortiguado)": "{$}  (underdamped)",
+  "{$}  (crítico)": "{$}  (critically damped)",
+  "{$}  (sobreamortiguado)": "{$}  (overdamped)",
+  "Amplitud ∝ {$}": "Amplitude ∝ {$}",
+  "{$} (constante)": "{$} (constant)",
+  "{$} (constante),  e = {$}": "{$} (constant),  e = {$}",
+  "Choque en t = {$} s;  E_k: {$} → {$} J": "Collision at t = {$} s;  E_k: {$} → {$} J",
+  "No chocan": "They do not collide",
+  "E ≥ 0: órbita abierta": "E ≥ 0: open orbit",
+  "{$}: ρ = {$} kg/m³ → flota, V_sum/V = {$}": "{$}: ρ = {$} kg/m³ → floats, V_sum/V = {$}",
+  "{$}: ρ = {$} kg/m³ → se hunde, peso aparente = {$} N": "{$}: ρ = {$} kg/m³ → sinks, apparent weight = {$} N",
+  "C (aire) = {$} pF": "C (air) = {$} pF",
+  "t_placas = L/v₀ = {$} s": "t_plates = L/v₀ = {$} s",
+  "Serie: {$}": "Series: {$}",
+  "Paralelo: {$}": "Parallel: {$}",
+  "S1 abierto: V_C = {$} V (se mantiene)": "S1 open: V_C = {$} V (held)",
+  "V ideal = {$} V,  V medido = {$} V": "Ideal V = {$} V,  measured V = {$} V",
+  "R_cambio = {$} Ω;  ahora {$}: V = {$} V": "R_switch = {$} Ω;  now {$}: V = {$} V",
+  "- - modelo": "- - model",
+  "P_R = {$} W,  P_máx = {$} W": "P_R = {$} W,  P_max = {$} W",
+  "h_máx = {$} m,  R = {$} m": "h_max = {$} m,  R = {$} m",
+  "Modelo general": "General model",
+  "Con los valores usados": "With the values used",
+  "En la gráfica, la línea discontinua es esta solución.": "In the graph, the dashed line is this solution.",
+  "En «Datos», la línea discontinua de la gráfica es esta solución.": "In «Data», the dashed line in the graph is this solution.",
+  "Guía del experimento: teoría y modelo matemático": "Experiment guide: theory and mathematical model",
+  "Abre la guía del experimento cargado: su teoría y su modelo matemático, en general y con los valores usados.": "Opens the guide of the loaded experiment: its theory and its mathematical model, in general and with the values used.",
+  "Vuelve a este recorrido cuando quieras.": "Come back to this tour whenever you like.",
+  "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía: la teoría y el modelo matemático. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos.": "Here are ready-made circuits (Ohm's law, voltage divider, Kirchhoff…) with their guide: the theory and the mathematical model. Copy and paste with Ctrl+C / Ctrl+V; Shift + drag selects several elements.",
+  "Cuerda horizontal tensa: ω_n = 2√(T/(m·a))·sen(nπ / 2(N+1))": "Taut horizontal rope: ω_n = 2√(T/(m·a))·sin(nπ / 2(N+1))",
+  "Con cuerdas en horizontal la cuerda está tensa entre dos paredes y las cuentas suben y bajan: los modos son los de una cuerda de guitarra con N cuentas, ω_n = 2·√(T/(m·a))·sen(nπ / 2(N+1)).": "With horizontal ropes the rope is taut between two walls and the beads move up and down: the modes are those of a guitar string with N beads, ω_n = 2·√(T/(m·a))·sin(nπ / 2(N+1)).",
+  "m·ÿⱼ = (T/a)·(yⱼ₊₁ − 2yⱼ + yⱼ₋₁),  y₀ = y_(N+1) = 0  (desplazamiento transversal)": "m·ÿⱼ = (T/a)·(yⱼ₊₁ − 2yⱼ + yⱼ₋₁),  y₀ = y_(N+1) = 0  (transverse displacement)",
+  "ωₙ = 2·√(T/(m·a))·sen(nπ / 2(N+1))": "ωₙ = 2·√(T/(m·a))·sin(nπ / 2(N+1))",
+  "T = {$} N,  a = {$} m,  m = {$} kg": "T = {$} N,  a = {$} m,  m = {$} kg",
 };
 
 
@@ -3024,6 +3336,10 @@ class Spring {
     this.lockY = !!options.lockY;
     this.lockedXVal = options.lockedXVal !== undefined ? options.lockedXVal : null;
     this.lockedYVal = options.lockedYVal !== undefined ? options.lockedYVal : null;
+
+    // Tramo de cuerda tensa (cadena horizontal de cuentas): se dibuja como una cuerda recta, no en zigzag.
+    // Con longitud natural 0 la fuerza es −k·Δr: el movimiento transversal es exactamente lineal (T = k·a)
+    this.taut = !!options.taut;
 
     // Parámetros de renderizado en zigzag
     this.coils = options.coils || 12;
@@ -10574,7 +10890,9 @@ class Renderer {
           endpoints.p2 = Vector2D.add(endpoints.p2, off);
         }
 
-        if (conn.type === "spring") {
+        if (conn.type === "spring" && conn.taut) {
+          this.drawRope(endpoints.p1, endpoints.p2, {}, isHovered || isSelected, isDeleteMode);
+        } else if (conn.type === "spring") {
           this.drawSpring(
             endpoints.p1,
             endpoints.p2,
@@ -16740,7 +17058,7 @@ class GraphPanel {
           if (k === "angle" && val !== "—" && this.table && this.table.angleUnit === "pi") val = piText(last.v[k]);
           return `<span class="gr-key"><i style="background:${SERIES_COLORS[i]}"></i>${this.labels[k] || k}: <b>${val}</b></span>`;
         })
-        .join("");
+        .join("") + (this._theoryShown ? `<span class="gr-key gr-model"><i class="gr-dash"></i>modelo</span>` : "");
     }
   }
 
@@ -16748,6 +17066,7 @@ class GraphPanel {
    * Dibuja la gráfica en un contexto dado. Al exportar se añaden título y leyenda dentro de la imagen.
    */
   paint(ctx, W, H, exporting) {
+    this._theoryShown = false;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, W, H);
 
@@ -16777,6 +17096,11 @@ class GraphPanel {
     const hasData = isFinite(xMin) && isFinite(yMin) && pts.length > 1;
     if (!hasData) { xMin = 0; xMax = 1; yMin = -1; yMax = 1; }
     if (this.xKey === "t") xMax = Math.max(xMax, xMin + 0.5);
+    // Solución del modelo matemático (FEATURES.mathModels) frente a t: cubre lo medido y se adelanta un
+    // poco (predicción), así se distingue de los datos aunque coincida con ellos
+    const theory = hasData ? this.theorySamples(xMin, xMax + Math.max(0.5, 0.2 * (xMax - xMin))) : [];
+    if (theory.length) xMax += Math.max(0.5, 0.2 * (xMax - xMin));
+    for (const tc of theory) for (const p of tc.pts) if (p) { if (p[1] < yMin) yMin = p[1]; if (p[1] > yMax) yMax = p[1]; }
     if (xMax - xMin < 1e-9) { xMin -= 0.5; xMax += 0.5; }
     if (yMax - yMin < 1e-9) { yMin -= 0.5; yMax += 0.5; }
     const padY = (yMax - yMin) * 0.08;
@@ -16827,6 +17151,23 @@ class GraphPanel {
     ctx.textAlign = "right";
     ctx.textBaseline = "top";
     ctx.fillText(this.labels[this.xKey] || "t (s)", m.l + pw, m.t + ph + (exporting ? 20 : 15));
+
+    // Curvas del modelo (discontinuas, del color de su magnitud, bajo las medidas)
+    for (const tc of theory) {
+      ctx.save();
+      ctx.strokeStyle = SERIES_COLORS[tc.i];
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = exporting ? 2 : 1.4;
+      ctx.setLineDash(exporting ? [8, 5] : [5, 4]);
+      ctx.beginPath();
+      let on = false;
+      for (const p of tc.pts) {
+        if (!p) { on = false; continue; }
+        if (!on) { ctx.moveTo(X(p[0]), Y(p[1])); on = true; } else ctx.lineTo(X(p[0]), Y(p[1]));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Curvas
     if (hasData) {
@@ -16879,6 +17220,31 @@ class GraphPanel {
       ctx.font = '10px "SF Mono", monospace';
       ctx.fillText("Laboratorio de Física 2D", W - m.r, 24);
     }
+  }
+
+  /** Puntos de las curvas del modelo para las magnitudes elegidas (sólo frente a t), en las unidades de la gráfica */
+  theorySamples(t0, t1) {
+    if (this.xKey !== "t" || !this.theoryCurves) return [];
+    let curves = [];
+    try { curves = this.theoryCurves() || []; } catch (e) { curves = []; }
+    const unit = this.table ? this.table.angleUnit : "deg";
+    const out = [];
+    this.series.forEach((k, i) => {
+      const c = curves.find((q) => q.id === this.targetId && q.key === k);
+      if (!c) return;
+      const conv = k === "angle" ? (unit === "rad" ? Math.PI / 180 : unit === "pi" ? 1 / 180 : 1) : 1;
+      const n = 240;
+      const pts = [];
+      for (let j = 0; j <= n; j++) {
+        const t = t0 + ((t1 - t0) * j) / n;
+        let v = null;
+        try { v = c.f(t); } catch (e) { v = null; }
+        pts.push(v === null || v === undefined || !isFinite(v) ? null : [t, v * conv]);
+      }
+      if (pts.some(Boolean)) out.push({ i, pts });
+    });
+    this._theoryShown = out.length > 0;
+    return out;
   }
 
   /** Datos de la gráfica (t, eje X y curvas) en CSV */
@@ -17671,9 +18037,10 @@ const EXPERIMENTS = [
     params: [
       { key: "coupling", label: "Acoplamiento", type: "choice", value: "springs", options: [["springs", "Resortes"], ["ropes", "Cuerdas"], ["both", "Cuerdas y resortes"]] },
       // Orientación de la cadena de resortes («auto» = horizontal, la de siempre): sólo con FEATURES.coupledOrientation
+      // Con cuerdas: «auto» = colgante (vertical), «h» = cuerda horizontal tensa con cuentas
       ...(FEATURES.coupledOrientation ? [{
-        key: "orient", label: "Orientación", type: "choice", value: "auto", visible: (p) => p.coupling === "springs",
-        options: [["auto", "Horizontal"], ["v", "Vertical"]]
+        key: "orient", label: "Orientación", type: "choice", value: "auto", visible: (p) => p.coupling !== "both",
+        options: (p) => (p.coupling === "ropes" ? [["auto", "Vertical"], ["h", "Horizontal"]] : [["auto", "Horizontal"], ["v", "Vertical"]])
       }] : []),
       { key: "n", label: "Número de masas", type: "count", value: 3, min: 2, max: 8 },
       { key: "start", label: "Condición inicial", type: "choice", value: 1, options: (p) => Array.from({ length: p.n }, (_, i) => [i + 1, `Modo ${i + 1}`]).concat([[0, "Sólo m₁"]]) }
@@ -17682,19 +18049,24 @@ const EXPERIMENTS = [
     paramsFromData(data) {
       const nodes = data.nodes || [], cons = data.connectors || [];
       const n = nodes.filter((x) => x.type === "body").length;
-      const hasS = cons.some((c) => c.type === "spring"), hasR = cons.some((c) => c.type === "rope");
+      const taut = cons.some((c) => c.type === "spring" && c.taut);
+      const hasS = cons.some((c) => c.type === "spring" && !c.taut), hasR = taut || cons.some((c) => c.type === "rope");
       const coupling = hasS && hasR ? "both" : (hasR ? "ropes" : "springs");
       let orient = "auto";
       if (FEATURES.coupledOrientation) {
         if (coupling === "springs" && cons.some((c) => c.type === "spring" && c.lockX)) orient = "v";
+        if (coupling === "ropes" && taut) orient = "h";
       }
       return { n: Math.max(2, Math.min(8, n || 3)), coupling, orient };
     },
     build(engine, params = {}) {
       const P = { coupling: "springs", orient: "auto", n: 3, start: 1, ...params };
-      if (!FEATURES.coupledOrientation || P.coupling !== "springs") P.orient = "auto";
+      if (!FEATURES.coupledOrientation || P.coupling === "both") P.orient = "auto";
+      if (P.coupling === "springs" && P.orient !== "v") P.orient = "auto";
+      if (P.coupling === "ropes" && P.orient !== "h") P.orient = "auto";
       const N = Math.max(2, Math.min(8, Math.round(P.n) || 3));
       const vertSprings = P.coupling === "springs" && P.orient === "v";
+      const tautRope = P.coupling === "ropes" && P.orient === "h";
       const start = Math.max(0, Math.min(N, Math.round(P.start) || 0));
       const m = 1.0;
       const ppm = 100;
@@ -17709,7 +18081,15 @@ const EXPERIMENTS = [
       const shape1D = (mv) => (start > 0 ? mv.vectors[start - 1].slice() : Array.from({ length: N }, (_, j) => (j === 0 ? 1 : 0)));
       const pickProbe = (sh) => sh.reduce((best, v, j) => (Math.abs(v) > Math.abs(sh[best]) ? j : best), 0);
 
-      modes = coupledModes(P.coupling, N, { m, k: P.coupling === "both" ? 4 : (vertSprings ? 100 : 20), L: 1.5, l: Math.min(1.5, 7.2 / N), g });
+      // Cuerda tensa: tramos de longitud a con tensión T; transversalmente cada tramo empuja como un resorte
+      // de constante T/a (misma matriz que la cadena de resortes). T se elige para que la flecha por el peso
+      // no pase de unos 0.15 m (para que se vea la forma del modo): T/a = m·g·(N+1)²/(8·0.15)
+      const tautA = Math.min(140, 1100 / (N + 1));
+      const tautK = Math.round((m * g * (N + 1) * (N + 1)) / (8 * 0.15));
+      modes = tautRope
+        ? coupledModes("springs", N, { m, k: tautK, L: 1.5, l: tautA / ppm, g })
+        : coupledModes(P.coupling, N, { m, k: P.coupling === "both" ? 4 : (vertSprings ? 100 : 20), L: 1.5, l: Math.min(1.5, 7.2 / N), g });
+      if (tautRope) modes.T = tautK * (tautA / ppm);
       shape = shape1D(modes);
       probe = pickProbe(shape);
       const peak = Math.max(...shape.map(Math.abs)) || 1;
@@ -17747,6 +18127,28 @@ const EXPERIMENTS = [
         }
         const chain = [left, ...bodies, right];
         for (let j = 0; j < chain.length - 1; j++) links.push(new Spring(chain[j], chain[j + 1], { stiffness: modes.k, restLength: a, lockY: true, lockedYVal: y0 }));
+      } else if (tautRope) {
+        // Cuerda horizontal tensa entre dos paredes con N cuentas: oscilaciones transversales (arriba y abajo).
+        // Cada tramo es elástico con longitud natural 0 (fuerza −k·Δr): la tensión es T = k·a y el movimiento
+        // transversal es exactamente lineal; en x cada cuenta queda en su sitio. El peso sólo baja el equilibrio
+        // (flecha y_J = m·g·J(N+1−J)/2k): ω_n no cambia
+        const a = tautA, y0 = 400, x0 = 700 - (a * (N + 1)) / 2;
+        const k = modes.k;
+        prepare(engine, { collisions: false, originX: 700, originY: y0, datumY: y0 });
+        const amp = 0.3 * a;
+        const left = new Anchor({ position: new Vector2D(x0, y0), hatchAngle: Math.PI });
+        const right = new Anchor({ position: new Vector2D(x0 + a * (N + 1), y0), hatchAngle: 0 });
+        anchors.push(left, right);
+        for (let j = 0; j < N; j++) {
+          const J = j + 1;
+          const yEq = y0 + (ppm * m * g * J * (N + 1 - J)) / (2 * k);
+          eqPos.push([x0 + a * J, yEq]);
+          // El rastro de cada cuenta marca su vaivén: juntos dibujan la forma del modo
+          bodies.push(new Body({ position: new Vector2D(x0 + a * J, yEq - (amp * shape[j]) / peak), mass: m, radius: 12, label: sub(j), showTrail: true }));
+        }
+        const chain = [left, ...bodies, right];
+        for (let j = 0; j < chain.length - 1; j++) links.push(new Spring(chain[j], chain[j + 1], { stiffness: k, restLength: 0, taut: true }));
+        dir = [0, -1];
       } else if (P.coupling === "ropes") {
         // Cadena colgante: cada masa cuelga de la anterior con una cuerda de longitud l
         const l = modes.l * ppm, top = 70, cx = 700;
@@ -17805,12 +18207,12 @@ const EXPERIMENTS = [
         dd.prevU = u;
         dd.prevT = t;
       }));
-      return { bodies, links, modes, start, probe, coupling: P.coupling, orient: P.orient, monitor };
+      return { bodies, links, modes, start, probe, coupling: P.coupling, orient: P.orient, monitor, eqPos, dir };
     },
     guide: {
       objetivo: "Estudiar los modos normales de un sistema de varias masas acopladas: cada modo oscila con una sola frecuencia y cualquier movimiento es una suma de modos.",
-      teoria: "Con N masas acopladas hay N modos normales. En un modo todas las masas oscilan con la misma frecuencia ω_n y mantienen sus proporciones (la forma del modo). Resortes: cadena entre dos paredes, con las masas guiadas a lo largo del eje, ω_n = 2·√(k/m)·sen(nπ / 2(N+1)). Cuerdas: cadena colgante; la tensión crece hacia arriba y las frecuencias salen de diagonalizar el sistema. Cuerdas y resortes: péndulos de longitud L unidos por resortes; el modo 1 (todos en fase) no estira los resortes y oscila con ω₁ = √(g/L), y ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N). Si se desplaza sólo la primera masa se excitan todos los modos a la vez y la energía pasa de una masa a otra.",
-      ecuaciones: ["Resortes: ω_n = 2√(k/m)·sen(nπ / 2(N+1))", "Péndulos acoplados: ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N)", "T_n = 2π / ω_n", "x_j(t) = Σ A_n·u_jn·cos(ω_n t + φ_n)"],
+      teoria: "Con N masas acopladas hay N modos normales. En un modo todas las masas oscilan con la misma frecuencia ω_n y mantienen sus proporciones (la forma del modo). Resortes: cadena entre dos paredes, con las masas guiadas a lo largo del eje, ω_n = 2·√(k/m)·sen(nπ / 2(N+1)). Cuerdas: cadena colgante; la tensión crece hacia arriba y las frecuencias salen de diagonalizar el sistema. Cuerda horizontal: N cuentas en una cuerda tensa (tensión T, tramos de longitud a) que oscilan arriba y abajo; ω_n = 2·√(T/(m·a))·sen(nπ / 2(N+1)), como una cuerda de guitarra con cuentas. Cuerdas y resortes: péndulos de longitud L unidos por resortes; el modo 1 (todos en fase) no estira los resortes y oscila con ω₁ = √(g/L), y ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N). Si se desplaza sólo la primera masa se excitan todos los modos a la vez y la energía pasa de una masa a otra.",
+      ecuaciones: ["Resortes: ω_n = 2√(k/m)·sen(nπ / 2(N+1))", "Cuerda horizontal tensa: ω_n = 2√(T/(m·a))·sen(nπ / 2(N+1))", "Péndulos acoplados: ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N)", "T_n = 2π / ω_n", "x_j(t) = Σ A_n·u_jn·cos(ω_n t + φ_n)"],
       pasos: [
         "En la ventana «Masas acopladas» elige el acoplamiento (resortes, cuerdas o ambos), la orientación de los resortes y el número de masas.",
         "Con «Modo 1», «Modo 2»… las masas arrancan con la forma de ese modo: pulsa reproducir y compara el periodo medido con T_n.",
@@ -17819,7 +18221,8 @@ const EXPERIMENTS = [
         "Grafica la posición de varias masas para ver cómo se reparte el movimiento.",
         // Orientaciones (FEATURES.coupledOrientation)
         ...(FEATURES.coupledOrientation ? [
-          "Orientación: con resortes en vertical (entre techo y suelo) la gravedad sólo baja el equilibrio de cada masa; las frecuencias son las mismas fórmulas."
+          "Orientación: con resortes en vertical (entre techo y suelo) la gravedad sólo baja el equilibrio de cada masa; las frecuencias son las mismas fórmulas.",
+          "Con cuerdas en horizontal la cuerda está tensa entre dos paredes y las cuentas suben y bajan: los modos son los de una cuerda de guitarra con N cuentas, ω_n = 2·√(T/(m·a))·sen(nπ / 2(N+1))."
         ] : [])
       ],
       live(engine, ctx) {
@@ -18659,6 +19062,712 @@ const WELCOME_GUIDE = {
     }
   }
 };
+
+
+/* ==========================================================================
+   FILE: js/models.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * models.js — Modelo matemático de cada experimento del laboratorio (FEATURES.mathModels)
+ *
+ * Cada entrada de LAB_MODELS recibe el montaje en t = 0 (engine, ctx del experimento y un kit de
+ * conversión a las unidades de la gráfica) y devuelve:
+ *   variables  [[símbolo, significado], ...]
+ *   hipotesis  supuestos del modelo
+ *   ecuaciones ecuaciones del modelo (leyes y ecuación del movimiento)
+ *   solucion   solución analítica (o por qué no la hay)
+ *   valores    la solución con los valores actuales sustituidos (sólo símbolos y números)
+ *   curvas     [{ id, key, f(t) }] o una función que las devuelve: solución del modelo para la magnitud
+ *              `key` del objeto `id` de la gráfica (mismas unidades que la tabla de datos; los ángulos en
+ *              grados). f devuelve null fuera del intervalo en que el modelo vale (choque, suelo, salida...).
+ * La guía muestra el modelo y la gráfica dibuja las curvas como líneas discontinuas. Se quita poniendo
+ * FEATURES.mathModels a false (y node build.js); este archivo no lo usa nada más.
+ * ============================================================================
+ */
+
+
+/** Conversión de coordenadas del mundo (px, eje Y hacia abajo) a las de la gráfica (m, ejes del usuario) */
+function mmKit(engine) {
+  const rf = engine.referenceFrame;
+  const ppm = engine.pixelsPerMeter || 100;
+  return {
+    ppm,
+    g: engine.gravityVal,
+    X: (px) => (rf ? (px - rf.origin.x) / ppm : px / ppm),
+    Y: (py) => (rf ? (rf.yAxisUp ? (rf.origin.y - py) : (py - rf.origin.y)) / ppm : py / ppm),
+    VX: (v) => v / ppm,
+    VY: (v) => (rf && rf.yAxisUp ? -v : v) / ppm,
+    floorY: engine.sheet ? engine.sheet.height - engine.sheet.padding : Infinity,
+    // Paredes y techo de la hoja finita (la infinita sólo tiene suelo)
+    walls: engine.sheet && !engine.sheet.infinite ? { x0: engine.sheet.padding, x1: engine.sheet.width - engine.sheet.padding, y0: engine.sheet.padding } : null
+  };
+}
+
+/** Número con 4 cifras significativas (sin ceros sobrantes) */
+function mmN(v, sig = 4) {
+  if (typeof v !== "number" || !isFinite(v)) return "—";
+  if (Math.abs(v) < 1e-12) return "0";
+  return String(+v.toPrecision(sig));
+}
+
+/** sn y cn de Jacobi (media aritmético-geométrica), módulo k */
+function mmJacobi(u, k) {
+  if (k < 1e-9) return { sn: Math.sin(u), cn: Math.cos(u) };
+  const a = [1], c = [k];
+  let b = Math.sqrt(1 - k * k), i = 0;
+  while (Math.abs(c[i]) > 1e-13 && i < 24) {
+    const an = (a[i] + b) / 2;
+    c.push((a[i] - b) / 2);
+    b = Math.sqrt(a[i] * b);
+    a.push(an);
+    i++;
+  }
+  let phi = Math.pow(2, i) * a[i] * u;
+  for (; i > 0; i--) phi = (phi + Math.asin((c[i] / a[i]) * Math.sin(phi))) / 2;
+  return { sn: Math.sin(phi), cn: Math.cos(phi) };
+}
+
+/** Integral elíptica completa de primera especie K(k) */
+function mmEllipticK(k) {
+  let a = 1, b = Math.sqrt(1 - k * k);
+  for (let i = 0; i < 30 && Math.abs(a - b) > 1e-15; i++) [a, b] = [(a + b) / 2, Math.sqrt(a * b)];
+  return Math.PI / (2 * a);
+}
+
+/** Primer instante t > 0 en que s0 + v·t + ½·a·t² recorre la distancia d (en el sentido del movimiento) */
+function mmTimeToTravel(d, v, a) {
+  if (d <= 0) return 0;
+  if (Math.abs(a) < 1e-12) return v > 1e-12 ? d / v : Infinity;
+  const disc = v * v + 2 * a * d;
+  if (disc < 0) return Infinity;
+  const t = (-v + Math.sqrt(disc)) / a;
+  return t > 0 ? t : Infinity;
+}
+
+/**
+ * Movimiento de una carga en una región rectangular con campos uniformes E (en el plano) y B (perpendicular).
+ * Fuera de la región va en línea recta. Coordenadas del mundo en metros (eje Y hacia abajo). Ω = q·B/m > 0
+ * gira la velocidad en sentido horario en pantalla. Devuelve state(t) → { x, y, vx, vy }.
+ */
+function mmFieldPath(p0, v0, qm, E, bz, box) {
+  const Om = qm * bz, aE = [qm * E[0], qm * E[1]];
+  const inside = (p) => p[0] >= box.x0 && p[0] <= box.x1 && p[1] >= box.y0 && p[1] <= box.y1;
+  // Movimiento dentro de la región desde (p, v) durante τ
+  const evolve = (p, v, tau) => {
+    if (Math.abs(Om) < 1e-12) return { x: p[0] + v[0] * tau + 0.5 * aE[0] * tau * tau, y: p[1] + v[1] * tau + 0.5 * aE[1] * tau * tau, vx: v[0] + aE[0] * tau, vy: v[1] + aE[1] * tau };
+    // dv/dt = aE + Ω·J·v, J(a, b) = (−b, a): deriva v_d = J·aE/Ω más un giro R(Ωτ) de w = v − v_d
+    const vd = [-aE[1] / Om, aE[0] / Om];
+    const w = [v[0] - vd[0], v[1] - vd[1]];
+    const c = Math.cos(Om * tau), s = Math.sin(Om * tau);
+    const Rw = [c * w[0] - s * w[1], s * w[0] + c * w[1]];
+    // ∫R(Ωs)ds·w = −(1/Ω)·J·(R − I)·w
+    const D = [Rw[0] - w[0], Rw[1] - w[1]];
+    return { x: p[0] + vd[0] * tau + D[1] / Om, y: p[1] + vd[1] * tau - D[0] / Om, vx: vd[0] + Rw[0], vy: vd[1] + Rw[1] };
+  };
+  // Entrada (en línea recta) y salida (búsqueda y bisección)
+  let tIn = 0;
+  if (!inside(p0)) {
+    tIn = Infinity;
+    const cand = [];
+    if (Math.abs(v0[0]) > 1e-12) cand.push((box.x0 - p0[0]) / v0[0], (box.x1 - p0[0]) / v0[0]);
+    if (Math.abs(v0[1]) > 1e-12) cand.push((box.y0 - p0[1]) / v0[1], (box.y1 - p0[1]) / v0[1]);
+    for (const t of cand) if (t > 0 && t < tIn && inside([p0[0] + v0[0] * t + 1e-9 * Math.sign(v0[0]), p0[1] + v0[1] * t + 1e-9 * Math.sign(v0[1])])) tIn = t;
+  }
+  const pIn = isFinite(tIn) ? [p0[0] + v0[0] * tIn, p0[1] + v0[1] * tIn] : p0;
+  let tOut = Infinity, exitState = null;
+  if (isFinite(tIn)) {
+    const dt = 0.01;
+    let prev = 0;
+    for (let tau = dt; tau < 120; tau += dt) {
+      const st = evolve(pIn, v0, tau);
+      if (!inside([st.x, st.y])) {
+        let lo = prev, hi = tau;
+        for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; const sm = evolve(pIn, v0, mid); if (inside([sm.x, sm.y])) lo = mid; else hi = mid; }
+        tOut = tIn + hi;
+        exitState = evolve(pIn, v0, hi);
+        break;
+      }
+      prev = tau;
+    }
+  }
+  return (t) => {
+    if (t <= tIn || !isFinite(tIn)) return { x: p0[0] + v0[0] * t, y: p0[1] + v0[1] * t, vx: v0[0], vy: v0[1] };
+    if (t <= tOut) return evolve(pIn, v0, t - tIn);
+    const d = t - tOut;
+    return { x: exitState.x + exitState.vx * d, y: exitState.y + exitState.vy * d, vx: exitState.vx, vy: exitState.vy };
+  };
+}
+
+/**
+ * Curvas x, y, v_x, v_y de un cuerpo a partir de su estado en el mundo state(t) (m y m/s, eje Y hacia abajo).
+ * Con el radio r, el modelo deja de valer cuando el cuerpo alcanzaría el suelo, una pared o el techo.
+ */
+function mmBodyCurves(K, id, state, keys = ["x", "y", "vx", "vy"], r = null) {
+  const out = [];
+  const get = { x: (s) => K.X(s.x * K.ppm), y: (s) => K.Y(s.y * K.ppm), vx: (s) => K.VX(s.vx * K.ppm), vy: (s) => K.VY(s.vy * K.ppm) };
+  const W = K.walls;
+  const clear = (s) => {
+    if (r === null) return true;
+    const x = s.x * K.ppm, y = s.y * K.ppm;
+    if (y + r > K.floorY + 1) return false;
+    return !W || (x - r >= W.x0 - 1 && x + r <= W.x1 + 1 && y - r >= W.y0 - 1);
+  };
+  // Una vez fuera, el modelo ya no vale (rebote, choque): se busca el primer instante con paso fino
+  let tStop = Infinity, scanned = 0;
+  const valid = (t) => {
+    if (r === null) return true;
+    while (scanned < t && scanned < tStop) {
+      scanned += 0.005;
+      const s = state(scanned);
+      if (!s || !clear(s)) tStop = scanned;
+    }
+    return t < tStop;
+  };
+  for (const key of keys) out.push({ id, key, f: (t) => { if (!valid(t)) return null; const s = state(t); return s ? get[key](s) : null; } });
+  return out;
+}
+
+/** Caída o tiro sin rozamiento desde el estado actual de un cuerpo, hasta tocar el suelo */
+function mmBallistic(K, body, t0 = 0) {
+  const ppm = K.ppm, g = K.g;
+  const x0 = body.position.x / ppm, y0 = body.position.y / ppm, vx = body.velocity.x / ppm, vy = body.velocity.y / ppm;
+  // Suelo: el borde inferior del cuerpo llega a la línea del suelo
+  const dFloor = (K.floorY - (body.radius || 0)) / ppm - y0;
+  const tEnd = t0 + mmTimeToTravel(dFloor, vy, g);
+  const state = (t) => {
+    if (t < t0 - 1e-9 || t > tEnd + 1e-9) return null;
+    const d = t - t0;
+    return { x: x0 + vx * d, y: y0 + vy * d + 0.5 * g * d * d, vx, vy: vy + g * d };
+  };
+  return { state, tEnd };
+}
+
+/** Oscilador armónico (amortiguado si γ > 0) alrededor de u = 0: u(t) a partir de u0, v0 */
+function mmOscillator(u0, v0, w0, gamma = 0) {
+  if (gamma < 1e-12) return { u: (t) => u0 * Math.cos(w0 * t) + (v0 / w0) * Math.sin(w0 * t), v: (t) => -u0 * w0 * Math.sin(w0 * t) + v0 * Math.cos(w0 * t) };
+  if (gamma < w0 - 1e-9) {
+    const wd = Math.sqrt(w0 * w0 - gamma * gamma);
+    const A = u0, B = (v0 + gamma * u0) / wd;
+    return {
+      u: (t) => Math.exp(-gamma * t) * (A * Math.cos(wd * t) + B * Math.sin(wd * t)),
+      v: (t) => Math.exp(-gamma * t) * ((B * wd - gamma * A) * Math.cos(wd * t) - (A * wd + gamma * B) * Math.sin(wd * t))
+    };
+  }
+  if (gamma <= w0 + 1e-9) {
+    const A = u0, B = v0 + gamma * u0;
+    return { u: (t) => (A + B * t) * Math.exp(-gamma * t), v: (t) => (B - gamma * (A + B * t)) * Math.exp(-gamma * t) };
+  }
+  const r = Math.sqrt(gamma * gamma - w0 * w0), r1 = -gamma + r, r2 = -gamma - r;
+  const C2 = (v0 - r1 * u0) / (r2 - r1), C1 = u0 - C2;
+  return { u: (t) => C1 * Math.exp(r1 * t) + C2 * Math.exp(r2 * t), v: (t) => C1 * r1 * Math.exp(r1 * t) + C2 * r2 * Math.exp(r2 * t) };
+}
+
+/** Problema de Kepler (órbita elíptica) con los coeficientes de Lagrange f y g: posición y velocidad en t */
+function mmKepler(r0v, v0v, mu) {
+  const r0 = Math.hypot(r0v[0], r0v[1]);
+  const v2 = v0v[0] * v0v[0] + v0v[1] * v0v[1];
+  const E = v2 / 2 - mu / r0;
+  if (E >= 0 || r0 < 1e-9) return null;
+  const a = -mu / (2 * E);
+  const sig0 = (r0v[0] * v0v[0] + r0v[1] * v0v[1]) / Math.sqrt(mu);
+  const n = Math.sqrt(mu / (a * a * a));
+  const sa = Math.sqrt(a);
+  let dE = 0;
+  return {
+    a,
+    e: Math.sqrt(Math.max(0, 1 - (Math.pow(r0v[0] * v0v[1] - r0v[1] * v0v[0], 2) / (mu * a)))),
+    T: (2 * Math.PI) / n,
+    state(t) {
+      const M = n * t;
+      // n·t = ΔE − (1 − r0/a)·senΔE + (σ0/√a)·(1 − cosΔE)
+      if (!isFinite(dE) || Math.abs(dE - M) > Math.PI) dE = M;
+      for (let i = 0; i < 30; i++) {
+        const F = dE - (1 - r0 / a) * Math.sin(dE) + (sig0 / sa) * (1 - Math.cos(dE)) - M;
+        const dF = 1 - (1 - r0 / a) * Math.cos(dE) + (sig0 / sa) * Math.sin(dE);
+        const step = F / dF;
+        dE -= step;
+        if (Math.abs(step) < 1e-13) break;
+      }
+      const r = a + (r0 - a) * Math.cos(dE) + sig0 * sa * Math.sin(dE);
+      const f = 1 - (a / r0) * (1 - Math.cos(dE));
+      const g = t - (dE - Math.sin(dE)) / n;
+      const fd = (-Math.sqrt(mu * a) / (r * r0)) * Math.sin(dE);
+      const gd = 1 - (a / r) * (1 - Math.cos(dE));
+      return { x: f * r0v[0] + g * v0v[0], y: f * r0v[1] + g * v0v[1], vx: fd * r0v[0] + gd * v0v[0], vy: fd * r0v[1] + gd * v0v[1] };
+    }
+  };
+}
+
+const MM_NO_FRICTION = "Sin rozamiento ni resistencia del aire.";
+
+const LAB_MODELS = {
+  caida_libre(engine, ctx, K) {
+    const g = K.g;
+    const bodies = [ctx.ball, ctx.heavy];
+    const curvas = [];
+    const valores = [`g = ${mmN(g)} m/s²`];
+    for (const b of bodies) {
+      const { state, tEnd } = mmBallistic(K, b);
+      curvas.push(...mmBodyCurves(K, b.id, state, ["y", "vy"], b.radius));
+      valores.push(`${b.label}: y(t) = ${mmN(K.Y(b.position.y))} − ${mmN(g / 2)}·t²  (m),  hasta t = ${mmN(tEnd, 3)} s`);
+    }
+    return {
+      variables: [["y(t)", "altura (eje Y hacia arriba)"], ["v_y(t)", "velocidad vertical"], ["g", "aceleración de la gravedad"], ["m", "masa (no aparece en la solución)"]],
+      hipotesis: [MM_NO_FRICTION, "Gravedad uniforme g.", "Se suelta desde el reposo."],
+      ecuaciones: ["m·ÿ = −m·g", "ÿ = −g"],
+      solucion: ["v_y(t) = v₀ − g·t", "y(t) = y₀ + v₀·t − ½·g·t²", "t_caída = √(2h/g)"],
+      valores,
+      curvas
+    };
+  },
+
+  tiro_parabolico(engine, ctx, K) {
+    const L = ctx.launcher;
+    const d = L.getDir();
+    const th = Math.atan2(-d.y, d.x);
+    const v0 = L.speed, g = K.g;
+    // La bala se crea al disparar: la curva parte del primer instante en que se ve
+    let memo = null;
+    const curvas = () => {
+      const shot = L.lastShot;
+      if (!shot || !shot.body) return [];
+      if (!memo || memo.body !== shot.body) {
+        const t0 = engine.simulationTime;
+        const { state } = mmBallistic(K, shot.body, t0);
+        memo = { body: shot.body, list: mmBodyCurves(K, shot.body.id, state, undefined, shot.body.radius) };
+      }
+      return memo.list;
+    };
+    return {
+      variables: [["x(t), y(t)", "posición de la bala"], ["v₀", "rapidez de salida"], ["θ", "ángulo de tiro"], ["g", "aceleración de la gravedad"]],
+      hipotesis: [MM_NO_FRICTION, "Gravedad uniforme g.", "La bala es una partícula."],
+      ecuaciones: ["ẍ = 0", "ÿ = −g"],
+      solucion: ["x(t) = x₀ + v₀·cosθ·t", "y(t) = y₀ + v₀·senθ·t − ½·g·t²", "y(x) = y₀ + tanθ·(x − x₀) − g·(x − x₀)² / (2·v₀²·cos²θ)"],
+      valores: [`v₀ = ${mmN(v0)} m/s,  θ = ${mmN((th * 180) / Math.PI, 3)}°`, `v₀ₓ = ${mmN(v0 * Math.cos(th))} m/s,  v₀ᵧ = ${mmN(v0 * Math.sin(th))} m/s`, `h_máx = ${mmN((v0 * v0 * Math.sin(th) ** 2) / (2 * g))} m,  R = ${mmN((v0 * v0 * Math.sin(2 * th)) / g)} m`],
+      curvas
+    };
+  },
+
+  plano_inclinado(engine, ctx, K) {
+    const r = ctx.rail;
+    const d = r.getDir();
+    const g = K.g, mu = r.railFriction || 0;
+    const sinT = Math.abs(d.y), cosT = Math.abs(d.x);
+    const th = Math.atan2(sinT, cosT);
+    const s0 = r.s / K.ppm, v0 = (r.sVel || 0) / K.ppm, sMax = r.sMax / K.ppm;
+    // Componente de la gravedad a lo largo de +s y rozamiento opuesto al movimiento
+    const gs = g * d.y;
+    const moveDir = Math.abs(v0) > 1e-6 ? Math.sign(v0) : Math.sign(gs);
+    const slides = Math.abs(v0) > 1e-6 || sinT > mu * cosT;
+    const a = slides ? gs - moveDir * mu * g * cosT : 0;
+    const tEnd = slides ? mmTimeToTravel(moveDir > 0 ? sMax - s0 : s0 + sMax, moveDir * v0, moveDir * a) : Infinity;
+    const ok = (t) => t <= tEnd + 1e-9;
+    return {
+      variables: [["s(t)", "posición a lo largo del riel"], ["v_s(t)", "velocidad a lo largo del riel"], ["θ", "inclinación"], ["μ", "coeficiente de rozamiento"], ["N", "fuerza normal"]],
+      hipotesis: ["El bloque es una partícula sobre un riel recto.", "Rozamiento de Coulomb con μ constante (igual al arrancar y al deslizar).", "Sin resistencia del aire."],
+      ecuaciones: ["N = m·g·cosθ", "m·s̈ = m·g·senθ − μ·N  (bajando)", "Reposo si tanθ ≤ μ"],
+      solucion: ["a = g·(senθ − μ·cosθ)", "v_s(t) = v₀ + a·t", "s(t) = s₀ + v₀·t + ½·a·t²"],
+      valores: [`θ = ${mmN((th * 180) / Math.PI, 3)}°,  μ = ${mmN(mu)}`, slides ? `|a| = ${mmN(Math.abs(a))} m/s²  (${mmN(g)}·(${mmN(sinT)} − ${mmN(mu)}·${mmN(cosT)}))` : `tanθ = ${mmN(sinT / cosT)} ≤ μ: reposo`, isFinite(tEnd) ? `Llega al extremo en t = ${mmN(tEnd, 3)} s` : ""].filter(Boolean),
+      curvas: [
+        { id: r.id, key: "s", f: (t) => (ok(t) ? s0 + v0 * t + 0.5 * a * t * t : null) },
+        { id: r.id, key: "vs", f: (t) => (ok(t) ? v0 + a * t : null) }
+      ]
+    };
+  },
+
+  atwood(engine, ctx, K) {
+    const { m1, m2 } = ctx;
+    const g = K.g;
+    const a = ((m2.mass - m1.mass) * g) / (m1.mass + m2.mass); // m₂ hacia abajo (+)
+    const T = (2 * m1.mass * m2.mass * g) / (m1.mass + m2.mass);
+    const pulley = engine.nodes.find((n) => n.type === "pulley");
+    // Hasta que la que baja toca el suelo o la que sube llega a la polea
+    const down = a >= 0 ? m2 : m1, up = a >= 0 ? m1 : m2;
+    const dDown = (K.floorY - down.radius - down.position.y) / K.ppm;
+    const dUp = pulley ? (up.position.y - (pulley.position.y + pulley.radius + up.radius + 4)) / K.ppm : Infinity;
+    const tEnd = Math.abs(a) < 1e-9 ? Infinity : Math.sqrt((2 * Math.max(0, Math.min(dDown, dUp))) / Math.abs(a));
+    const st = (b, sgn) => {
+      const y0 = b.position.y / K.ppm, v0 = b.velocity.y / K.ppm;
+      return (t) => (t > tEnd + 1e-9 ? null : { x: b.position.x / K.ppm, y: y0 + v0 * t + 0.5 * sgn * a * t * t, vx: 0, vy: v0 + sgn * a * t });
+    };
+    return {
+      variables: [["a", "aceleración común (m₂ hacia abajo)"], ["T", "tensión de la cuerda"], ["m₁, m₂", "masas"], ["y₁, y₂", "alturas"]],
+      hipotesis: ["Cuerda inextensible y sin masa.", "Polea ideal: sin masa ni rozamiento.", "Sin resistencia del aire."],
+      ecuaciones: ["m₂·g − T = m₂·a", "T − m₁·g = m₁·a"],
+      solucion: ["a = (m₂ − m₁)·g / (m₁ + m₂)", "T = 2·m₁·m₂·g / (m₁ + m₂)", "v(t) = a·t,   Δy(t) = ½·a·t²"],
+      valores: [`a = (${mmN(m2.mass)} − ${mmN(m1.mass)})·${mmN(g)} / ${mmN(m1.mass + m2.mass)} = ${mmN(a)} m/s²`, `T = ${mmN(T)} N`, isFinite(tEnd) ? `Válido hasta t = ${mmN(tEnd, 3)} s` : ""].filter(Boolean),
+      curvas: [...mmBodyCurves(K, m2.id, st(m2, 1), ["y", "vy"]), ...mmBodyCurves(K, m1.id, st(m1, -1), ["y", "vy"])]
+    };
+  },
+
+  polea_movil(engine, ctx, K) {
+    const { pulley, load, effort } = ctx;
+    const g = K.g;
+    const M = pulley.mass + load.mass, m = effort.mass;
+    const aC = ((M - 2 * m) * g) / (M + 4 * m); // carga hacia abajo (+)
+    const T = m * (g + 2 * aC);
+    const fixed = engine.nodes.find((n) => n.type === "pulley" && n.isStatic);
+    const dE = fixed ? (aC >= 0 ? (effort.position.y - (fixed.position.y + fixed.radius + effort.radius + 8)) : Infinity) : Infinity;
+    const dL = aC >= 0 ? (K.floorY - load.radius - 2 - load.position.y) : Infinity;
+    const dist = Math.min(dE / 2, dL) / K.ppm; // el esfuerzo recorre el doble
+    const tEnd = Math.abs(aC) < 1e-9 || !isFinite(dist) ? Infinity : Math.sqrt((2 * Math.max(0, dist)) / Math.abs(aC));
+    const st = (b, acc) => {
+      const y0 = b.position.y / K.ppm, v0 = b.velocity.y / K.ppm;
+      return (t) => (t > tEnd + 1e-9 ? null : { x: b.position.x / K.ppm, y: y0 + v0 * t + 0.5 * acc * t * t, vx: 0, vy: v0 + acc * t });
+    };
+    return {
+      variables: [["a_c", "aceleración de la carga (hacia abajo)"], ["a_e", "aceleración del esfuerzo"], ["M", "carga + polea móvil"], ["m", "masa de esfuerzo"], ["T", "tensión de la cuerda"]],
+      hipotesis: ["Cuerda inextensible y sin masa.", "Poleas sin rozamiento; la fija sin masa y la móvil se suma a la carga.", "Tramos de cuerda verticales."],
+      ecuaciones: ["M·a_c = M·g − 2·T", "m·a_e = m·g − T", "Ligadura: a_e = −2·a_c"],
+      solucion: ["a_c = (M − 2m)·g / (M + 4m)", "T = m·(g + 2·a_c)", "v_e(t) = −2·a_c·t"],
+      valores: [`a_c = (${mmN(M)} − 2·${mmN(m)})·${mmN(g)} / (${mmN(M)} + 4·${mmN(m)}) = ${mmN(aC)} m/s²`, `a_e = ${mmN(-2 * aC)} m/s²,  T = ${mmN(T)} N`, isFinite(tEnd) ? `Válido hasta t = ${mmN(tEnd, 3)} s` : ""].filter(Boolean),
+      curvas: [...mmBodyCurves(K, effort.id, st(effort, -2 * aC), ["y", "vy"]), ...mmBodyCurves(K, load.id, st(load, aC), ["y", "vy"])]
+    };
+  },
+
+  pendulo_simple(engine, ctx, K) {
+    const { anchor, bob, rope } = ctx;
+    const g = K.g;
+    const L = (rope.length || anchor.position.dist(bob.position)) / K.ppm;
+    const th0 = Math.atan2(bob.position.x - anchor.position.x, bob.position.y - anchor.position.y);
+    const w0 = Math.sqrt(g / L);
+    const k = Math.sin(Math.abs(th0) / 2);
+    const Kk = mmEllipticK(k);
+    const T = (4 * Kk) / w0;
+    const sgn = th0 < 0 ? -1 : 1;
+    // Solución exacta (desde el reposo): θ(t) = 2·arcsen(k·sn(K − ω₀t, k))
+    const theta = (t) => sgn * 2 * Math.asin(Math.max(-1, Math.min(1, k * mmJacobi(Kk - w0 * t, k).sn)));
+    return {
+      variables: [["θ(t)", "ángulo con la vertical"], ["L", "longitud de la cuerda"], ["θ₀", "amplitud (se suelta en reposo)"], ["ω₀ = √(g/L)", "frecuencia angular para ángulos pequeños"]],
+      hipotesis: ["Masa puntual y cuerda inextensible sin masa, siempre tensa.", MM_NO_FRICTION, "Se suelta desde el reposo."],
+      ecuaciones: ["m·L·θ̈ = −m·g·senθ", "θ̈ + ω₀²·senθ = 0", "Ángulos pequeños: θ̈ + ω₀²·θ = 0"],
+      solucion: ["θ(t) = 2·arcsen(k·sn(K(k) − ω₀t, k)),  k = sen(θ₀/2)", "T = 4·K(k)/ω₀ ≈ 2π·√(L/g)·(1 + θ₀²/16)", "Ángulos pequeños: θ(t) ≈ θ₀·cos(ω₀t)"],
+      valores: [`L = ${mmN(L)} m,  θ₀ = ${mmN((th0 * 180) / Math.PI, 3)}°`, `ω₀ = ${mmN(w0)} rad/s,  k = ${mmN(k)}`, `T = ${mmN(T)} s  (T₀ = ${mmN((2 * Math.PI) / w0)} s)`],
+      curvas: [{ id: rope.id, key: "angle", f: (t) => (theta(t) * 180) / Math.PI }]
+    };
+  },
+
+  masa_resorte(engine, ctx, K) {
+    const { anchor, mass, spring } = ctx;
+    const g = K.g, k = spring.stiffness, m = mass.mass;
+    const w = Math.sqrt(k / m);
+    const yEq = anchor.position.y / K.ppm + spring.restLength / K.ppm + (m * g) / k;
+    const u0 = mass.position.y / K.ppm - yEq, v0 = mass.velocity.y / K.ppm;
+    const osc = mmOscillator(u0, v0, w);
+    const st = (t) => ({ x: mass.position.x / K.ppm, y: yEq + osc.u(t), vx: 0, vy: osc.v(t) });
+    const A = Math.hypot(u0, v0 / w);
+    return {
+      variables: [["y(t)", "posición medida desde el equilibrio"], ["k", "constante del resorte"], ["m", "masa"], ["ω = √(k/m)", "frecuencia angular"], ["A", "amplitud"]],
+      hipotesis: ["Resorte ideal sin masa (ley de Hooke).", MM_NO_FRICTION, "Movimiento sólo vertical."],
+      ecuaciones: ["m·ÿ = −k·(y + Δ) + m·g,  Δ = m·g/k", "ÿ + ω²·y = 0"],
+      solucion: ["y(t) = y₀·cos(ωt) + (v₀/ω)·sen(ωt) = A·cos(ωt + φ)", "T = 2π·√(m/k)", "E = ½·k·A² = constante"],
+      valores: [`ω = √(${mmN(k)}/${mmN(m)}) = ${mmN(w)} rad/s,  T = ${mmN((2 * Math.PI) / w)} s`, `Δ = m·g/k = ${mmN((m * g) / k)} m`, `y(t) = ${mmN(A)}·cos(${mmN(w)}·t${Math.abs(v0) > 1e-9 ? " + φ" : ""})  (m)`],
+      curvas: mmBodyCurves(K, mass.id, st, ["y", "vy"])
+    };
+  },
+
+  amortiguado(engine, ctx, K) {
+    const { anchor, mass, spring, damper } = ctx;
+    const g = K.g, k = spring.stiffness, m = mass.mass, c = damper.coefficient + (engine.defaultDamping || 0);
+    const w0 = Math.sqrt(k / m), gamma = c / (2 * m);
+    const yEq = anchor.position.y / K.ppm + spring.restLength / K.ppm + (m * g) / k;
+    const u0 = mass.position.y / K.ppm - yEq, v0 = mass.velocity.y / K.ppm;
+    const osc = mmOscillator(u0, v0, w0, gamma);
+    const st = (t) => ({ x: mass.position.x / K.ppm, y: yEq + osc.u(t), vx: 0, vy: osc.v(t) });
+    const regime = gamma < w0 - 1e-9 ? "subamortiguado" : gamma <= w0 + 1e-9 ? "crítico" : "sobreamortiguado";
+    return {
+      variables: [["y(t)", "posición medida desde el equilibrio"], ["c", "coeficiente de amortiguamiento"], ["γ = c/2m", "tasa de amortiguamiento"], ["ω₀ = √(k/m)", "frecuencia natural"], ["ω_d", "frecuencia amortiguada"]],
+      hipotesis: ["Resorte ideal (Hooke) y amortiguador viscoso: F = −c·v.", "Movimiento sólo vertical."],
+      ecuaciones: ["m·ÿ + c·ẏ + k·y = 0", "ÿ + 2γ·ẏ + ω₀²·y = 0"],
+      solucion: ["γ < ω₀: y(t) = e^(−γt)·(A·cos ω_d t + B·sen ω_d t),  ω_d = √(ω₀² − γ²)", "γ = ω₀: y(t) = (A + B·t)·e^(−γt)", "γ > ω₀: y(t) = C₁·e^(r₁t) + C₂·e^(r₂t),  r = −γ ± √(γ² − ω₀²)"],
+      valores: [`ω₀ = ${mmN(w0)} rad/s,  γ = ${mmN(c)}/(2·${mmN(m)}) = ${mmN(gamma)} s⁻¹  (${regime})`, gamma < w0 ? `ω_d = ${mmN(Math.sqrt(w0 * w0 - gamma * gamma))} rad/s,  T_d = ${mmN((2 * Math.PI) / Math.sqrt(w0 * w0 - gamma * gamma))} s` : `c_crítico = ${mmN(2 * Math.sqrt(k * m))} N·s/m`, `Amplitud ∝ e^(−${mmN(gamma)}·t)`],
+      curvas: mmBodyCurves(K, mass.id, st, ["y", "vy"])
+    };
+  },
+
+  pendulo_doble(engine, ctx, K) {
+    const tel = engine.calculateTelemetry();
+    const E0 = tel.totalEnergy;
+    return {
+      variables: [["θ₁, θ₂", "ángulos de cada varilla con la vertical"], ["L₁, L₂", "longitudes"], ["m₁, m₂", "masas"], ["E", "energía mecánica"]],
+      hipotesis: ["Varillas rígidas sin masa y masas puntuales.", MM_NO_FRICTION],
+      ecuaciones: ["(m₁+m₂)·L₁·θ̈₁ + m₂·L₂·θ̈₂·cos(θ₁−θ₂) + m₂·L₂·θ̇₂²·sen(θ₁−θ₂) + (m₁+m₂)·g·senθ₁ = 0", "L₂·θ̈₂ + L₁·θ̈₁·cos(θ₁−θ₂) − L₁·θ̇₁²·sen(θ₁−θ₂) + g·senθ₂ = 0"],
+      solucion: ["Sin solución analítica: el sistema es caótico y se integra numéricamente.", "E = E_k + E_p = constante", "Ángulos pequeños (L₁ = L₂ = L, m₁ = m₂): ω² = (g/L)·(2 ± √2)"],
+      valores: [`E = ${mmN(E0)} J (constante)`],
+      curvas: [{ id: "system", key: "em", f: () => E0 }]
+    };
+  },
+
+  masas_acopladas(engine, ctx, K) {
+    const { bodies, modes, eqPos, dir, coupling, orient } = ctx;
+    const taut = coupling === "ropes" && orient === "h";
+    if (!eqPos || !dir) return null;
+    const N = bodies.length;
+    // Desplazamientos iniciales a lo largo de la dirección del movimiento (desde el reposo)
+    const u0 = bodies.map((b, j) => (((b.position.x - eqPos[j][0]) * dir[0] + (b.position.y - eqPos[j][1]) * dir[1]) / K.ppm));
+    const cn = modes.vectors.map((v) => v.reduce((s, x, j) => s + x * u0[j], 0));
+    const u = (j, t) => modes.values.reduce((s, w, n) => s + cn[n] * modes.vectors[n][j] * Math.cos(w * t), 0);
+    const ud = (j, t) => modes.values.reduce((s, w, n) => s - cn[n] * modes.vectors[n][j] * w * Math.sin(w * t), 0);
+    const vertical = dir[1] !== 0;
+    const curvas = [];
+    bodies.forEach((b, j) => {
+      const ex = eqPos[j][0] / K.ppm, ey = eqPos[j][1] / K.ppm;
+      if (vertical) curvas.push(...mmBodyCurves(K, b.id, (t) => ({ x: ex, y: ey + dir[1] * u(j, t), vx: 0, vy: dir[1] * ud(j, t) }), ["y", "vy"]));
+      else curvas.push(...mmBodyCurves(K, b.id, (t) => ({ x: ex + u(j, t), y: 0, vx: ud(j, t), vy: 0 }), ["x", "vx"]));
+    });
+    const eq = taut
+      ? ["m·ÿⱼ = (T/a)·(yⱼ₊₁ − 2yⱼ + yⱼ₋₁),  y₀ = y_(N+1) = 0  (desplazamiento transversal)", "ωₙ = 2·√(T/(m·a))·sen(nπ / 2(N+1))"]
+      : coupling === "springs"
+      ? ["m·ẍⱼ = k·(xⱼ₊₁ − 2xⱼ + xⱼ₋₁),  x₀ = x_(N+1) = 0"]
+      : coupling === "ropes"
+        ? ["m·ẍⱼ = (Tⱼ/l)·(xⱼ₋₁ − xⱼ) − (Tⱼ₊₁/l)·(xⱼ − xⱼ₊₁),  Tⱼ = (N − j + 1)·m·g"]
+        : ["m·ẍⱼ = −(m·g/L)·xⱼ + k·(xⱼ₊₁ − 2xⱼ + xⱼ₋₁)  (los extremos tienen un solo vecino)"];
+    return {
+      variables: [["xⱼ(t)", "desplazamiento de la masa j desde su equilibrio"], ["N", "número de masas"], ["ωₙ", "frecuencia del modo n"], ["uₙ", "forma del modo n (vector propio)"], ["cₙ", "amplitud del modo n"]],
+      hipotesis: ["Oscilaciones pequeñas (ecuaciones lineales).", "Resortes ideales y cuerdas inextensibles sin masa.", MM_NO_FRICTION],
+      ecuaciones: [...eq, "Forma matricial: m·ẍ = −K·x  ⇒  K·uₙ = m·ωₙ²·uₙ"],
+      solucion: ["x(t) = Σₙ cₙ·uₙ·cos(ωₙ·t)  (desde el reposo)", "cₙ = uₙ·x(0)  (proyección sobre cada modo)"],
+      valores: [...(taut ? [`T = ${mmN(modes.T)} N,  a = ${mmN(modes.l)} m,  m = ${mmN(bodies[0].mass)} kg`] : []), `ω = ${modes.values.map((w) => mmN(w)).join(", ")} rad/s`, `c = ${cn.map((c) => mmN(Math.abs(c) < 1e-9 ? 0 : c, 3)).join(", ")} m`],
+      curvas
+    };
+  },
+
+  lissajous(engine, ctx, K) {
+    const { center, ball, spring } = ctx;
+    const m = ball.mass;
+    const wx = Math.sqrt(spring.kx / m), wy = Math.sqrt(spring.ky / m);
+    const ox = mmOscillator((ball.position.x - center.position.x) / K.ppm, ball.velocity.x / K.ppm, wx);
+    const oy = mmOscillator((ball.position.y - center.position.y) / K.ppm, ball.velocity.y / K.ppm, wy);
+    const cx = center.position.x / K.ppm, cy = center.position.y / K.ppm;
+    const st = (t) => ({ x: cx + ox.u(t), y: cy + oy.u(t), vx: ox.v(t), vy: oy.v(t) });
+    return {
+      variables: [["x(t), y(t)", "posición respecto al centro"], ["kₓ, k_y", "constantes del resorte en cada eje"], ["ωₓ, ω_y", "frecuencias angulares"], ["δ", "desfase"]],
+      hipotesis: ["Oscilador bidimensional con fuerzas independientes en cada eje.", MM_NO_FRICTION, "Sin gravedad."],
+      ecuaciones: ["m·ẍ = −kₓ·x", "m·ÿ = −k_y·y"],
+      solucion: ["x(t) = A·sen(ωₓt + δ),  ωₓ = √(kₓ/m)", "y(t) = B·sen(ω_y t),  ω_y = √(k_y/m)", "Figura cerrada si ωₓ/ω_y es racional"],
+      valores: [`ωₓ = ${mmN(wx)} rad/s,  ω_y = ${mmN(wy)} rad/s,  ωₓ/ω_y = ${mmN(wx / wy, 3)}`, `Tₓ = ${mmN((2 * Math.PI) / wx)} s,  T_y = ${mmN((2 * Math.PI) / wy)} s`],
+      curvas: mmBodyCurves(K, ball.id, st)
+    };
+  },
+
+  choques(engine, ctx, K) {
+    const { A, B } = ctx;
+    const mA = A.mass, mB = B.mass, e = engine.restitution;
+    const vA = A.velocity.x / K.ppm, vB = B.velocity.x / K.ppm;
+    const vA2 = (mA * vA + mB * vB - mB * e * (vA - vB)) / (mA + mB);
+    const vB2 = (mA * vA + mB * vB + mA * e * (vA - vB)) / (mA + mB);
+    const gap = (B.position.x - A.position.x - A.radius - B.radius) / K.ppm;
+    const tc = vA - vB > 1e-9 ? gap / (vA - vB) : Infinity;
+    const p = mA * vA + mB * vB;
+    const ek0 = 0.5 * mA * vA * vA + 0.5 * mB * vB * vB, ek1 = 0.5 * mA * vA2 * vA2 + 0.5 * mB * vB2 * vB2;
+    // En la hoja finita el modelo vale hasta que uno de los dos llega a una pared
+    let tWall = Infinity;
+    if (K.walls) {
+      const wallTime = (b, v0, v1) => {
+        const x0 = b.position.x / K.ppm, xc = x0 + v0 * Math.min(tc, 1e9);
+        const lim = (v) => (v > 0 ? (K.walls.x1 - b.radius) / K.ppm : (K.walls.x0 + b.radius) / K.ppm);
+        const before = Math.abs(v0) > 1e-9 ? (lim(v0) - x0) / v0 : Infinity;
+        if (before < tc) return before;
+        return isFinite(tc) && Math.abs(v1) > 1e-9 ? tc + (lim(v1) - xc) / v1 : Infinity;
+      };
+      tWall = Math.min(wallTime(A, vA, vA2), wallTime(B, vB, vB2));
+    }
+    const ok = (t) => t < tWall;
+    return {
+      variables: [["v_A, v_B", "velocidades antes del choque"], ["v'_A, v'_B", "velocidades después"], ["m_A, m_B", "masas"], ["e", "coeficiente de restitución"], ["p", "momento lineal total"]],
+      hipotesis: ["Choque frontal en una dimensión.", "Sin fuerzas externas horizontales (mesa de aire, μ = 0).", "El choque dura un instante."],
+      ecuaciones: ["m_A·v_A + m_B·v_B = m_A·v'_A + m_B·v'_B", "v'_B − v'_A = −e·(v_B − v_A)"],
+      solucion: ["v'_A = (m_A·v_A + m_B·v_B − m_B·e·(v_A − v_B)) / (m_A + m_B)", "v'_B = (m_A·v_A + m_B·v_B + m_A·e·(v_A − v_B)) / (m_A + m_B)", "ΔE_k = −½·(m_A·m_B/(m_A+m_B))·(1 − e²)·(v_A − v_B)²"],
+      valores: [`p = ${mmN(p)} kg·m/s (constante),  e = ${mmN(e)}`, `v'_A = ${mmN(vA2)} m/s,  v'_B = ${mmN(vB2)} m/s`, isFinite(tc) ? `Choque en t = ${mmN(tc, 3)} s;  E_k: ${mmN(ek0)} → ${mmN(ek1)} J` : "No chocan"],
+      curvas: [
+        { id: "system", key: "px", f: (t) => (ok(t) ? p : null) },
+        { id: "system", key: "ek", f: (t) => (ok(t) ? (t < tc ? ek0 : ek1) : null) },
+        { id: A.id, key: "vx", f: (t) => (ok(t) ? (t < tc ? vA : vA2) : null) },
+        { id: B.id, key: "vx", f: (t) => (ok(t) ? (t < tc ? vB : vB2) : null) }
+      ]
+    };
+  },
+
+  cuna_newton(engine, ctx, K) {
+    const E0 = engine.calculateTelemetry().totalEnergy;
+    const elastic = engine.restitution >= 0.999 && !(engine.defaultDamping > 0);
+    return {
+      variables: [["vᵢ", "velocidad de cada esfera"], ["m", "masa de cada esfera (iguales)"], ["e", "coeficiente de restitución"]],
+      hipotesis: ["Esferas iguales, alineadas y apenas separadas.", "Choques elásticos (e = 1) y sucesivos, de dos en dos.", "Péndulos ideales sin rozamiento."],
+      ecuaciones: ["Σ m·v antes = Σ m·v después", "Σ ½·m·v² antes = Σ ½·m·v² después"],
+      solucion: ["Choque de dos masas iguales con e = 1: v'₁ = v₂,  v'₂ = v₁ (intercambian velocidades)", "Sale la última esfera con la velocidad de la primera", "E_mecánica = constante"],
+      valores: [`E = ${mmN(E0)} J${elastic ? " (constante)" : ""},  e = ${mmN(engine.restitution)}`],
+      curvas: elastic ? [{ id: "system", key: "em", f: () => E0 }] : []
+    };
+  },
+
+  orbita(engine, ctx, K) {
+    const { star, planet } = ctx;
+    const mu = star.mu;
+    const sx = star.position.x / K.ppm, sy = star.position.y / K.ppm;
+    const kp = mmKepler([planet.position.x / K.ppm - sx, planet.position.y / K.ppm - sy], [planet.velocity.x / K.ppm, planet.velocity.y / K.ppm], mu);
+    const base = {
+      variables: [["r(t)", "posición del planeta respecto a la estrella"], ["GM", "parámetro gravitatorio de la estrella"], ["a", "semieje mayor"], ["e", "excentricidad"], ["T", "periodo"]],
+      hipotesis: ["La estrella es mucho más masiva y queda fija.", "Sólo actúa la gravedad de Newton (problema de dos cuerpos).", "Masas puntuales."],
+      ecuaciones: ["m·r̈ = −G·M·m·r / r³", "Se conservan E = ½·m·v² − G·M·m/r y L = m·r × v"],
+      solucion: ["Cónica: r(φ) = a·(1 − e²) / (1 + e·cos(φ − φ₀))", "T = 2π·√(a³/(G·M))", "Posición en el tiempo: ecuación de Kepler  M = E − e·senE"]
+    };
+    if (!kp) return { ...base, valores: [`GM = ${mmN(mu)} m³/s²`, "E ≥ 0: órbita abierta"], curvas: [] };
+    const st = (t) => { const s = kp.state(t); return { x: sx + s.x, y: sy + s.y, vx: s.vx, vy: s.vy }; };
+    return { ...base, valores: [`GM = ${mmN(mu)} m³/s²`, `a = ${mmN(kp.a)} m,  e = ${mmN(kp.e, 3)}`, `T = ${mmN(kp.T)} s`], curvas: mmBodyCurves(K, planet.id, st, undefined, planet.radius) };
+  },
+
+  arquimedes(engine, ctx, K) {
+    const rhoF = ctx.tank.density, g = K.g;
+    const valores = [`ρ_f = ${mmN(rhoF)} kg/m³`];
+    for (const b of ctx.balls) {
+      const R = b.radius / K.ppm;
+      const V = (4 / 3) * Math.PI * R ** 3;
+      const rho = b.mass / V;
+      valores.push(`${b.label}: ρ = ${mmN(rho)} kg/m³ → ${rho < rhoF ? `flota, V_sum/V = ${mmN(rho / rhoF, 3)}` : `se hunde, peso aparente = ${mmN((b.mass - rhoF * V) * g)} N`}`);
+    }
+    return {
+      variables: [["E", "empuje"], ["ρ_f", "densidad del fluido"], ["ρ", "densidad del cuerpo"], ["V_sum", "volumen sumergido"], ["V", "volumen del cuerpo"]],
+      hipotesis: ["Fluido en reposo, incompresible y de densidad uniforme.", "La presión crece con la profundidad: p = p₀ + ρ_f·g·h.", "Las esferas son rígidas."],
+      ecuaciones: ["E = ρ_f·V_sum·g", "m·ÿ = E − m·g  (más el rozamiento del fluido)"],
+      solucion: ["Equilibrio flotando: ρ_f·V_sum = m  ⇒  V_sum/V = ρ/ρ_f", "Si ρ > ρ_f se hunde: peso aparente = (m − ρ_f·V)·g"],
+      valores,
+      curvas: []
+    };
+  },
+
+  coulomb(engine, ctx, K) {
+    const { anchor, left, right } = ctx;
+    const g = K.g, L = ctx.L / K.ppm, m = right.mass;
+    const th = solveChargedPendulum(L, m, g, left.charge, right.charge);
+    const d = 2 * L * Math.sin(th);
+    const F = (K_COULOMB * left.charge * 1e-6 * right.charge * 1e-6) / (d * d);
+    const xEq = anchor.position.x + L * Math.sin(th) * K.ppm;
+    return {
+      variables: [["θ", "ángulo de cada hilo con la vertical"], ["d", "distancia entre las cargas"], ["q₁, q₂", "cargas"], ["m", "masa de cada esfera"], ["T", "tensión del hilo"]],
+      hipotesis: ["Cargas puntuales y hilos inextensibles sin masa.", "Equilibrio estático (el amortiguamiento frena la oscilación).", "Ley de Coulomb en el vacío."],
+      ecuaciones: ["T·senθ = k·q₁·q₂ / d²", "T·cosθ = m·g", "d = 2·L·senθ"],
+      solucion: ["tanθ·(2L·senθ)² = k·q₁·q₂ / (m·g)  (se resuelve numéricamente)", "Ángulos pequeños: θ ≈ (k·q₁·q₂ / (4·m·g·L²))^(1/3)"],
+      valores: [`θ = ${mmN((th * 180) / Math.PI, 3)}°,  d = ${mmN(d)} m`, `F = ${mmN(F)} N,  T = ${mmN((m * g) / Math.cos(th))} N`],
+      curvas: [{ id: right.id, key: "x", f: () => K.X(xEq) }]
+    };
+  },
+
+  lineas_campo(engine, ctx, K) {
+    const { qp, qn, test } = ctx;
+    const V = (x, y) => [qp, qn].reduce((s, q) => s + (K_COULOMB * q.charge * 1e-6) / Math.max(1e-6, Math.hypot(x - q.position.x, y - q.position.y) / K.ppm), 0);
+    const V0 = V(test.position.x, test.position.y);
+    return {
+      variables: [["E(r)", "campo eléctrico"], ["V(r)", "potencial"], ["Qᵢ", "cargas fuente (fijas)"], ["q, m", "carga y masa de prueba"]],
+      hipotesis: ["Cargas fuente puntuales y fijas.", "Electrostática: la carga de prueba no altera el campo.", "Sin gravedad ni rozamiento."],
+      ecuaciones: ["E(r) = Σ k·Qᵢ·(r − rᵢ) / |r − rᵢ|³", "V(r) = Σ k·Qᵢ / |r − rᵢ|", "m·r̈ = q·E(r)"],
+      solucion: ["Sin solución cerrada: se integra numéricamente.", "Se conserva ½·m·v² + q·V(r)  ⇒  v(r) = √(v₀² + 2q·(V₀ − V(r))/m)"],
+      valores: [`Q = ${mmN(qp.charge)} μC, ${mmN(qn.charge)} μC;  q = ${mmN(test.charge)} μC`, `V₀ = ${mmN(V0)} V`],
+      curvas: []
+    };
+  },
+
+  capacitancia(engine, ctx) {
+    const c = ctx.cap;
+    const A = c.areaMM2 * 1e-6, d = c.gapMM * 1e-3;
+    const C0 = (8.854e-12 * A) / d;
+    return {
+      variables: [["C", "capacidad"], ["A", "área de las placas"], ["d", "separación"], ["κ", "constante dieléctrica"], ["ε₀", "permitividad del vacío"]],
+      hipotesis: ["Placas planas y paralelas con d mucho menor que su tamaño.", "Campo uniforme entre las placas, sin efectos de borde.", "Dieléctrico lineal que llena el hueco."],
+      ecuaciones: ["Gauss: E = σ/(κ·ε₀),  σ = Q/A", "V = E·d", "C = Q/V"],
+      solucion: ["C = κ·ε₀·A / d", "C ∝ A,  C ∝ 1/d"],
+      valores: [`A = ${mmN(A)} m²,  d = ${mmN(d)} m`, `C (aire) = ${mmN(C0 * 1e12)} pF`],
+      curvas: []
+    };
+  },
+
+  deflexion_electrica(engine, ctx, K) {
+    const { field, p } = ctx;
+    const q = p.charge * 1e-6, qm = q / p.mass;
+    const E = [field.magnitude * field.dir.x, field.magnitude * field.dir.y];
+    const box = { x0: field.x / K.ppm, x1: (field.x + field.width) / K.ppm, y0: field.y / K.ppm, y1: (field.y + field.height) / K.ppm };
+    const st = mmFieldPath([p.position.x / K.ppm, p.position.y / K.ppm], [p.velocity.x / K.ppm, p.velocity.y / K.ppm], qm, E, 0, box);
+    const L = field.width / K.ppm, v0 = p.velocity.mag() / K.ppm, a = qm * field.magnitude;
+    return {
+      variables: [["x(t), y(t)", "posición de la partícula"], ["v₀", "velocidad de entrada"], ["E", "campo entre las placas"], ["q, m", "carga y masa"], ["L", "longitud de las placas"]],
+      hipotesis: ["Campo uniforme sólo entre las placas.", "Sin gravedad.", "Velocidades no relativistas."],
+      ecuaciones: ["m·ẍ = 0", "m·ÿ = q·E  (entre las placas)"],
+      solucion: ["x(t) = x₀ + v₀·t", "y(t) = y_entrada + ½·(qE/m)·(t − t_entrada)²", "Δy = q·E·L² / (2·m·v₀²);  fuera, línea recta"],
+      valores: [`a = qE/m = ${mmN(a)} m/s²`, `t_placas = L/v₀ = ${mmN(L / v0)} s`, `Δy = ${mmN((a * L * L) / (2 * v0 * v0))} m`],
+      curvas: mmBodyCurves(K, p.id, st, undefined, p.radius)
+    };
+  },
+
+  ciclotron(engine, ctx, K) {
+    const { field, p } = ctx;
+    const q = p.charge * 1e-6, qm = q / p.mass;
+    const box = { x0: field.x / K.ppm, x1: (field.x + field.width) / K.ppm, y0: field.y / K.ppm, y1: (field.y + field.height) / K.ppm };
+    const st = mmFieldPath([p.position.x / K.ppm, p.position.y / K.ppm], [p.velocity.x / K.ppm, p.velocity.y / K.ppm], qm, [0, 0], field.bz, box);
+    const v = p.velocity.mag() / K.ppm, w = Math.abs(qm * field.bz);
+    return {
+      variables: [["v(t)", "velocidad (gira, con módulo constante)"], ["B", "campo magnético perpendicular"], ["q, m", "carga y masa"], ["r", "radio de la órbita"], ["ω", "frecuencia de ciclotrón"]],
+      hipotesis: ["Campo B uniforme y perpendicular al plano.", "Sin gravedad ni rozamiento.", "Velocidades no relativistas."],
+      ecuaciones: ["m·dv/dt = q·v × B", "m·v̇ₓ = q·B·v_y,   m·v̇_y = −q·B·vₓ"],
+      solucion: ["vₓ(t) = v₀·cos(ωt),  v_y(t) = ∓v₀·sen(ωt),  ω = |q|·B/m", "Movimiento circular uniforme: r = m·v/(|q|·B)", "T = 2π·m/(|q|·B), independiente de v"],
+      valores: [`ω = ${mmN(w)} rad/s,  T = ${mmN((2 * Math.PI) / w)} s`, `r = ${mmN(v / w)} m`],
+      curvas: mmBodyCurves(K, p.id, st, undefined, p.radius)
+    };
+  },
+
+  selector_velocidades(engine, ctx, K) {
+    const { ef, bf, p } = ctx;
+    const q = p.charge * 1e-6, qm = q / p.mass;
+    const E = [ef.magnitude * ef.dir.x, ef.magnitude * ef.dir.y];
+    const box = { x0: ef.x / K.ppm, x1: (ef.x + ef.width) / K.ppm, y0: ef.y / K.ppm, y1: (ef.y + ef.height) / K.ppm };
+    const st = mmFieldPath([p.position.x / K.ppm, p.position.y / K.ppm], [p.velocity.x / K.ppm, p.velocity.y / K.ppm], qm, E, bf.bz, box);
+    const v = p.velocity.mag() / K.ppm;
+    return {
+      variables: [["v", "velocidad de la partícula"], ["E", "campo eléctrico"], ["B", "campo magnético"], ["q, m", "carga y masa"]],
+      hipotesis: ["Campos E y B uniformes y cruzados, en la misma región.", "Sin gravedad.", "Velocidades no relativistas."],
+      ecuaciones: ["m·dv/dt = q·(E + v × B)"],
+      solucion: ["Con v = E/B la fuerza neta es cero y pasa sin desviarse", "En general: deriva v_d = E/B más un giro de frecuencia ω = |q|·B/m (cicloide)"],
+      valores: [`E/B = ${mmN(ef.magnitude / Math.abs(bf.bz))} m/s,  v₀ = ${mmN(v)} m/s`, `ω = ${mmN(Math.abs(qm * bf.bz))} rad/s`],
+      curvas: mmBodyCurves(K, p.id, st, ["y", "vy"], p.radius)
+    };
+  },
+
+  cuerda_tensa(engine, ctx, K) {
+    const s = ctx.s;
+    const L = s.length / K.ppm, v = s.speed;
+    return {
+      variables: [["y(x, t)", "desplazamiento transversal de la cuerda"], ["T", "tensión"], ["μ", "densidad lineal"], ["v = √(T/μ)", "rapidez de las ondas"], ["L", "longitud"]],
+      hipotesis: ["Cuerda flexible con tensión uniforme.", "Desplazamientos pequeños (ecuación lineal).", "Sin rozamiento."],
+      ecuaciones: ["∂²y/∂t² = v²·∂²y/∂x²", "v = √(T/μ)"],
+      solucion: ["d'Alembert: y(x, t) = f(x − v·t) + g(x + v·t)", "Extremos fijos: y = 2A·sen(kₙx)·cos(ωₙt),  kₙ = nπ/L", "fₙ = n·v/(2L),  λₙ = 2L/n"],
+      valores: [`T = ${mmN(s.tension)} N,  μ = ${mmN(s.mu)} kg/m  ⇒  v = ${mmN(v)} m/s`, `L = ${mmN(L)} m,  f₁ = ${mmN(v / (2 * L))} Hz`, `f = ${mmN(s.frequency)} Hz  ⇒  λ = ${mmN(v / s.frequency)} m`],
+      curvas: []
+    };
+  },
+
+  cubeta_ondas(engine, ctx) {
+    const t = ctx.tank;
+    return {
+      variables: [["h(x, y, t)", "altura de la superficie"], ["c", "rapidez de las ondas"], ["f", "frecuencia de las fuentes"], ["λ = c/f", "longitud de onda"], ["Δr", "diferencia de caminos"]],
+      hipotesis: ["Ondas lineales: se superponen sumando.", "Medio uniforme (c constante).", "Fuentes puntuales en fase."],
+      ecuaciones: ["∂²h/∂t² = c²·∇²h"],
+      solucion: ["h = Σᵢ (A/√rᵢ)·sen(k·rᵢ − ωt),  k = 2π/λ", "Constructiva: Δr = m·λ;  destructiva: Δr = (m + ½)·λ", "Dos fuentes a distancia d: d·senθₘ = m·λ"],
+      valores: [`c = ${mmN(t.speed)} m/s,  f = ${mmN(t.frequency)} Hz`, `λ = ${mmN(t.wavelength)} m`],
+      curvas: []
+    };
+  }
+};
+
+/** Modelo del experimento cargado (null si no tiene) */
+function labModel(engine, id, ctx) {
+  const fn = LAB_MODELS[id];
+  if (!fn || !ctx) return null;
+  try {
+    return fn(engine, ctx, mmKit(engine));
+  } catch (err) {
+    return null;
+  }
+}
 
 
 /* ==========================================================================
@@ -20365,6 +21474,266 @@ const CIRCUIT_EXPERIMENTS = [
 
 
 /* ==========================================================================
+   FILE: js/circuit_models.js
+   ========================================================================== */
+/**
+ * ============================================================================
+ * circuit_models.js — Modelo matemático de los experimentos de «Circuitos» (FEATURES.mathModels)
+ *
+ * Cada entrada recibe el espacio de circuitos (ws) y devuelve, como en js/models.js:
+ *   variables, hipotesis, ecuaciones, solucion, valores
+ *   curvas  [{ x, y, f(x), sweep }]: la solución del modelo para la gráfica de «Datos» con esos ejes
+ *           (claves «nombre.magnitud» o «t»), con el resto de valores del circuito tal como están. sweep
+ *           es el parámetro que se varía al comprobar la curva (tests/models_validation.mjs).
+ * La guía muestra el modelo y la gráfica de «Datos» dibuja la curva discontinua. Se quita con
+ * FEATURES.mathModels = false (y node build.js).
+ * ============================================================================
+ */
+
+/** Número con 4 cifras significativas */
+function cmN(v, sig = 4) {
+  if (typeof v !== "number" || !isFinite(v)) return "—";
+  if (Math.abs(v) < 1e-12) return "0";
+  return String(+v.toPrecision(sig));
+}
+
+const CM_IDEAL = "Cables sin resistencia; medidores ideales (amperímetro sin resistencia, voltímetro de resistencia infinita).";
+
+const CIRCUIT_MODELS = {
+  ohm(ws) {
+    const e = ws.byName("ε1"), R = ws.byName("R1");
+    if (!e || !R) return null;
+    const r = e.r || 0;
+    const Rv = (x = R.R) => actualR({ ...R, R: x }, ws.real);
+    const I = e.emf / (Rv() + r);
+    return {
+      variables: [["V", "voltaje en la resistencia"], ["I", "corriente"], ["R", "resistencia"], ["ε, r", "fem y resistencia interna de la pila"], ["P", "potencia disipada"]],
+      hipotesis: ["Resistencia óhmica: R no depende de V ni de I.", CM_IDEAL],
+      ecuaciones: ["V = I·R  (ley de Ohm)", "ε = I·(R + r)  (malla)"],
+      solucion: ["I = ε / (R + r)", "V = ε·R / (R + r)", "P = I²·R"],
+      valores: [`I = ${cmN(e.emf)} / (${cmN(Rv())} + ${cmN(r)}) = ${cmN(I)} A`, `V = ${cmN(I * Rv())} V,  P = ${cmN(I * I * Rv())} W`],
+      curvas: [
+        { x: "A1.I", y: "V1.V", f: (i) => i * Rv(), sweep: "ε1.emf" },
+        { x: "ε1.emf", y: "A1.I", f: (v) => v / (Rv() + r), sweep: "ε1.emf" },
+        { x: "ε1.emf", y: "V1.V", f: (v) => (v * Rv()) / (Rv() + r), sweep: "ε1.emf" }
+      ]
+    };
+  },
+
+  divisor_tension(ws) {
+    const e = ws.byName("ε1"), R1 = ws.byName("R1"), R2 = ws.byName("R2");
+    if (!e || !R1 || !R2) return null;
+    const a = (x = R1.R) => actualR({ ...R1, R: x }, ws.real), b = (x = R2.R) => actualR({ ...R2, R: x }, ws.real);
+    const r = e.r || 0;
+    const I = e.emf / (a() + b() + r);
+    return {
+      variables: [["V₁, V₂", "voltajes en R₁ y R₂"], ["ε", "fem de la pila"], ["R₁, R₂", "resistencias en serie"], ["I", "corriente común"]],
+      hipotesis: ["Resistencias óhmicas en serie: la misma corriente por las dos.", CM_IDEAL],
+      ecuaciones: ["ε = I·(R₁ + R₂)", "V₁ = I·R₁,  V₂ = I·R₂"],
+      solucion: ["V₂ = ε·R₂ / (R₁ + R₂)", "V₁ = ε·R₁ / (R₁ + R₂)", "V₁ + V₂ = ε"],
+      valores: [`I = ${cmN(I)} A`, `V₁ = ${cmN(I * a())} V,  V₂ = ${cmN(I * b())} V`],
+      curvas: [
+        { x: "R2.R", y: "V2.V", f: (x) => (e.emf * b(x)) / (a() + b(x) + r), sweep: "R2.R" },
+        { x: "R2.R", y: "V1.V", f: (x) => (e.emf * a()) / (a() + b(x) + r), sweep: "R2.R" }
+      ]
+    };
+  },
+
+  serie_paralelo(ws) {
+    const e1 = ws.byName("ε1"), e2 = ws.byName("ε2"), L1 = ws.byName("L1"), L2 = ws.byName("L2"), L3 = ws.byName("L3"), L4 = ws.byName("L4");
+    if (!e1 || !e2 || !L1 || !L2 || !L3 || !L4) return null;
+    const r1 = e1.r || 0, r2 = e2.r || 0;
+    const Is = (R1 = L1.R) => e1.emf / (R1 + L2.R + r1);
+    const Rp = (L3.R * L4.R) / (L3.R + L4.R);
+    const Vp = (e2.emf * Rp) / (Rp + r2);
+    return {
+      variables: [["R_eq", "resistencia equivalente"], ["I", "corriente de cada rama"], ["P", "potencia de cada bombilla (su brillo)"]],
+      hipotesis: ["Bombillas con resistencia constante.", CM_IDEAL],
+      ecuaciones: ["Serie: R_eq = R₁ + R₂", "Paralelo: 1/R_eq = 1/R₃ + 1/R₄", "P = I²·R = V²/R"],
+      solucion: ["Serie: I = ε/(R₁ + R₂),  P₁ = ε²·R₁/(R₁ + R₂)²", "Paralelo: cada bombilla con V = ε,  P₃ = ε²/R₃"],
+      valores: [`Serie: I = ${cmN(Is())} A,  P₁ = ${cmN(Is() ** 2 * L1.R)} W,  P₂ = ${cmN(Is() ** 2 * L2.R)} W`, `Paralelo: R_eq = ${cmN(Rp)} Ω,  P₃ = ${cmN((Vp * Vp) / L3.R)} W,  P₄ = ${cmN((Vp * Vp) / L4.R)} W`],
+      curvas: [
+        { x: "L1.R", y: "L1.P", f: (x) => Is(x) ** 2 * x, sweep: "L1.R" },
+        { x: "L1.R", y: "L2.P", f: (x) => Is(x) ** 2 * L2.R, sweep: "L1.R" },
+        { x: "L1.R", y: "L3.P", f: () => (Vp * Vp) / L3.R, sweep: "L1.R" }
+      ]
+    };
+  },
+
+  kirchhoff(ws) {
+    const e1 = ws.byName("ε1"), e2 = ws.byName("ε2"), R1 = ws.byName("R1"), R2 = ws.byName("R2"), R3 = ws.byName("R3");
+    if (!e1 || !e2 || !R1 || !R2 || !R3) return null;
+    const ar = (el) => actualR(el, ws.real);
+    const a = ar(R1) + (e1.r || 0) + ar(R3), b = ar(R3), d = ar(R2) + (e2.r || 0) + ar(R3);
+    const det = a * d - b * b;
+    const I1 = (E2) => (e1.emf * d - b * E2) / det, I2 = (E2) => (a * E2 - b * e1.emf) / det;
+    return {
+      variables: [["I₁, I₂, I₃", "corrientes de cada rama"], ["ε₁, ε₂", "fem de las pilas"], ["R₁, R₂, R₃", "resistencias"]],
+      hipotesis: ["Resistencias óhmicas.", CM_IDEAL, "Se supone un sentido para cada corriente: si sale negativa, circula al revés."],
+      ecuaciones: ["Nodo: I₃ = I₁ + I₂", "Malla 1: ε₁ = I₁·R₁ + I₃·R₃", "Malla 2: ε₂ = I₂·R₂ + I₃·R₃"],
+      solucion: ["I₁ = (ε₁·(R₂ + R₃) − ε₂·R₃) / D", "I₂ = (ε₂·(R₁ + R₃) − ε₁·R₃) / D", "D = R₁R₂ + R₁R₃ + R₂R₃"],
+      valores: [`D = ${cmN(det)} Ω²`, `I₁ = ${cmN(I1(e2.emf))} A,  I₂ = ${cmN(I2(e2.emf))} A,  I₃ = ${cmN(I1(e2.emf) + I2(e2.emf))} A`],
+      curvas: [
+        { x: "ε2.emf", y: "A1.I", f: I1, sweep: "ε2.emf" },
+        { x: "ε2.emf", y: "A2.I", f: I2, sweep: "ε2.emf" },
+        { x: "ε2.emf", y: "A3.I", f: (E2) => I1(E2) + I2(E2), sweep: "ε2.emf" }
+      ]
+    };
+  },
+
+  resistencia_interna(ws) {
+    const e = ws.byName("ε1"), R = ws.byName("R1");
+    if (!e || !R) return null;
+    const r = e.r || 0;
+    const Rv = (x = R.R) => actualR({ ...R, R: x }, ws.real);
+    const I = e.emf / (Rv() + r);
+    return {
+      variables: [["V", "voltaje entre los bornes de la pila"], ["I", "corriente"], ["ε", "fem"], ["r", "resistencia interna"], ["R", "resistencia de carga"]],
+      hipotesis: ["Pila real = fem ideal ε en serie con r constante.", CM_IDEAL],
+      ecuaciones: ["V = ε − I·r", "V = I·R"],
+      solucion: ["I = ε / (R + r)", "V = ε·R / (R + r)", "P_R = ε²·R / (R + r)²,  máxima con R = r: P_máx = ε²/(4r)"],
+      valores: [`I = ${cmN(I)} A,  V = ${cmN(e.emf - I * r)} V`, `P_R = ${cmN(I * I * Rv())} W,  P_máx = ${r > 0 ? cmN((e.emf * e.emf) / (4 * r)) : "—"} W`],
+      curvas: [
+        { x: "A1.I", y: "V1.V", f: (i) => e.emf - i * r, sweep: "R1.R" },
+        { x: "R1.R", y: "A1.I", f: (x) => e.emf / (Rv(x) + r), sweep: "R1.R" },
+        { x: "R1.R", y: "V1.V", f: (x) => (e.emf * Rv(x)) / (Rv(x) + r), sweep: "R1.R" },
+        { x: "R1.R", y: "R1.P", f: (x) => (e.emf * e.emf * Rv(x)) / (Rv(x) + r) ** 2, sweep: "R1.R" }
+      ]
+    };
+  },
+
+  diodo_led(ws) {
+    const e = ws.byName("ε1"), R = ws.byName("R1"), L = ws.byName("LED1");
+    if (!e || !R || !L) return null;
+    const Vf = LED_VF[L.color] || LED_VF.red;
+    const Rt = actualR(R, ws.real) + (e.r || 0);
+    const I = (E) => Math.max(0, (E - Vf) / Rt);
+    return {
+      variables: [["I", "corriente por el LED"], ["V_f", "caída en directa del LED"], ["ε", "fem"], ["R", "resistencia limitadora"]],
+      hipotesis: ["LED ideal: no conduce hasta V_f y luego mantiene V_f fija.", CM_IDEAL],
+      ecuaciones: ["ε = I·R + V_LED", "V_LED = V_f si conduce;  I = 0 si ε < V_f"],
+      solucion: ["I = (ε − V_f) / R  si ε > V_f;  si no, I = 0", "V_LED = V_f (conduce) o ε (no conduce)", "P_LED = V_f·I"],
+      valores: [`V_f = ${cmN(Vf)} V,  R = ${cmN(Rt)} Ω`, `I = ${cmN(I(e.emf))} A,  P_LED = ${cmN(Vf * I(e.emf))} W`],
+      curvas: [
+        { x: "ε1.emf", y: "A1.I", f: I, sweep: "ε1.emf" },
+        { x: "ε1.emf", y: "V1.V", f: (E) => (E > Vf ? Vf : E), sweep: "ε1.emf" },
+        { x: "ε1.emf", y: "LED1.P", f: (E) => Vf * I(E), sweep: "ε1.emf" }
+      ]
+    };
+  },
+
+  carga_condensador(ws) {
+    const e = ws.byName("ε1"), R = ws.byName("R1"), C = ws.byName("C1"), S = ws.byName("S1");
+    if (!e || !R || !C || !S) return null;
+    const Rt = actualR(R, ws.real) + (e.r || 0);
+    const tau = Rt * C.C;
+    const V0 = +C._v0 || 0;
+    const closed = !!S.closed;
+    const Vc = (t) => (closed ? e.emf + (V0 - e.emf) * Math.exp(-t / tau) : V0);
+    const I = (t) => (closed ? ((e.emf - V0) / Rt) * Math.exp(-t / tau) : 0);
+    return {
+      variables: [["V_C(t)", "voltaje del condensador"], ["I(t)", "corriente"], ["Q = C·V_C", "carga eléctrica"], ["τ = R·C", "constante de tiempo"], ["V₀", "voltaje al cerrar el interruptor"]],
+      hipotesis: ["Condensador ideal (sin pérdidas) y resistencia óhmica.", CM_IDEAL, "El tiempo t se cuenta desde el último cambio (cerrar S1)."],
+      ecuaciones: ["ε = I·R + V_C", "I = C·dV_C/dt  ⇒  R·C·dV_C/dt + V_C = ε"],
+      solucion: ["V_C(t) = ε + (V₀ − ε)·e^(−t/τ)", "I(t) = ((ε − V₀)/R)·e^(−t/τ)", "Q(t) = C·V_C(t);  tras 5τ queda cargado"],
+      valores: [`τ = ${cmN(Rt)} Ω · ${cmN(C.C)} F = ${cmN(tau)} s`, closed ? `V_C(t) = ${cmN(e.emf)} + (${cmN(V0)} − ${cmN(e.emf)})·e^(−t/${cmN(tau)})  (V)` : `S1 abierto: V_C = ${cmN(V0)} V (se mantiene)`],
+      curvas: [
+        { x: "t", y: "C1.V", f: Vc },
+        { x: "t", y: "V1.V", f: Vc },
+        { x: "t", y: "A1.I", f: I },
+        { x: "t", y: "C1.Q", f: (t) => C.C * Vc(t) }
+      ]
+    };
+  },
+
+  multimetro(ws) {
+    const e = ws.byName("ε1"), R1 = ws.byName("R1"), R2 = ws.byName("R2");
+    if (!e || !R1 || !R2) return null;
+    const a = actualR(R1, ws.real), b = actualR(R2, ws.real);
+    const I = e.emf / (a + b + (e.r || 0));
+    return {
+      variables: [["V₁, V₂", "voltajes en R₁ y R₂"], ["I", "corriente común"], ["ε", "fem"]],
+      hipotesis: ["Resistencias óhmicas en serie.", "El voltímetro se pone en paralelo y el amperímetro en serie; ideales, no cambian el circuito."],
+      ecuaciones: ["I = ε / (R₁ + R₂)", "V = I·R en cada resistencia"],
+      solucion: ["V₂ = R₂·I  (recta que pasa por el origen)", "V₁ = R₁·I,  V₁ + V₂ = ε"],
+      valores: [`I = ${cmN(I * 1000)} mA`, `V₁ = ${cmN(I * a)} V,  V₂ = ${cmN(I * b)} V`],
+      curvas: [
+        { x: "R2.I", y: "R2.V", f: (i) => i * b, sweep: "ε1.emf" },
+        { x: "R2.I", y: "R1.V", f: (i) => i * a, sweep: "ε1.emf" }
+      ]
+    };
+  },
+
+  efecto_carga(ws) {
+    const e = ws.byName("ε1"), R1 = ws.byName("R1"), R2 = ws.byName("R2");
+    if (!e || !R1 || !R2) return null;
+    const Rv = ws.real ? R_VOLTMETER_REAL : 1e9;
+    const a = actualR(R1, ws.real);
+    const b = (x = R2.R) => actualR({ ...R2, R: x }, ws.real);
+    const loaded = (x) => { const p = (b(x) * Rv) / (b(x) + Rv); return (e.emf * p) / (a + p); };
+    return {
+      variables: [["V", "voltaje en R₂"], ["R_V", "resistencia del voltímetro"], ["R₂'", "R₂ en paralelo con el voltímetro"]],
+      hipotesis: ["El voltímetro es una resistencia R_V en paralelo con lo que mide.", "Resistencias óhmicas; pila ideal."],
+      ecuaciones: ["R₂' = R₂·R_V / (R₂ + R_V)", "V = ε·R₂' / (R₁ + R₂')"],
+      solucion: ["Sin voltímetro: V = ε·R₂ / (R₁ + R₂)", "Con R_V ≫ R₂ el error es despreciable;  error ≈ R₁R₂ / ((R₁ + R₂)·R_V)"],
+      valores: [`R_V = ${cmN(Rv)} Ω`, `V ideal = ${cmN((e.emf * b()) / (a + b()))} V,  V medido = ${cmN(loaded())} V`],
+      curvas: [{ x: "R2.R", y: "V1.V", f: loaded, sweep: "R2.R" }]
+    };
+  },
+
+  fuente_laboratorio(ws) {
+    const F = ws.byName("F1"), R = ws.byName("R1");
+    if (!F || !R) return null;
+    const { Vset, Ilim } = psuLimits(F);
+    const Rv = (x = R.R) => actualR({ ...R, R: x }, ws.real);
+    const V = (x) => Math.min(Vset, Ilim * Rv(x));
+    return {
+      variables: [["V_set", "voltaje fijado"], ["I_lím", "límite de corriente"], ["R", "carga"], ["V, I", "salida de la fuente"]],
+      hipotesis: ["Fuente ideal con dos modos: voltaje constante (CV) o corriente constante (CC).", "Resistencia óhmica; el fusible sano no tiene resistencia."],
+      ecuaciones: ["CV: V = V_set,  I = V_set/R  (si V_set/R < I_lím)", "CC: I = I_lím,  V = I_lím·R"],
+      solucion: ["V = mín(V_set, I_lím·R)", "I = mín(V_set/R, I_lím)", "Cambia de modo en R = V_set / I_lím"],
+      valores: [`V_set = ${cmN(Vset)} V,  I_lím = ${cmN(Ilim)} A`, `R_cambio = ${cmN(Vset / Ilim)} Ω;  ahora ${V() >= Vset - 1e-9 ? "CV" : "CC"}: V = ${cmN(V())} V`],
+      curvas: [
+        { x: "R1.R", y: "V1.V", f: V, sweep: "R1.R" },
+        { x: "R1.R", y: "A1.I", f: (x) => V(x) / Rv(x), sweep: "R1.R" }
+      ]
+    };
+  },
+
+  protoboard(ws) {
+    const F = ws.byName("F1"), R = ws.byName("R1"), L = ws.byName("LED1");
+    if (!F || !R || !L) return null;
+    const { Vset, Ilim } = psuLimits(F);
+    const Vf = LED_VF[L.color] || LED_VF.red;
+    const Rv = (x = R.R) => actualR({ ...R, R: x }, ws.real);
+    const I = (x) => (Vset > Vf ? Math.min(Ilim, (Vset - Vf) / Rv(x)) : 0);
+    return {
+      variables: [["I", "corriente por el LED"], ["V_f", "caída del LED"], ["R", "resistencia limitadora"], ["V", "voltaje de la fuente"]],
+      hipotesis: ["La protoboard une por dentro los agujeros de cada lámina (sin resistencia).", "LED ideal con V_f fija; fuente con límite de corriente."],
+      ecuaciones: ["V = I·R + V_f", "I ≤ I_lím"],
+      solucion: ["I = (V − V_f) / R  (si no llega a I_lím)", "R mínima para I_máx: R = (V − V_f) / I_máx"],
+      valores: [`V = ${cmN(Vset)} V,  V_f = ${cmN(Vf)} V`, `I = ${cmN(I() * 1000)} mA`],
+      curvas: [
+        { x: "R1.R", y: "LED1.I", f: I, sweep: "R1.R" },
+        { x: "R1.R", y: "LED1.V", f: (x) => (I(x) > 0 ? Vf : 0), sweep: "R1.R" }
+      ]
+    };
+  }
+};
+
+/** Modelo del experimento de circuitos cargado (null si no tiene) */
+function circuitModel(ws, id) {
+  const fn = CIRCUIT_MODELS[id];
+  if (!fn) return null;
+  try {
+    return fn(ws);
+  } catch (err) {
+    return null;
+  }
+}
+
+
+/* ==========================================================================
    FILE: js/circuit_data.js
    ========================================================================== */
 /**
@@ -20705,6 +22074,24 @@ class CircuitData {
     let x0 = Math.min(...all.map((p) => p.x), 0), x1 = Math.max(...all.map((p) => p.x), 0);
     let y0 = Math.min(...all.map((p) => p.y), 0), y1 = Math.max(...all.map((p) => p.y), 0);
     if (!all.length) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
+    // Solución del modelo matemático para estos ejes (FEATURES.mathModels): cubre lo medido y un 25 % más
+    const model = this.ws.mathModel ? this.ws.mathModel() : null;
+    const curve = model && model.curvas ? model.curvas.find((c) => c.x === X && c.y === Y) : null;
+    let theory = null;
+    if (curve && all.length) {
+      const xs = all.map((p) => p.x);
+      let xa = X === "t" ? 0 : Math.min(...xs), xb = Math.max(...xs);
+      if (xb - xa < 1e-12) { xa = X === "t" ? 0 : xb * 0.5; xb = xb > 0 ? xb * 1.5 : xb + 1; }
+      xb += 0.25 * (xb - xa);
+      theory = [];
+      for (let i = 0; i <= 160; i++) {
+        const x = xa + ((xb - xa) * i) / 160;
+        let y = null;
+        try { y = curve.f(x); } catch (e) { y = null; }
+        theory.push(isFinite(x) && y !== null && isFinite(y) ? { x, y } : null);
+      }
+      for (const p of theory) if (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    }
     if (x1 - x0 < 1e-12) { x1 = x0 + 1; }
     if (y1 - y0 < 1e-12) { y1 = y0 + 1; }
     const tx = cdTicks(x0, x1), ty = cdTicks(y0, y1);
@@ -20731,6 +22118,26 @@ class CircuitData {
     ctx.textAlign = "right"; ctx.textBaseline = "bottom";
     ctx.fillText(this.label(X), ml + pw, H - 1);
     ctx.save(); ctx.translate(10, mt); ctx.rotate(-Math.PI / 2); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(this.label(Y), 0, 0); ctx.restore();
+    // Curva del modelo (discontinua, bajo los puntos)
+    if (theory) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(ml, mt, pw, ph); ctx.clip();
+      ctx.strokeStyle = "rgba(17,17,17,0.55)";
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      let on = false;
+      for (const p of theory) {
+        if (!p) { on = false; continue; }
+        if (!on) { ctx.moveTo(sx(p.x), sy(p.y)); on = true; } else ctx.lineTo(sx(p.x), sy(p.y));
+      }
+      ctx.stroke();
+      ctx.restore();
+      // Leyenda abajo a la izquierda (el nombre del eje X va a la derecha)
+      ctx.fillStyle = "rgba(17,17,17,0.6)";
+      ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+      ctx.fillText(cdTr("- - modelo"), ml, H - 1);
+    }
     // Puntos registrados (unidos en orden de x) y punto actual (hueco)
     const sorted = [...pts].sort((p, q) => p.x - q.x);
     if (sorted.length > 1) {
@@ -21556,7 +22963,7 @@ const CT_STEPS = [
   },
   {
     title: "Experimentos guiados",
-    text: "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía y la comparación teoría vs. medición. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos.",
+    text: FEATURES.compactGuide ? "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía: la teoría y el modelo matemático. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos." : "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía y la comparación teoría vs. medición. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos.",
     target: ctQ("#cw-exp-btn")
   },
   { title: "¡Listo!", text: "Ya sabes montar, medir y registrar. Puedes repetir este tutorial desde la guía (botón «Guía» → «Tutorial interactivo»).", last: true }
@@ -21743,6 +23150,7 @@ class CircuitTour {
  * el desvío de archivos «circuits» en js/lab_ui.js, y el bloque «Circuitos» de style.css.
  * ============================================================================
  */
+
 
 
 
@@ -22025,7 +23433,7 @@ class CircuitWorkspace {
       <canvas class="cw-canvas" id="cw-canvas" aria-label="Hoja de circuitos"></canvas>
       <div class="cw-topbar" role="toolbar" aria-label="Circuitos">
         <div class="cw-dd" id="cw-exp-dd">
-          <button type="button" class="cw-btn cw-btn-text" id="cw-exp-btn" aria-expanded="false" title="Cargar un experimento guiado de circuitos">${uiIcon("flask")}<span class="cw-lbl">Experimentos</span><span class="cw-chev">▾</span></button>
+          <button type="button" class="cw-btn cw-btn-text" id="cw-exp-btn" aria-label="Experimentos" aria-expanded="false" title="Cargar un experimento guiado de circuitos">${uiIcon("flask")}<span class="cw-lbl">Experimentos</span><span class="cw-chev">▾</span></button>
           <div class="cw-dd-menu" id="cw-exp-menu" role="menu"></div>
         </div>
         <span class="cw-sep"></span>
@@ -22040,7 +23448,7 @@ class CircuitWorkspace {
         ${REAL_LAB ? `<button type="button" class="cw-btn" id="cw-real" aria-pressed="false" title="Modo realista: multímetro e instrumentos reales (10 MΩ, 0,1 Ω), resistencias con tolerancia y código de colores, componentes que se queman y pilas que se gastan" aria-label="Modo realista">${uiIcon("real")}</button>` : ""}
         <button type="button" class="cw-btn" id="cw-clear" title="Quitar todos los elementos" aria-label="Limpiar">${uiIcon("clear")}</button>
         <button type="button" class="cw-btn" id="cw-data-btn" aria-pressed="false" title="Tabla de datos y gráfica: registra puntos mientras cambias un valor" aria-label="Datos">${CircuitData.icon()}</button>
-        <button type="button" class="cw-btn" id="cw-guide-btn" title="Guía del experimento y teoría vs. medición" aria-label="Guía">${uiIcon("guide")}</button>
+        <button type="button" class="cw-btn" id="cw-guide-btn" title="${FEATURES.compactGuide ? "Guía del experimento: teoría y modelo matemático" : "Guía del experimento y teoría vs. medición"}" aria-label="Guía">${uiIcon("guide")}</button>
         <button type="button" class="cw-btn" id="cw-settings-btn" aria-pressed="false" title="Ajustes de Circuitos: colocación, dibujo, mediciones, idioma y tema" aria-label="Ajustes">${uiIcon("gear")}</button>
       </div>
       <div class="cw-palette" id="cw-palette" role="toolbar" aria-label="Componentes">
@@ -23647,35 +25055,76 @@ class CircuitWorkspace {
     };
   }
 
+  /** Modelo matemático del experimento cargado (FEATURES.mathModels, js/circuit_models.js) */
+  mathModel() {
+    if (!FEATURES.mathModels || !this.experiment) return null;
+    return circuitModel(this, this.experiment.id);
+  }
+
+  /** Sección «Modelo matemático» de la guía (se rehace sólo si cambia, p. ej. al editar un valor) */
+  renderGuideModel() {
+    const sec = this.$("cw-guide-model-sec");
+    if (!sec) return;
+    const m = this.mathModel();
+    sec.classList.toggle("is-hidden", !m);
+    if (!m) return;
+    const eqs = (list) => `<div class="guide-equations">${(list || []).map((e) => `<span class="eq">${esc(e)}</span>`).join("")}</div>`;
+    // Guía breve (FEATURES.compactGuide): modelo general y con los valores usados
+    const html = FEATURES.compactGuide
+      ? `<div class="section-title">${esc(tr("Modelo matemático"))}</div><div class="guide-model">
+      <div class="mm-h">${esc(tr("Modelo general"))}</div>${eqs([...m.ecuaciones, ...m.solucion].map(tr))}
+      <div class="mm-h">${esc(tr("Con los valores usados"))}</div>${eqs(m.valores.map(tr))}
+      <p class="mm-note">${esc(tr("En «Datos», la línea discontinua de la gráfica es esta solución."))}</p></div>`
+      : `<div class="section-title">${esc(tr("Modelo matemático"))}</div><div class="guide-model">
+      <div class="mm-h">${esc(tr("Variables"))}</div>
+      <ul class="mm-vars">${m.variables.map(([s, t]) => `<li><span class="mm-sym">${esc(s)}</span><span>${esc(tr(t))}</span></li>`).join("")}</ul>
+      <div class="mm-h">${esc(tr("Hipótesis"))}</div>
+      <ul class="mm-list">${m.hipotesis.map((h) => `<li>${esc(tr(h))}</li>`).join("")}</ul>
+      <div class="mm-h">${esc(tr("Ecuaciones del modelo"))}</div>${eqs(m.ecuaciones.map(tr))}
+      <div class="mm-h">${esc(tr("Solución"))}</div>${eqs(m.solucion.map(tr))}
+      <div class="mm-h">${esc(tr("Con los valores actuales"))}</div>${eqs(m.valores.map(tr))}
+      <p class="mm-note">${esc(tr("En «Datos», la línea discontinua de la gráfica es esta solución para los ejes elegidos."))}</p></div>`;
+    if (html !== this._modelHtml) {
+      this._modelHtml = html;
+      sec.innerHTML = html;
+    }
+  }
+
   renderGuide() {
     const g = this.$("cw-guide");
     if (g.classList.contains("is-hidden")) return;
     const def = this.guideDef();
     const G = def.guide;
     this.$("cw-guide-title").textContent = tr(def.title).toUpperCase();
+    // Guía breve (FEATURES.compactGuide): sólo teoría y modelo; las ecuaciones de la teoría van en el modelo
+    const compact = !!FEATURES.compactGuide;
+    const hasModel = !!this.mathModel();
     this.$("cw-guide-body").innerHTML = `
-      <div class="guide-section"><div class="section-title">Objetivo</div><p>${esc(G.objetivo)}</p></div>
+      ${compact ? "" : `<div class="guide-section"><div class="section-title">Objetivo</div><p>${esc(G.objetivo)}</p></div>`}
       <div class="guide-section"><div class="section-title">Fundamento teórico</div><p>${esc(G.teoria)}</p>
-        <div class="guide-equations">${(G.ecuaciones || []).map((e) => `<span class="eq">${esc(e)}</span>`).join("")}</div></div>
-      <div class="guide-section" id="cw-guide-live-sec"><div class="section-title">Teoría vs. medición (en vivo)</div>
+        ${compact && hasModel ? "" : `<div class="guide-equations">${(G.ecuaciones || []).map((e) => `<span class="eq">${esc(e)}</span>`).join("")}</div>`}</div>
+      <div class="guide-section is-hidden" id="cw-guide-model-sec"></div>
+      ${compact ? "" : `<div class="guide-section" id="cw-guide-live-sec"><div class="section-title">Teoría vs. medición (en vivo)</div>
         <table class="schematic-data-table guide-compare"><thead><tr><th>Magnitud</th><th>Teoría</th><th>Simulación</th></tr></thead><tbody id="cw-guide-live"></tbody></table></div>
-      <div class="guide-section"><div class="section-title">Actividad sugerida</div><ol class="guide-steps">${(G.pasos || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ol></div>
+      <div class="guide-section"><div class="section-title">Actividad sugerida</div><ol class="guide-steps">${(G.pasos || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ol></div>`}
       <button type="button" class="schematic-btn btn-clear-full" id="cw-guide-tour" title="Paso a paso: montar, medir y registrar datos">▶ Tutorial interactivo</button>
       ${this.experiment ? `<button type="button" class="schematic-btn btn-clear-full" id="cw-guide-reload">↺ Recargar el circuito del experimento</button>` : ""}`;
     const rl = this.$("cw-guide-reload");
     if (rl) rl.addEventListener("click", () => this.loadExperiment(this.experiment.id));
     this.$("cw-guide-tour").addEventListener("click", () => this.tour.start());
+    this._modelHtml = null;
     this.renderGuideLive();
   }
 
   renderGuideLive() {
     const body = this.$("cw-guide-live");
-    if (!body) return;
+    if (!body) { this.renderGuideModel(); return; } // guía breve: sin tabla teoría–simulación
     const def = this.guideDef();
     let rows = [];
     try { rows = def.guide.live ? def.guide.live(this) : []; } catch (e) { rows = []; }
     const sec = this.$("cw-guide-live-sec");
     if (sec) sec.classList.toggle("is-hidden", !this.experiment);
+    this.renderGuideModel();
     body.innerHTML = rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="theo">${esc(String(r.theo))}</td><td class="meas">${esc(String(r.meas))}</td></tr>`).join("") ||
       `<tr class="table-empty-row"><td colspan="3">${esc(tr("Faltan elementos del experimento (recárgalo)."))}</td></tr>`;
   }
@@ -23867,7 +25316,16 @@ class CircuitWorkspace {
     const P = this._pot;
     const narrow = this.W <= 640;
     const w = Math.min(220, this.W - 40), h = 8;
-    const x = (this.W - w) / 2, y = this.H - (narrow ? 132 : 62);
+    const x = (this.W - w) / 2;
+    let y = this.H - (narrow ? 132 : 62);
+    // Si el zoom de la hoja (abajo a la derecha; en la app, más arriba por la zona segura) cae sobre la escala,
+    // la escala sube hasta quedar entera por encima de él
+    const zoomEl = this.$("cw-zoom-in") && this.$("cw-zoom-in").closest(".cw-zoom");
+    if (zoomEl && this.canvas) {
+      const cr = this.canvas.getBoundingClientRect(), zr = zoomEl.getBoundingClientRect();
+      const zl = zr.left - cr.left, zt = zr.top - cr.top;
+      if (zr.width > 0 && zl < x + w + 8 && zr.right - cr.left > x - 8 && zt < y + h + 14 + 6) y = Math.min(y, zt - (h + 14) - 8);
+    }
     const grad = ctx.createLinearGradient(x, 0, x + w, 0);
     for (let i = 0; i <= 8; i++) grad.addColorStop(i / 8, potColor(i / 8));
     ctx.fillStyle = "rgba(255,255,255,0.9)";
@@ -24263,7 +25721,7 @@ function fmtShort(v) {
  * ui_minimal.js — Estilo minimalista para toda la página (el mismo del espacio «Circuitos»)
  *
  * - Barra superior, barra de tiempo, zoom y deshacer: botones sin caja (el borde aparece al pasar el
- *   ratón, negro el activo), sólo iconos salvo los menús «Agregar» y «Experimentos».
+ *   ratón, negro el activo), sólo iconos (también los menús «Agregar» y «Experimentos»).
  * - Menús: cada objeto y cada experimento lleva un símbolo de trazo fino, como un esquema técnico,
  *   en lugar de un carácter tipográfico (⏚ ◎ ⊕ ∼…).
  *
@@ -24408,6 +25866,7 @@ function initMinimalUI(app) {
 
 
 
+
 const $ = (id) => document.getElementById(id);
 
 /** Preferencias de visualización y gráfica por experimento */
@@ -24448,6 +25907,20 @@ function installLabUI(app) {
   // ---------------- Gráfica en tiempo real (idea a futuro: desactivada por FEATURES) ----------------
   app.graph = new GraphPanel(engine, app.tableManager);
   app.graph.initDOM();
+  // Modelo matemático del experimento cargado (FEATURES.mathModels, js/models.js). Se calcula con el montaje
+  // en t = 0 (al cargar, al reiniciar o al rebobinar al principio) y se conserva mientras corre el tiempo.
+  let modelCache = null;
+  app.mathModel = () => {
+    if (!FEATURES.mathModels || !app.currentExperiment) return null;
+    const ce = app.currentExperiment;
+    if (!modelCache || modelCache.ce !== ce || engine.simulationTime < 1e-9) modelCache = { ce, m: labModel(engine, ce.def.id, ce.ctx) };
+    return modelCache.m;
+  };
+  app.graph.theoryCurves = () => {
+    const m = app.mathModel();
+    if (!m || !m.curvas) return [];
+    return typeof m.curvas === "function" ? m.curvas() : m.curvas;
+  };
   // Resalta en el lienzo lo que se está midiendo en la tabla y en la gráfica (con su nombre)
   app.updateMeasureHighlight = () => {
     const T = app.tableManager;
@@ -25175,7 +26648,10 @@ const TOUR_STEPS = [
   { sel: "#telemetry-panel", title: "Telemetría", text: "Energía cinética, potencial y mecánica del conjunto y momento lineal, en vivo. Los paneles se mueven arrastrando su cabecera y se minimizan con — (quedan como una burbuja; tócala para abrirla)." },
   { sel: "#hud-panel", title: "Parámetros globales", text: "Gravedad (con presets Tierra, Luna, Marte, Júpiter, 0 g), amortiguamiento del aire, restitución de los choques, rozamiento con el suelo y choques entre masas. También «Limpiar lienzo»." },
   { sel: "#btn-tool-settings", title: "Ajustes", text: "Colocación continua, guías de alineación y centrado entre objetos, precisión del cálculo e idioma (español o inglés). Se guardan en este dispositivo." },
-  { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras. Con un experimento cargado, «Ver guía» abre su teoría y sus pasos." }
+  { sel: "#btn-tool-expguide", title: "Guía", text: "Abre la guía del experimento cargado: su teoría y su modelo matemático, en general y con los valores usados." },
+  FEATURES.compactGuide
+    ? { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras." }
+    : { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras. Con un experimento cargado, «Ver guía» abre su teoría y sus pasos." }
 ];
 
 function initTour(app) {
@@ -25227,7 +26703,7 @@ function initTour(app) {
     root.querySelector(".tour-text").textContent = st.text;
     root.querySelector(".tour-prev").disabled = i === 0;
     root.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Terminar" : "Siguiente";
-    root.querySelector(".tour-guide").classList.toggle("is-hidden", !app.currentExperiment);
+    root.querySelector(".tour-guide").classList.toggle("is-hidden", !app.currentExperiment || !!FEATURES.compactGuide);
     // Tarjeta debajo del elemento si cabe; si no, encima; siempre dentro de la pantalla
     const cw = Math.min(330, window.innerWidth - 24);
     card.style.width = `${cw}px`;
@@ -25302,6 +26778,63 @@ function initExperimentParams(app) {
   app.setupDraggableWindow("exp-params-panel", "exp-params-header", "btn-minimize-exp-params");
   let shown = "";
   let placedFor = null;
+  let userMoved = false;
+  const placeBelowTelemetry = () => {
+    if (!box || box.classList.contains("is-hidden") || userMoved) return;
+    const tel = $("telemetry-panel");
+    const compact = window.innerWidth <= 640 || window.innerHeight <= 520;
+    const tr = tel && !tel.classList.contains("is-hidden") ? tel.getBoundingClientRect() : null;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    box.style.right = "auto";
+    box.style.bottom = "auto";
+    box.style.maxHeight = "";
+    box.style.overflowY = "";
+    const set = (left, top, maxH) => {
+      box.style.left = `${Math.round(left)}px`;
+      box.style.top = `${Math.round(top)}px`;
+      if (maxH) { box.style.maxHeight = `${Math.round(maxH)}px`; box.style.overflowY = "auto"; }
+    };
+    if (!tr || !tr.height) { set(compact ? 12 : 20, 72); return; }
+    const bw = box.getBoundingClientRect().width;
+    const bh = box.getBoundingClientRect().height; // alto natural (sin límite)
+    const below = tr.bottom + 10;
+    const bottomLimit = (left) => (app.panelMaxBottom ? app.panelMaxBottom(left, bw) : H) - 8;
+    // 1) Debajo de la telemetría, si cabe entera (o es una burbuja)
+    if (box.classList.contains("is-minimized") || below + bh <= bottomLimit(tr.left)) { set(tr.left, below); return; }
+    // 2) Si no, a su derecha, a la misma altura, si cabe sin salirse ni tapar el panel de parámetros físicos
+    const side = tr.right + 10;
+    const hud = $("hud-panel");
+    const hr = hud && !hud.classList.contains("is-hidden") ? hud.getBoundingClientRect() : null;
+    const sideTop = Math.max(tr.top, app.panelMinTop ? app.panelMinTop(side, bw) : tr.top);
+    const fitsSide = side + bw <= W - 8 && sideTop + bh <= bottomLimit(side) &&
+      !(hr && hr.width && side + bw > hr.left && side < hr.right && sideTop < hr.bottom && sideTop + bh > hr.top);
+    if (fitsSide) { set(side, sideTop); return; }
+    // 3) Si tampoco: debajo, más baja y con desplazamiento (nunca encima de las barras de energía)
+    const room = bottomLimit(tr.left) - below;
+    if (room >= 140) { set(tr.left, below, room); return; }
+    set(side + bw <= W - 8 ? side : tr.left, side + bw <= W - 8 ? sideTop : below);
+    if (app.clampPanel) app.clampPanel(box);
+  };
+  // Arrastrar la ventana por su cabecera la deja donde el usuario la pone
+  const header = $("exp-params-header");
+  if (header) header.addEventListener("pointerdown", (e) => {
+    const x0 = e.clientX, y0 = e.clientY;
+    const move = (ev) => {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 4) { userMoved = true; end(); }
+    };
+    const end = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+  });
+  const telPanel = $("telemetry-panel");
+  if (telPanel && typeof ResizeObserver !== "undefined") new ResizeObserver(placeBelowTelemetry).observe(telPanel);
+  // Minimizar / mostrar la telemetría cambia su clase (con transición): se recoloca al terminar
+  if (telPanel && typeof MutationObserver !== "undefined") new MutationObserver(() => {
+    requestAnimationFrame(placeBelowTelemetry);
+    setTimeout(placeBelowTelemetry, 350);
+  }).observe(telPanel, { attributes: true, attributeFilter: ["class"] });
+  window.addEventListener("resize", () => requestAnimationFrame(placeBelowTelemetry));
   app.renderExpParams = () => {
     if (!box || !body) return;
     const def = app.currentExperiment ? app.currentExperiment.def : null;
@@ -25315,28 +26848,17 @@ function initExperimentParams(app) {
     const key = def.id + JSON.stringify(vals);
     if (box.classList.contains("is-hidden")) {
       box.classList.remove("is-hidden");
-      // Al abrirse para un experimento: a la izquierda bajo la telemetría (en pantallas estrechas arranca
-      // como burbuja, como los demás paneles, bajo la burbuja de la telemetría)
+      // Al abrirse: a la izquierda bajo la telemetría (en pantallas estrechas arranca como burbuja, como los
+      // demás paneles, bajo la burbuja de la telemetría). Sigue a la telemetría cuando ésta cambia de alto
+      // (barras de energía, minimizar) hasta que el usuario la arrastra.
       if (placedFor !== def.id) {
         placedFor = def.id;
+        userMoved = false;
         const compact = window.innerWidth <= 640 || window.innerHeight <= 520;
         if (compact && !box.classList.contains("is-minimized")) $("btn-minimize-exp-params").click();
-        {
-          // Se recoloca cuando la telemetría termina de crecer (barras de energía), salvo que ya se haya movido
-          let setTop = null;
-          const place = () => {
-            if (setTop !== null && box.style.top !== setTop) return;
-            const tel = $("telemetry-panel");
-            const below = tel && !tel.classList.contains("is-hidden") ? tel.getBoundingClientRect().bottom + 10 : 72;
-            box.style.left = compact ? "12px" : "20px";
-            box.style.right = "auto";
-            box.style.top = setTop = `${Math.round(below)}px`;
-          };
-          place();
-          requestAnimationFrame(place);
-          setTimeout(place, 400);
-        }
       }
+      placeBelowTelemetry();
+      requestAnimationFrame(placeBelowTelemetry);
     }
     const title = $("exp-params-title");
     if (title) title.textContent = (def.paramsTitle || def.title).toUpperCase();
@@ -25355,6 +26877,7 @@ function initExperimentParams(app) {
       return `<div class="control-group exp-param"><div class="control-label"><span>${escapeHtml(q.label)}</span></div>
         <div class="timescale-presets">${opts.map(([val, label]) => `<button type="button" class="preset-btn${String(val) === String(vals[q.key]) ? " active" : ""}" data-pkey="${q.key}" data-pval="${escapeHtml(String(val))}">${escapeHtml(label)}</button>`).join("")}</div></div>`;
     }).join("");
+    requestAnimationFrame(placeBelowTelemetry); // su alto puede cambiar con las opciones
   };
   if (body) body.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-pkey]");
@@ -25381,12 +26904,23 @@ function initGuide(app) {
   const btnTool = $("btn-tool-guide");
   const btnClose = $("btn-close-guide");
   const btnReload = $("btn-guide-reload");
+  // Guía breve (FEATURES.compactGuide): botón propio en la barra; el «?» queda sólo para el recorrido
+  const btnGuide = FEATURES.compactGuide ? $("btn-tool-expguide") : null;
   const setVisible = (v) => {
     if (!panel) return;
     panel.classList.toggle("is-hidden", !v);
-    if (btnTool) btnTool.classList.toggle("active", v);
+    if (btnGuide) btnGuide.classList.toggle("active", v);
+    else if (btnTool) btnTool.classList.toggle("active", v);
     if (v) app.refreshGuide();
   };
+  if (btnGuide) {
+    btnGuide.classList.remove("is-hidden");
+    btnGuide.addEventListener("click", () => {
+      if (panel.classList.contains("is-hidden")) app.openGuide();
+      else setVisible(false);
+    });
+  }
+  if (FEATURES.compactGuide) ["guide-objetivo-sec", "guide-compare-sec", "guide-pasos-sec"].forEach((id) => { const el = $(id); if (el) el.classList.add("is-hidden"); });
   // La guía del experimento se abre desde el recorrido de «?» (botón «Ver guía del experimento»)
   app.openGuide = () => {
     if (!panel) return;
@@ -25416,8 +26950,46 @@ function initGuide(app) {
     if (panel && !panel.classList.contains("is-hidden")) app.refreshGuide();
   };
 
+  // Sección «Modelo matemático» (sólo se rehace si cambia su contenido)
+  let modelHtml = null;
+  const renderModel = () => {
+    const sec = $("guide-modelo-sec");
+    const box = $("guide-modelo");
+    if (!sec || !box) return;
+    const m = app.mathModel ? app.mathModel() : null;
+    sec.classList.toggle("is-hidden", !m);
+    if (!m) {
+      modelHtml = null;
+      const eqTheory = $("guide-ecuaciones");
+      if (eqTheory) eqTheory.classList.remove("is-hidden");
+      return;
+    }
+    const eqs = (list) => `<div class="guide-equations">${(list || []).map((e) => `<span class="eq">${escapeHtml(e)}</span>`).join("")}</div>`;
+    const curves = typeof m.curvas === "function" || (m.curvas && m.curvas.length);
+    // Guía breve: las ecuaciones del fundamento teórico quedan dentro del modelo general
+    const eqTheory = $("guide-ecuaciones");
+    if (eqTheory) eqTheory.classList.toggle("is-hidden", !!FEATURES.compactGuide);
+    const html = FEATURES.compactGuide
+      ? `<div class="mm-h">Modelo general</div>${eqs([...(m.ecuaciones || []), ...(m.solucion || [])])}
+      <div class="mm-h">Con los valores usados</div>${eqs(m.valores)}
+      ${curves ? `<p class="mm-note">En la gráfica, la línea discontinua es esta solución.</p>` : ""}`
+      : `<div class="mm-h">Variables</div>
+      <ul class="mm-vars">${(m.variables || []).map(([sym, txt]) => `<li><span class="mm-sym">${escapeHtml(sym)}</span><span>${escapeHtml(txt)}</span></li>`).join("")}</ul>
+      <div class="mm-h">Hipótesis</div>
+      <ul class="mm-list">${(m.hipotesis || []).map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>
+      <div class="mm-h">Ecuaciones del modelo</div>${eqs(m.ecuaciones)}
+      <div class="mm-h">Solución</div>${eqs(m.solucion)}
+      <div class="mm-h">Con los valores actuales (t = 0)</div>${eqs(m.valores)}
+      ${curves ? `<p class="mm-note">En la gráfica, la línea discontinua es esta solución para la magnitud elegida (frente a t).</p>` : ""}`;
+    if (html !== modelHtml) {
+      modelHtml = html;
+      box.innerHTML = html;
+    }
+  };
+
   app.refreshGuide = () => {
     if (!app._guide || !panel || panel.classList.contains("is-hidden") || panel.classList.contains("is-minimized")) return;
+    renderModel();
     const body = $("guide-compare-body");
     if (!body) return;
     let rows = [];
@@ -28865,6 +30437,8 @@ class PhysicsSandboxApp {
               break;
             }
           } else if (!this.engine.isPaused) {
+            // Modelo matemático: se toma el montaje justo antes de empezar a correr el tiempo
+            if (this.mathModel && this.engine.simulationTime < 1e-9) this.mathModel();
             this.engine.step(fixedDt);
             if (this.tableManager) {
               this.tableManager.onSimulationStep();

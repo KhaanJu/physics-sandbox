@@ -3,7 +3,7 @@
  * ui_minimal.js — Estilo minimalista para toda la página (el mismo del espacio «Circuitos»)
  *
  * - Barra superior, barra de tiempo, zoom y deshacer: botones sin caja (el borde aparece al pasar el
- *   ratón, negro el activo), sólo iconos salvo los menús «Agregar» y «Experimentos».
+ *   ratón, negro el activo), sólo iconos (también los menús «Agregar» y «Experimentos»).
  * - Menús: cada objeto y cada experimento lleva un símbolo de trazo fino, como un esquema técnico,
  *   en lugar de un carácter tipográfico (⏚ ◎ ⊕ ∼…).
  *

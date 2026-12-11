@@ -10,6 +10,7 @@ import { EXPERIMENTS, WELCOME_GUIDE, AREAS } from "./experiments.js";
 import { FLUID_PRESETS, K_COULOMB, G_NEWTON, LISSAJOUS_FNS } from "./lab_entities.js";
 import { GraphPanel } from "./graph.js";
 import { FEATURES } from "./features.js";
+import { labModel } from "./models.js";
 import { initEnergyBars } from "./energy_bars.js";
 import { initCircuits } from "./circuit_lab.js";
 import { initMinimalUI } from "./ui_minimal.js";
@@ -57,6 +58,20 @@ export function installLabUI(app) {
   // ---------------- Gráfica en tiempo real (idea a futuro: desactivada por FEATURES) ----------------
   app.graph = new GraphPanel(engine, app.tableManager);
   app.graph.initDOM();
+  // Modelo matemático del experimento cargado (FEATURES.mathModels, js/models.js). Se calcula con el montaje
+  // en t = 0 (al cargar, al reiniciar o al rebobinar al principio) y se conserva mientras corre el tiempo.
+  let modelCache = null;
+  app.mathModel = () => {
+    if (!FEATURES.mathModels || !app.currentExperiment) return null;
+    const ce = app.currentExperiment;
+    if (!modelCache || modelCache.ce !== ce || engine.simulationTime < 1e-9) modelCache = { ce, m: labModel(engine, ce.def.id, ce.ctx) };
+    return modelCache.m;
+  };
+  app.graph.theoryCurves = () => {
+    const m = app.mathModel();
+    if (!m || !m.curvas) return [];
+    return typeof m.curvas === "function" ? m.curvas() : m.curvas;
+  };
   // Resalta en el lienzo lo que se está midiendo en la tabla y en la gráfica (con su nombre)
   app.updateMeasureHighlight = () => {
     const T = app.tableManager;
@@ -784,7 +799,10 @@ const TOUR_STEPS = [
   { sel: "#telemetry-panel", title: "Telemetría", text: "Energía cinética, potencial y mecánica del conjunto y momento lineal, en vivo. Los paneles se mueven arrastrando su cabecera y se minimizan con — (quedan como una burbuja; tócala para abrirla)." },
   { sel: "#hud-panel", title: "Parámetros globales", text: "Gravedad (con presets Tierra, Luna, Marte, Júpiter, 0 g), amortiguamiento del aire, restitución de los choques, rozamiento con el suelo y choques entre masas. También «Limpiar lienzo»." },
   { sel: "#btn-tool-settings", title: "Ajustes", text: "Colocación continua, guías de alineación y centrado entre objetos, precisión del cálculo e idioma (español o inglés). Se guardan en este dispositivo." },
-  { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras. Con un experimento cargado, «Ver guía» abre su teoría y sus pasos." }
+  { sel: "#btn-tool-expguide", title: "Guía", text: "Abre la guía del experimento cargado: su teoría y su modelo matemático, en general y con los valores usados." },
+  FEATURES.compactGuide
+    ? { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras." }
+    : { sel: "#btn-tool-guide", title: "Ayuda", text: "Vuelve a este recorrido cuando quieras. Con un experimento cargado, «Ver guía» abre su teoría y sus pasos." }
 ];
 
 function initTour(app) {
@@ -836,7 +854,7 @@ function initTour(app) {
     root.querySelector(".tour-text").textContent = st.text;
     root.querySelector(".tour-prev").disabled = i === 0;
     root.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Terminar" : "Siguiente";
-    root.querySelector(".tour-guide").classList.toggle("is-hidden", !app.currentExperiment);
+    root.querySelector(".tour-guide").classList.toggle("is-hidden", !app.currentExperiment || !!FEATURES.compactGuide);
     // Tarjeta debajo del elemento si cabe; si no, encima; siempre dentro de la pantalla
     const cw = Math.min(330, window.innerWidth - 24);
     card.style.width = `${cw}px`;
@@ -911,6 +929,63 @@ function initExperimentParams(app) {
   app.setupDraggableWindow("exp-params-panel", "exp-params-header", "btn-minimize-exp-params");
   let shown = "";
   let placedFor = null;
+  let userMoved = false;
+  const placeBelowTelemetry = () => {
+    if (!box || box.classList.contains("is-hidden") || userMoved) return;
+    const tel = $("telemetry-panel");
+    const compact = window.innerWidth <= 640 || window.innerHeight <= 520;
+    const tr = tel && !tel.classList.contains("is-hidden") ? tel.getBoundingClientRect() : null;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    box.style.right = "auto";
+    box.style.bottom = "auto";
+    box.style.maxHeight = "";
+    box.style.overflowY = "";
+    const set = (left, top, maxH) => {
+      box.style.left = `${Math.round(left)}px`;
+      box.style.top = `${Math.round(top)}px`;
+      if (maxH) { box.style.maxHeight = `${Math.round(maxH)}px`; box.style.overflowY = "auto"; }
+    };
+    if (!tr || !tr.height) { set(compact ? 12 : 20, 72); return; }
+    const bw = box.getBoundingClientRect().width;
+    const bh = box.getBoundingClientRect().height; // alto natural (sin límite)
+    const below = tr.bottom + 10;
+    const bottomLimit = (left) => (app.panelMaxBottom ? app.panelMaxBottom(left, bw) : H) - 8;
+    // 1) Debajo de la telemetría, si cabe entera (o es una burbuja)
+    if (box.classList.contains("is-minimized") || below + bh <= bottomLimit(tr.left)) { set(tr.left, below); return; }
+    // 2) Si no, a su derecha, a la misma altura, si cabe sin salirse ni tapar el panel de parámetros físicos
+    const side = tr.right + 10;
+    const hud = $("hud-panel");
+    const hr = hud && !hud.classList.contains("is-hidden") ? hud.getBoundingClientRect() : null;
+    const sideTop = Math.max(tr.top, app.panelMinTop ? app.panelMinTop(side, bw) : tr.top);
+    const fitsSide = side + bw <= W - 8 && sideTop + bh <= bottomLimit(side) &&
+      !(hr && hr.width && side + bw > hr.left && side < hr.right && sideTop < hr.bottom && sideTop + bh > hr.top);
+    if (fitsSide) { set(side, sideTop); return; }
+    // 3) Si tampoco: debajo, más baja y con desplazamiento (nunca encima de las barras de energía)
+    const room = bottomLimit(tr.left) - below;
+    if (room >= 140) { set(tr.left, below, room); return; }
+    set(side + bw <= W - 8 ? side : tr.left, side + bw <= W - 8 ? sideTop : below);
+    if (app.clampPanel) app.clampPanel(box);
+  };
+  // Arrastrar la ventana por su cabecera la deja donde el usuario la pone
+  const header = $("exp-params-header");
+  if (header) header.addEventListener("pointerdown", (e) => {
+    const x0 = e.clientX, y0 = e.clientY;
+    const move = (ev) => {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 4) { userMoved = true; end(); }
+    };
+    const end = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+  });
+  const telPanel = $("telemetry-panel");
+  if (telPanel && typeof ResizeObserver !== "undefined") new ResizeObserver(placeBelowTelemetry).observe(telPanel);
+  // Minimizar / mostrar la telemetría cambia su clase (con transición): se recoloca al terminar
+  if (telPanel && typeof MutationObserver !== "undefined") new MutationObserver(() => {
+    requestAnimationFrame(placeBelowTelemetry);
+    setTimeout(placeBelowTelemetry, 350);
+  }).observe(telPanel, { attributes: true, attributeFilter: ["class"] });
+  window.addEventListener("resize", () => requestAnimationFrame(placeBelowTelemetry));
   app.renderExpParams = () => {
     if (!box || !body) return;
     const def = app.currentExperiment ? app.currentExperiment.def : null;
@@ -924,28 +999,17 @@ function initExperimentParams(app) {
     const key = def.id + JSON.stringify(vals);
     if (box.classList.contains("is-hidden")) {
       box.classList.remove("is-hidden");
-      // Al abrirse para un experimento: a la izquierda bajo la telemetría (en pantallas estrechas arranca
-      // como burbuja, como los demás paneles, bajo la burbuja de la telemetría)
+      // Al abrirse: a la izquierda bajo la telemetría (en pantallas estrechas arranca como burbuja, como los
+      // demás paneles, bajo la burbuja de la telemetría). Sigue a la telemetría cuando ésta cambia de alto
+      // (barras de energía, minimizar) hasta que el usuario la arrastra.
       if (placedFor !== def.id) {
         placedFor = def.id;
+        userMoved = false;
         const compact = window.innerWidth <= 640 || window.innerHeight <= 520;
         if (compact && !box.classList.contains("is-minimized")) $("btn-minimize-exp-params").click();
-        {
-          // Se recoloca cuando la telemetría termina de crecer (barras de energía), salvo que ya se haya movido
-          let setTop = null;
-          const place = () => {
-            if (setTop !== null && box.style.top !== setTop) return;
-            const tel = $("telemetry-panel");
-            const below = tel && !tel.classList.contains("is-hidden") ? tel.getBoundingClientRect().bottom + 10 : 72;
-            box.style.left = compact ? "12px" : "20px";
-            box.style.right = "auto";
-            box.style.top = setTop = `${Math.round(below)}px`;
-          };
-          place();
-          requestAnimationFrame(place);
-          setTimeout(place, 400);
-        }
       }
+      placeBelowTelemetry();
+      requestAnimationFrame(placeBelowTelemetry);
     }
     const title = $("exp-params-title");
     if (title) title.textContent = (def.paramsTitle || def.title).toUpperCase();
@@ -964,6 +1028,7 @@ function initExperimentParams(app) {
       return `<div class="control-group exp-param"><div class="control-label"><span>${escapeHtml(q.label)}</span></div>
         <div class="timescale-presets">${opts.map(([val, label]) => `<button type="button" class="preset-btn${String(val) === String(vals[q.key]) ? " active" : ""}" data-pkey="${q.key}" data-pval="${escapeHtml(String(val))}">${escapeHtml(label)}</button>`).join("")}</div></div>`;
     }).join("");
+    requestAnimationFrame(placeBelowTelemetry); // su alto puede cambiar con las opciones
   };
   if (body) body.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-pkey]");
@@ -990,12 +1055,23 @@ function initGuide(app) {
   const btnTool = $("btn-tool-guide");
   const btnClose = $("btn-close-guide");
   const btnReload = $("btn-guide-reload");
+  // Guía breve (FEATURES.compactGuide): botón propio en la barra; el «?» queda sólo para el recorrido
+  const btnGuide = FEATURES.compactGuide ? $("btn-tool-expguide") : null;
   const setVisible = (v) => {
     if (!panel) return;
     panel.classList.toggle("is-hidden", !v);
-    if (btnTool) btnTool.classList.toggle("active", v);
+    if (btnGuide) btnGuide.classList.toggle("active", v);
+    else if (btnTool) btnTool.classList.toggle("active", v);
     if (v) app.refreshGuide();
   };
+  if (btnGuide) {
+    btnGuide.classList.remove("is-hidden");
+    btnGuide.addEventListener("click", () => {
+      if (panel.classList.contains("is-hidden")) app.openGuide();
+      else setVisible(false);
+    });
+  }
+  if (FEATURES.compactGuide) ["guide-objetivo-sec", "guide-compare-sec", "guide-pasos-sec"].forEach((id) => { const el = $(id); if (el) el.classList.add("is-hidden"); });
   // La guía del experimento se abre desde el recorrido de «?» (botón «Ver guía del experimento»)
   app.openGuide = () => {
     if (!panel) return;
@@ -1025,8 +1101,46 @@ function initGuide(app) {
     if (panel && !panel.classList.contains("is-hidden")) app.refreshGuide();
   };
 
+  // Sección «Modelo matemático» (sólo se rehace si cambia su contenido)
+  let modelHtml = null;
+  const renderModel = () => {
+    const sec = $("guide-modelo-sec");
+    const box = $("guide-modelo");
+    if (!sec || !box) return;
+    const m = app.mathModel ? app.mathModel() : null;
+    sec.classList.toggle("is-hidden", !m);
+    if (!m) {
+      modelHtml = null;
+      const eqTheory = $("guide-ecuaciones");
+      if (eqTheory) eqTheory.classList.remove("is-hidden");
+      return;
+    }
+    const eqs = (list) => `<div class="guide-equations">${(list || []).map((e) => `<span class="eq">${escapeHtml(e)}</span>`).join("")}</div>`;
+    const curves = typeof m.curvas === "function" || (m.curvas && m.curvas.length);
+    // Guía breve: las ecuaciones del fundamento teórico quedan dentro del modelo general
+    const eqTheory = $("guide-ecuaciones");
+    if (eqTheory) eqTheory.classList.toggle("is-hidden", !!FEATURES.compactGuide);
+    const html = FEATURES.compactGuide
+      ? `<div class="mm-h">Modelo general</div>${eqs([...(m.ecuaciones || []), ...(m.solucion || [])])}
+      <div class="mm-h">Con los valores usados</div>${eqs(m.valores)}
+      ${curves ? `<p class="mm-note">En la gráfica, la línea discontinua es esta solución.</p>` : ""}`
+      : `<div class="mm-h">Variables</div>
+      <ul class="mm-vars">${(m.variables || []).map(([sym, txt]) => `<li><span class="mm-sym">${escapeHtml(sym)}</span><span>${escapeHtml(txt)}</span></li>`).join("")}</ul>
+      <div class="mm-h">Hipótesis</div>
+      <ul class="mm-list">${(m.hipotesis || []).map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>
+      <div class="mm-h">Ecuaciones del modelo</div>${eqs(m.ecuaciones)}
+      <div class="mm-h">Solución</div>${eqs(m.solucion)}
+      <div class="mm-h">Con los valores actuales (t = 0)</div>${eqs(m.valores)}
+      ${curves ? `<p class="mm-note">En la gráfica, la línea discontinua es esta solución para la magnitud elegida (frente a t).</p>` : ""}`;
+    if (html !== modelHtml) {
+      modelHtml = html;
+      box.innerHTML = html;
+    }
+  };
+
   app.refreshGuide = () => {
     if (!app._guide || !panel || panel.classList.contains("is-hidden") || panel.classList.contains("is-minimized")) return;
+    renderModel();
     const body = $("guide-compare-body");
     if (!body) return;
     let rows = [];

@@ -740,6 +740,10 @@ export class Spring {
     this.lockedXVal = options.lockedXVal !== undefined ? options.lockedXVal : null;
     this.lockedYVal = options.lockedYVal !== undefined ? options.lockedYVal : null;
 
+    // Tramo de cuerda tensa (cadena horizontal de cuentas): se dibuja como una cuerda recta, no en zigzag.
+    // Con longitud natural 0 la fuerza es −k·Δr: el movimiento transversal es exactamente lineal (T = k·a)
+    this.taut = !!options.taut;
+
     // Parámetros de renderizado en zigzag
     this.coils = options.coils || 12;
     this.amplitude = options.amplitude || 12;

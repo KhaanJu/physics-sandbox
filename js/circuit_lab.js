@@ -21,6 +21,7 @@ import { CircuitDMM } from "./circuit_dmm.js";
 import { boardLinks, sanitizeBoards, drawBoards, pbAt, pbContains, pbHoleName, PB_COLS, PB_ROWS } from "./circuit_board.js";
 import { FEATURES } from "./features.js";
 import { CIRCUIT_EXPERIMENTS } from "./circuit_experiments.js";
+import { circuitModel } from "./circuit_models.js";
 import { encodeShare, SHARE_PREFIX, PHYS_FORMAT, PHYS_VERSION, sceneFileName } from "./scene_io.js";
 import { saveFile, showToast } from "./table.js";
 import { CircuitData } from "./circuit_data.js";
@@ -298,7 +299,7 @@ class CircuitWorkspace {
       <canvas class="cw-canvas" id="cw-canvas" aria-label="Hoja de circuitos"></canvas>
       <div class="cw-topbar" role="toolbar" aria-label="Circuitos">
         <div class="cw-dd" id="cw-exp-dd">
-          <button type="button" class="cw-btn cw-btn-text" id="cw-exp-btn" aria-expanded="false" title="Cargar un experimento guiado de circuitos">${uiIcon("flask")}<span class="cw-lbl">Experimentos</span><span class="cw-chev">▾</span></button>
+          <button type="button" class="cw-btn cw-btn-text" id="cw-exp-btn" aria-label="Experimentos" aria-expanded="false" title="Cargar un experimento guiado de circuitos">${uiIcon("flask")}<span class="cw-lbl">Experimentos</span><span class="cw-chev">▾</span></button>
           <div class="cw-dd-menu" id="cw-exp-menu" role="menu"></div>
         </div>
         <span class="cw-sep"></span>
@@ -313,7 +314,7 @@ class CircuitWorkspace {
         ${REAL_LAB ? `<button type="button" class="cw-btn" id="cw-real" aria-pressed="false" title="Modo realista: multímetro e instrumentos reales (10 MΩ, 0,1 Ω), resistencias con tolerancia y código de colores, componentes que se queman y pilas que se gastan" aria-label="Modo realista">${uiIcon("real")}</button>` : ""}
         <button type="button" class="cw-btn" id="cw-clear" title="Quitar todos los elementos" aria-label="Limpiar">${uiIcon("clear")}</button>
         <button type="button" class="cw-btn" id="cw-data-btn" aria-pressed="false" title="Tabla de datos y gráfica: registra puntos mientras cambias un valor" aria-label="Datos">${CircuitData.icon()}</button>
-        <button type="button" class="cw-btn" id="cw-guide-btn" title="Guía del experimento y teoría vs. medición" aria-label="Guía">${uiIcon("guide")}</button>
+        <button type="button" class="cw-btn" id="cw-guide-btn" title="${FEATURES.compactGuide ? "Guía del experimento: teoría y modelo matemático" : "Guía del experimento y teoría vs. medición"}" aria-label="Guía">${uiIcon("guide")}</button>
         <button type="button" class="cw-btn" id="cw-settings-btn" aria-pressed="false" title="Ajustes de Circuitos: colocación, dibujo, mediciones, idioma y tema" aria-label="Ajustes">${uiIcon("gear")}</button>
       </div>
       <div class="cw-palette" id="cw-palette" role="toolbar" aria-label="Componentes">
@@ -1920,35 +1921,76 @@ class CircuitWorkspace {
     };
   }
 
+  /** Modelo matemático del experimento cargado (FEATURES.mathModels, js/circuit_models.js) */
+  mathModel() {
+    if (!FEATURES.mathModels || !this.experiment) return null;
+    return circuitModel(this, this.experiment.id);
+  }
+
+  /** Sección «Modelo matemático» de la guía (se rehace sólo si cambia, p. ej. al editar un valor) */
+  renderGuideModel() {
+    const sec = this.$("cw-guide-model-sec");
+    if (!sec) return;
+    const m = this.mathModel();
+    sec.classList.toggle("is-hidden", !m);
+    if (!m) return;
+    const eqs = (list) => `<div class="guide-equations">${(list || []).map((e) => `<span class="eq">${esc(e)}</span>`).join("")}</div>`;
+    // Guía breve (FEATURES.compactGuide): modelo general y con los valores usados
+    const html = FEATURES.compactGuide
+      ? `<div class="section-title">${esc(tr("Modelo matemático"))}</div><div class="guide-model">
+      <div class="mm-h">${esc(tr("Modelo general"))}</div>${eqs([...m.ecuaciones, ...m.solucion].map(tr))}
+      <div class="mm-h">${esc(tr("Con los valores usados"))}</div>${eqs(m.valores.map(tr))}
+      <p class="mm-note">${esc(tr("En «Datos», la línea discontinua de la gráfica es esta solución."))}</p></div>`
+      : `<div class="section-title">${esc(tr("Modelo matemático"))}</div><div class="guide-model">
+      <div class="mm-h">${esc(tr("Variables"))}</div>
+      <ul class="mm-vars">${m.variables.map(([s, t]) => `<li><span class="mm-sym">${esc(s)}</span><span>${esc(tr(t))}</span></li>`).join("")}</ul>
+      <div class="mm-h">${esc(tr("Hipótesis"))}</div>
+      <ul class="mm-list">${m.hipotesis.map((h) => `<li>${esc(tr(h))}</li>`).join("")}</ul>
+      <div class="mm-h">${esc(tr("Ecuaciones del modelo"))}</div>${eqs(m.ecuaciones.map(tr))}
+      <div class="mm-h">${esc(tr("Solución"))}</div>${eqs(m.solucion.map(tr))}
+      <div class="mm-h">${esc(tr("Con los valores actuales"))}</div>${eqs(m.valores.map(tr))}
+      <p class="mm-note">${esc(tr("En «Datos», la línea discontinua de la gráfica es esta solución para los ejes elegidos."))}</p></div>`;
+    if (html !== this._modelHtml) {
+      this._modelHtml = html;
+      sec.innerHTML = html;
+    }
+  }
+
   renderGuide() {
     const g = this.$("cw-guide");
     if (g.classList.contains("is-hidden")) return;
     const def = this.guideDef();
     const G = def.guide;
     this.$("cw-guide-title").textContent = tr(def.title).toUpperCase();
+    // Guía breve (FEATURES.compactGuide): sólo teoría y modelo; las ecuaciones de la teoría van en el modelo
+    const compact = !!FEATURES.compactGuide;
+    const hasModel = !!this.mathModel();
     this.$("cw-guide-body").innerHTML = `
-      <div class="guide-section"><div class="section-title">Objetivo</div><p>${esc(G.objetivo)}</p></div>
+      ${compact ? "" : `<div class="guide-section"><div class="section-title">Objetivo</div><p>${esc(G.objetivo)}</p></div>`}
       <div class="guide-section"><div class="section-title">Fundamento teórico</div><p>${esc(G.teoria)}</p>
-        <div class="guide-equations">${(G.ecuaciones || []).map((e) => `<span class="eq">${esc(e)}</span>`).join("")}</div></div>
-      <div class="guide-section" id="cw-guide-live-sec"><div class="section-title">Teoría vs. medición (en vivo)</div>
+        ${compact && hasModel ? "" : `<div class="guide-equations">${(G.ecuaciones || []).map((e) => `<span class="eq">${esc(e)}</span>`).join("")}</div>`}</div>
+      <div class="guide-section is-hidden" id="cw-guide-model-sec"></div>
+      ${compact ? "" : `<div class="guide-section" id="cw-guide-live-sec"><div class="section-title">Teoría vs. medición (en vivo)</div>
         <table class="schematic-data-table guide-compare"><thead><tr><th>Magnitud</th><th>Teoría</th><th>Simulación</th></tr></thead><tbody id="cw-guide-live"></tbody></table></div>
-      <div class="guide-section"><div class="section-title">Actividad sugerida</div><ol class="guide-steps">${(G.pasos || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ol></div>
+      <div class="guide-section"><div class="section-title">Actividad sugerida</div><ol class="guide-steps">${(G.pasos || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ol></div>`}
       <button type="button" class="schematic-btn btn-clear-full" id="cw-guide-tour" title="Paso a paso: montar, medir y registrar datos">▶ Tutorial interactivo</button>
       ${this.experiment ? `<button type="button" class="schematic-btn btn-clear-full" id="cw-guide-reload">↺ Recargar el circuito del experimento</button>` : ""}`;
     const rl = this.$("cw-guide-reload");
     if (rl) rl.addEventListener("click", () => this.loadExperiment(this.experiment.id));
     this.$("cw-guide-tour").addEventListener("click", () => this.tour.start());
+    this._modelHtml = null;
     this.renderGuideLive();
   }
 
   renderGuideLive() {
     const body = this.$("cw-guide-live");
-    if (!body) return;
+    if (!body) { this.renderGuideModel(); return; } // guía breve: sin tabla teoría–simulación
     const def = this.guideDef();
     let rows = [];
     try { rows = def.guide.live ? def.guide.live(this) : []; } catch (e) { rows = []; }
     const sec = this.$("cw-guide-live-sec");
     if (sec) sec.classList.toggle("is-hidden", !this.experiment);
+    this.renderGuideModel();
     body.innerHTML = rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="theo">${esc(String(r.theo))}</td><td class="meas">${esc(String(r.meas))}</td></tr>`).join("") ||
       `<tr class="table-empty-row"><td colspan="3">${esc(tr("Faltan elementos del experimento (recárgalo)."))}</td></tr>`;
   }
@@ -2140,7 +2182,16 @@ class CircuitWorkspace {
     const P = this._pot;
     const narrow = this.W <= 640;
     const w = Math.min(220, this.W - 40), h = 8;
-    const x = (this.W - w) / 2, y = this.H - (narrow ? 132 : 62);
+    const x = (this.W - w) / 2;
+    let y = this.H - (narrow ? 132 : 62);
+    // Si el zoom de la hoja (abajo a la derecha; en la app, más arriba por la zona segura) cae sobre la escala,
+    // la escala sube hasta quedar entera por encima de él
+    const zoomEl = this.$("cw-zoom-in") && this.$("cw-zoom-in").closest(".cw-zoom");
+    if (zoomEl && this.canvas) {
+      const cr = this.canvas.getBoundingClientRect(), zr = zoomEl.getBoundingClientRect();
+      const zl = zr.left - cr.left, zt = zr.top - cr.top;
+      if (zr.width > 0 && zl < x + w + 8 && zr.right - cr.left > x - 8 && zt < y + h + 14 + 6) y = Math.min(y, zt - (h + 14) - 8);
+    }
     const grad = ctx.createLinearGradient(x, 0, x + w, 0);
     for (let i = 0; i <= 8; i++) grad.addColorStop(i / 8, potColor(i / 8));
     ctx.fillStyle = "rgba(255,255,255,0.9)";

@@ -33,5 +33,13 @@ export const FEATURES = {
   minimalUI: true,
   // Experimento «Masas acopladas»: elegir la orientación de la cadena de resortes (horizontal o vertical, entre
   // techo y suelo). false la deja sólo en horizontal y quita el parámetro «Orientación» (y node build.js).
-  coupledOrientation: true
+  coupledOrientation: true,
+  // Modelo matemático de cada experimento (js/models.js y js/circuit_models.js): sección «Modelo matemático»
+  // en la guía (variables, hipótesis, ecuaciones, solución y valores actuales) y la solución dibujada como
+  // línea discontinua en la gráfica. false lo quita (y node build.js).
+  mathModels: true,
+  // Guía breve: sólo la teoría y el modelo matemático (general y con los valores usados), sin objetivo, tabla
+  // teoría–simulación ni actividad sugerida. Se abre con su propio botón (libro) de la barra superior, sin pasar
+  // por el recorrido de «?». false devuelve la guía completa y el acceso desde el recorrido (y node build.js).
+  compactGuide: true
 };

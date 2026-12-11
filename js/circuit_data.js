@@ -337,6 +337,24 @@ export class CircuitData {
     let x0 = Math.min(...all.map((p) => p.x), 0), x1 = Math.max(...all.map((p) => p.x), 0);
     let y0 = Math.min(...all.map((p) => p.y), 0), y1 = Math.max(...all.map((p) => p.y), 0);
     if (!all.length) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
+    // Solución del modelo matemático para estos ejes (FEATURES.mathModels): cubre lo medido y un 25 % más
+    const model = this.ws.mathModel ? this.ws.mathModel() : null;
+    const curve = model && model.curvas ? model.curvas.find((c) => c.x === X && c.y === Y) : null;
+    let theory = null;
+    if (curve && all.length) {
+      const xs = all.map((p) => p.x);
+      let xa = X === "t" ? 0 : Math.min(...xs), xb = Math.max(...xs);
+      if (xb - xa < 1e-12) { xa = X === "t" ? 0 : xb * 0.5; xb = xb > 0 ? xb * 1.5 : xb + 1; }
+      xb += 0.25 * (xb - xa);
+      theory = [];
+      for (let i = 0; i <= 160; i++) {
+        const x = xa + ((xb - xa) * i) / 160;
+        let y = null;
+        try { y = curve.f(x); } catch (e) { y = null; }
+        theory.push(isFinite(x) && y !== null && isFinite(y) ? { x, y } : null);
+      }
+      for (const p of theory) if (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    }
     if (x1 - x0 < 1e-12) { x1 = x0 + 1; }
     if (y1 - y0 < 1e-12) { y1 = y0 + 1; }
     const tx = cdTicks(x0, x1), ty = cdTicks(y0, y1);
@@ -363,6 +381,26 @@ export class CircuitData {
     ctx.textAlign = "right"; ctx.textBaseline = "bottom";
     ctx.fillText(this.label(X), ml + pw, H - 1);
     ctx.save(); ctx.translate(10, mt); ctx.rotate(-Math.PI / 2); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(this.label(Y), 0, 0); ctx.restore();
+    // Curva del modelo (discontinua, bajo los puntos)
+    if (theory) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(ml, mt, pw, ph); ctx.clip();
+      ctx.strokeStyle = "rgba(17,17,17,0.55)";
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      let on = false;
+      for (const p of theory) {
+        if (!p) { on = false; continue; }
+        if (!on) { ctx.moveTo(sx(p.x), sy(p.y)); on = true; } else ctx.lineTo(sx(p.x), sy(p.y));
+      }
+      ctx.stroke();
+      ctx.restore();
+      // Leyenda abajo a la izquierda (el nombre del eje X va a la derecha)
+      ctx.fillStyle = "rgba(17,17,17,0.6)";
+      ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+      ctx.fillText(cdTr("- - modelo"), ml, H - 1);
+    }
     // Puntos registrados (unidos en orden de x) y punto actual (hueco)
     const sorted = [...pts].sort((p, q) => p.x - q.x);
     if (sorted.length > 1) {

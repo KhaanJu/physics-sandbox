@@ -23,7 +23,9 @@ const PARAM_RUNS = {
     { coupling: "ropes", n: 2, start: 1 }, { coupling: "ropes", n: 3, start: 3 }, { coupling: "ropes", n: 8, start: 8 },
     { coupling: "both", n: 2, start: 2 }, { coupling: "both", n: 4, start: 1 }, { coupling: "both", n: 8, start: 8 },
     // Resortes en vertical (FEATURES.coupledOrientation)
-    { coupling: "springs", orient: "v", n: 3, start: 1 }, { coupling: "springs", orient: "v", n: 5, start: 2 }, { coupling: "springs", orient: "v", n: 8, start: 8 }
+    { coupling: "springs", orient: "v", n: 3, start: 1 }, { coupling: "springs", orient: "v", n: 5, start: 2 }, { coupling: "springs", orient: "v", n: 8, start: 8 },
+    // Cuerda horizontal tensa con cuentas
+    { coupling: "ropes", orient: "h", n: 2, start: 2 }, { coupling: "ropes", orient: "h", n: 4, start: 3 }, { coupling: "ropes", orient: "h", n: 8, start: 8 }
   ]
 };
 const nums = (t) => (String(t).match(/[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) || []).map(Number);

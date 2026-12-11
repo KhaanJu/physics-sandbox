@@ -2580,6 +2580,8 @@ class PhysicsSandboxApp {
               break;
             }
           } else if (!this.engine.isPaused) {
+            // Modelo matemático: se toma el montaje justo antes de empezar a correr el tiempo
+            if (this.mathModel && this.engine.simulationTime < 1e-9) this.mathModel();
             this.engine.step(fixedDt);
             if (this.tableManager) {
               this.tableManager.onSimulationStep();

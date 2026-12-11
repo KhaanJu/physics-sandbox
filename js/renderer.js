@@ -1918,7 +1918,9 @@ export class Renderer {
           endpoints.p2 = Vector2D.add(endpoints.p2, off);
         }
 
-        if (conn.type === "spring") {
+        if (conn.type === "spring" && conn.taut) {
+          this.drawRope(endpoints.p1, endpoints.p2, {}, isHovered || isSelected, isDeleteMode);
+        } else if (conn.type === "spring") {
           this.drawSpring(
             endpoints.p1,
             endpoints.p2,

@@ -8,7 +8,7 @@
     "build": "node scripts/build-www.mjs",
     "build:bundle": "node build.js",
     "serve": "node server.js",
-    "test": "node tests/physics_validation.mjs && node tests/experiments_validation.mjs && node tests/scene_io_validation.mjs && node tests/energy_bars_validation.mjs && node tests/circuit_validation.mjs",
+    "test": "node tests/physics_validation.mjs && node tests/experiments_validation.mjs && node tests/scene_io_validation.mjs && node tests/energy_bars_validation.mjs && node tests/circuit_validation.mjs && node tests/models_validation.mjs",
     "build:www": "node scripts/build-www.mjs",
     "android:sync": "npm run build:www && npx cap sync android",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",

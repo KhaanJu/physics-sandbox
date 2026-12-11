@@ -10,6 +10,7 @@
  * Forma parte del espacio de circuitos: se quita con él (FEATURES.circuits = false).
  * ============================================================================
  */
+import { FEATURES } from "./features.js";
 
 const CT_SEEN = "lab.circuitTour";
 const ctTr = (s) => (typeof I18N !== "undefined" ? I18N.t(s) : s);
@@ -69,7 +70,7 @@ const CT_STEPS = [
   },
   {
     title: "Experimentos guiados",
-    text: "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía y la comparación teoría vs. medición. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos.",
+    text: FEATURES.compactGuide ? "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía: la teoría y el modelo matemático. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos." : "Aquí hay circuitos ya montados (ley de Ohm, divisor de tensión, Kirchhoff…) con su guía y la comparación teoría vs. medición. Copia y pega con Ctrl+C / Ctrl+V; Mayús + arrastrar selecciona varios elementos.",
     target: ctQ("#cw-exp-btn")
   },
   { title: "¡Listo!", text: "Ya sabes montar, medir y registrar. Puedes repetir este tutorial desde la guía (botón «Guía» → «Tutorial interactivo»).", last: true }

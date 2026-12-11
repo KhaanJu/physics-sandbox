@@ -43,7 +43,7 @@ function photogatePeriod(gate) {
 }
 
 /** Resolución numérica de tanθ·(2L·senθ)² = k·q₁q₂/(m·g) por bisección */
-function solveChargedPendulum(L, m, g, q1, q2) {
+export function solveChargedPendulum(L, m, g, q1, q2) {
   const C = (K_COULOMB * q1 * 1e-6 * q2 * 1e-6) / (m * g);
   if (C <= 0) return 0;
   let lo = 1e-6;
@@ -63,7 +63,7 @@ function solveChargedPendulum(L, m, g, q1, q2) {
  *   springs: cadena de resortes entre dos paredes;  ropes: cadena colgante de cuerdas;
  *   both: péndulos de longitud L unidos por resortes entre vecinos.
  */
-function coupledModes(coupling, N, { m, k, L, l, g }) {
+export function coupledModes(coupling, N, { m, k, L, l, g }) {
   const A = Array.from({ length: N }, () => new Array(N).fill(0));
   if (coupling === "springs") {
     for (let j = 0; j < N; j++) { A[j][j] = 2 * k / m; if (j > 0) A[j][j - 1] = A[j - 1][j] = -k / m; }
@@ -606,9 +606,10 @@ export const EXPERIMENTS = [
     params: [
       { key: "coupling", label: "Acoplamiento", type: "choice", value: "springs", options: [["springs", "Resortes"], ["ropes", "Cuerdas"], ["both", "Cuerdas y resortes"]] },
       // Orientación de la cadena de resortes («auto» = horizontal, la de siempre): sólo con FEATURES.coupledOrientation
+      // Con cuerdas: «auto» = colgante (vertical), «h» = cuerda horizontal tensa con cuentas
       ...(FEATURES.coupledOrientation ? [{
-        key: "orient", label: "Orientación", type: "choice", value: "auto", visible: (p) => p.coupling === "springs",
-        options: [["auto", "Horizontal"], ["v", "Vertical"]]
+        key: "orient", label: "Orientación", type: "choice", value: "auto", visible: (p) => p.coupling !== "both",
+        options: (p) => (p.coupling === "ropes" ? [["auto", "Vertical"], ["h", "Horizontal"]] : [["auto", "Horizontal"], ["v", "Vertical"]])
       }] : []),
       { key: "n", label: "Número de masas", type: "count", value: 3, min: 2, max: 8 },
       { key: "start", label: "Condición inicial", type: "choice", value: 1, options: (p) => Array.from({ length: p.n }, (_, i) => [i + 1, `Modo ${i + 1}`]).concat([[0, "Sólo m₁"]]) }
@@ -617,19 +618,24 @@ export const EXPERIMENTS = [
     paramsFromData(data) {
       const nodes = data.nodes || [], cons = data.connectors || [];
       const n = nodes.filter((x) => x.type === "body").length;
-      const hasS = cons.some((c) => c.type === "spring"), hasR = cons.some((c) => c.type === "rope");
+      const taut = cons.some((c) => c.type === "spring" && c.taut);
+      const hasS = cons.some((c) => c.type === "spring" && !c.taut), hasR = taut || cons.some((c) => c.type === "rope");
       const coupling = hasS && hasR ? "both" : (hasR ? "ropes" : "springs");
       let orient = "auto";
       if (FEATURES.coupledOrientation) {
         if (coupling === "springs" && cons.some((c) => c.type === "spring" && c.lockX)) orient = "v";
+        if (coupling === "ropes" && taut) orient = "h";
       }
       return { n: Math.max(2, Math.min(8, n || 3)), coupling, orient };
     },
     build(engine, params = {}) {
       const P = { coupling: "springs", orient: "auto", n: 3, start: 1, ...params };
-      if (!FEATURES.coupledOrientation || P.coupling !== "springs") P.orient = "auto";
+      if (!FEATURES.coupledOrientation || P.coupling === "both") P.orient = "auto";
+      if (P.coupling === "springs" && P.orient !== "v") P.orient = "auto";
+      if (P.coupling === "ropes" && P.orient !== "h") P.orient = "auto";
       const N = Math.max(2, Math.min(8, Math.round(P.n) || 3));
       const vertSprings = P.coupling === "springs" && P.orient === "v";
+      const tautRope = P.coupling === "ropes" && P.orient === "h";
       const start = Math.max(0, Math.min(N, Math.round(P.start) || 0));
       const m = 1.0;
       const ppm = 100;
@@ -644,7 +650,15 @@ export const EXPERIMENTS = [
       const shape1D = (mv) => (start > 0 ? mv.vectors[start - 1].slice() : Array.from({ length: N }, (_, j) => (j === 0 ? 1 : 0)));
       const pickProbe = (sh) => sh.reduce((best, v, j) => (Math.abs(v) > Math.abs(sh[best]) ? j : best), 0);
 
-      modes = coupledModes(P.coupling, N, { m, k: P.coupling === "both" ? 4 : (vertSprings ? 100 : 20), L: 1.5, l: Math.min(1.5, 7.2 / N), g });
+      // Cuerda tensa: tramos de longitud a con tensión T; transversalmente cada tramo empuja como un resorte
+      // de constante T/a (misma matriz que la cadena de resortes). T se elige para que la flecha por el peso
+      // no pase de unos 0.15 m (para que se vea la forma del modo): T/a = m·g·(N+1)²/(8·0.15)
+      const tautA = Math.min(140, 1100 / (N + 1));
+      const tautK = Math.round((m * g * (N + 1) * (N + 1)) / (8 * 0.15));
+      modes = tautRope
+        ? coupledModes("springs", N, { m, k: tautK, L: 1.5, l: tautA / ppm, g })
+        : coupledModes(P.coupling, N, { m, k: P.coupling === "both" ? 4 : (vertSprings ? 100 : 20), L: 1.5, l: Math.min(1.5, 7.2 / N), g });
+      if (tautRope) modes.T = tautK * (tautA / ppm);
       shape = shape1D(modes);
       probe = pickProbe(shape);
       const peak = Math.max(...shape.map(Math.abs)) || 1;
@@ -682,6 +696,28 @@ export const EXPERIMENTS = [
         }
         const chain = [left, ...bodies, right];
         for (let j = 0; j < chain.length - 1; j++) links.push(new Spring(chain[j], chain[j + 1], { stiffness: modes.k, restLength: a, lockY: true, lockedYVal: y0 }));
+      } else if (tautRope) {
+        // Cuerda horizontal tensa entre dos paredes con N cuentas: oscilaciones transversales (arriba y abajo).
+        // Cada tramo es elástico con longitud natural 0 (fuerza −k·Δr): la tensión es T = k·a y el movimiento
+        // transversal es exactamente lineal; en x cada cuenta queda en su sitio. El peso sólo baja el equilibrio
+        // (flecha y_J = m·g·J(N+1−J)/2k): ω_n no cambia
+        const a = tautA, y0 = 400, x0 = 700 - (a * (N + 1)) / 2;
+        const k = modes.k;
+        prepare(engine, { collisions: false, originX: 700, originY: y0, datumY: y0 });
+        const amp = 0.3 * a;
+        const left = new Anchor({ position: new Vector2D(x0, y0), hatchAngle: Math.PI });
+        const right = new Anchor({ position: new Vector2D(x0 + a * (N + 1), y0), hatchAngle: 0 });
+        anchors.push(left, right);
+        for (let j = 0; j < N; j++) {
+          const J = j + 1;
+          const yEq = y0 + (ppm * m * g * J * (N + 1 - J)) / (2 * k);
+          eqPos.push([x0 + a * J, yEq]);
+          // El rastro de cada cuenta marca su vaivén: juntos dibujan la forma del modo
+          bodies.push(new Body({ position: new Vector2D(x0 + a * J, yEq - (amp * shape[j]) / peak), mass: m, radius: 12, label: sub(j), showTrail: true }));
+        }
+        const chain = [left, ...bodies, right];
+        for (let j = 0; j < chain.length - 1; j++) links.push(new Spring(chain[j], chain[j + 1], { stiffness: k, restLength: 0, taut: true }));
+        dir = [0, -1];
       } else if (P.coupling === "ropes") {
         // Cadena colgante: cada masa cuelga de la anterior con una cuerda de longitud l
         const l = modes.l * ppm, top = 70, cx = 700;
@@ -740,12 +776,12 @@ export const EXPERIMENTS = [
         dd.prevU = u;
         dd.prevT = t;
       }));
-      return { bodies, links, modes, start, probe, coupling: P.coupling, orient: P.orient, monitor };
+      return { bodies, links, modes, start, probe, coupling: P.coupling, orient: P.orient, monitor, eqPos, dir };
     },
     guide: {
       objetivo: "Estudiar los modos normales de un sistema de varias masas acopladas: cada modo oscila con una sola frecuencia y cualquier movimiento es una suma de modos.",
-      teoria: "Con N masas acopladas hay N modos normales. En un modo todas las masas oscilan con la misma frecuencia ω_n y mantienen sus proporciones (la forma del modo). Resortes: cadena entre dos paredes, con las masas guiadas a lo largo del eje, ω_n = 2·√(k/m)·sen(nπ / 2(N+1)). Cuerdas: cadena colgante; la tensión crece hacia arriba y las frecuencias salen de diagonalizar el sistema. Cuerdas y resortes: péndulos de longitud L unidos por resortes; el modo 1 (todos en fase) no estira los resortes y oscila con ω₁ = √(g/L), y ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N). Si se desplaza sólo la primera masa se excitan todos los modos a la vez y la energía pasa de una masa a otra.",
-      ecuaciones: ["Resortes: ω_n = 2√(k/m)·sen(nπ / 2(N+1))", "Péndulos acoplados: ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N)", "T_n = 2π / ω_n", "x_j(t) = Σ A_n·u_jn·cos(ω_n t + φ_n)"],
+      teoria: "Con N masas acopladas hay N modos normales. En un modo todas las masas oscilan con la misma frecuencia ω_n y mantienen sus proporciones (la forma del modo). Resortes: cadena entre dos paredes, con las masas guiadas a lo largo del eje, ω_n = 2·√(k/m)·sen(nπ / 2(N+1)). Cuerdas: cadena colgante; la tensión crece hacia arriba y las frecuencias salen de diagonalizar el sistema. Cuerda horizontal: N cuentas en una cuerda tensa (tensión T, tramos de longitud a) que oscilan arriba y abajo; ω_n = 2·√(T/(m·a))·sen(nπ / 2(N+1)), como una cuerda de guitarra con cuentas. Cuerdas y resortes: péndulos de longitud L unidos por resortes; el modo 1 (todos en fase) no estira los resortes y oscila con ω₁ = √(g/L), y ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N). Si se desplaza sólo la primera masa se excitan todos los modos a la vez y la energía pasa de una masa a otra.",
+      ecuaciones: ["Resortes: ω_n = 2√(k/m)·sen(nπ / 2(N+1))", "Cuerda horizontal tensa: ω_n = 2√(T/(m·a))·sen(nπ / 2(N+1))", "Péndulos acoplados: ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N)", "T_n = 2π / ω_n", "x_j(t) = Σ A_n·u_jn·cos(ω_n t + φ_n)"],
       pasos: [
         "En la ventana «Masas acopladas» elige el acoplamiento (resortes, cuerdas o ambos), la orientación de los resortes y el número de masas.",
         "Con «Modo 1», «Modo 2»… las masas arrancan con la forma de ese modo: pulsa reproducir y compara el periodo medido con T_n.",
@@ -754,7 +790,8 @@ export const EXPERIMENTS = [
         "Grafica la posición de varias masas para ver cómo se reparte el movimiento.",
         // Orientaciones (FEATURES.coupledOrientation)
         ...(FEATURES.coupledOrientation ? [
-          "Orientación: con resortes en vertical (entre techo y suelo) la gravedad sólo baja el equilibrio de cada masa; las frecuencias son las mismas fórmulas."
+          "Orientación: con resortes en vertical (entre techo y suelo) la gravedad sólo baja el equilibrio de cada masa; las frecuencias son las mismas fórmulas.",
+          "Con cuerdas en horizontal la cuerda está tensa entre dos paredes y las cuentas suben y bajan: los modos son los de una cuerda de guitarra con N cuentas, ω_n = 2·√(T/(m·a))·sen(nπ / 2(N+1))."
         ] : [])
       ],
       live(engine, ctx) {
