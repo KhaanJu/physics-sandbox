@@ -153,5 +153,29 @@ console.log("\n■ Enlaces para compartir (#m=…)");
   console.log(`  ${ok ? "✔" : "✘"} ${"Montaje manipulado: valores de otro tipo y claves peligrosas".padEnd(58)} ${ok ? "ignorados" : "aceptados"}`);
 }
 
+// Experimentos con parámetros propios: el archivo guarda el montaje y al abrirlo se deducen sus parámetros
+// (número de masas, acoplamiento) para volver a montar el experimento con su guía y aplicar los valores guardados
+for (const exp of EXPERIMENTS.filter((e) => e.params && e.paramsFromData && !e.disabled)) {
+  const hasOrient = exp.params.some((q) => q.key === "orient");
+  const variants = [{ coupling: "springs", orient: "auto", n: 6, start: 2 }, { coupling: "ropes", orient: "auto", n: 4, start: 3 }, { coupling: "both", orient: "auto", n: 7, start: 0 }];
+  if (hasOrient) variants.push({ coupling: "springs", orient: "v", n: 5, start: 2 }, { coupling: "springs", orient: "v", n: 8, start: 0 });
+  for (const params of variants) {
+    const e1 = new PhysicsEngine();
+    exp.build(e1, params);
+    e1.saveSnapshot();
+    const data = parseScene(sceneToText(e1, { experiment: exp.id }));
+    const found = exp.paramsFromData(data);
+    const e2 = new PhysicsEngine();
+    exp.build(e2, { ...params, ...found, start: 1 });
+    const same = found.n === params.n && found.coupling === params.coupling && found.orient === params.orient && applyToMatching(e2, data);
+    total++;
+    if (!same) { failed++; console.log(`  ✘ ${(exp.title + " [" + Object.values(params).join(", ") + "]").padEnd(58)} parámetros deducidos ${JSON.stringify(found)}`); continue; }
+    run(e1, SECONDS);
+    run(e2, SECONDS);
+    total--; // compare() cuenta la comprobación
+    compare(`${exp.title} [${Object.values(params).join(", ")}]: parámetros del archivo`, positions(e1), positions(e2));
+  }
+}
+
 console.log(`\n${total - failed}/${total} comprobaciones del formato .phys superadas.`);
 process.exitCode = failed ? 1 : 0;

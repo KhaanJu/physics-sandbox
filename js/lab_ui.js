@@ -37,6 +37,7 @@ const EXP_UI = {
   masa_resorte: { graph: (c) => ({ id: c.mass.id, k1: "y", k2: "vy" }), viz: { velocity: true, acceleration: true } },
   amortiguado: { graph: (c) => ({ id: c.mass.id, k1: "y", k2: "" }), viz: {} },
   pendulo_doble: { graph: () => ({ id: "system", k1: "ek", k2: "ep" }), viz: { trails: true } },
+  masas_acopladas: { graph: (c) => ({ id: c.bodies[0].id, k1: "x", k2: "" }), viz: {} },
   choques: { graph: () => ({ id: "system", k1: "px", k2: "ek" }), viz: { velocity: true } },
   cuna_newton: { graph: () => ({ id: "system", k1: "em", k2: "ek" }), viz: {} },
   orbita: { graph: (c) => ({ id: c.planet.id, k1: "x", k2: "y" }), viz: { velocity: true, acceleration: true } },
@@ -117,14 +118,17 @@ export function installLabUI(app) {
   if (FEATURES.minimalUI) initMinimalUI(app); // estilo minimalista en toda la página: se quita con FEATURES.minimalUI = false
 
   app.currentExperiment = null;
+  app.expParams = {}; // valores elegidos de los parámetros propios de cada experimento
+  initExperimentParams(app);
 
-  app.loadExperiment = (id) => {
+  app.loadExperiment = (id, params = null) => {
     const def = EXPERIMENTS.find((e) => e.id === id);
     if (!def) return;
+    if (params) app.expParams[id] = { ...expParamValues(app, def), ...params };
     app.closeInspector();
     app.input.setTool("select");
     app.input.selectEntity(null);
-    const ctx = def.build(engine);
+    const ctx = def.build(engine, expParamValues(app, def));
     engine.saveSnapshot();
     app.hasModifiedSetup = false;
     app.pauseSimulation();
@@ -352,7 +356,8 @@ function initUndoHistory(app) {
       const def = data.experiment ? EXPERIMENTS.find((e) => e.id === data.experiment) : null;
       let ok = false;
       if (def) {
-        const ctx = def.build(engine);
+        if (def.paramsFromData) app.expParams[def.id] = { ...expParamValues(app, def), ...def.paramsFromData(data) };
+        const ctx = def.build(engine, expParamValues(app, def));
         ok = applyToMatching(engine, data);
         if (ok) app.currentExperiment = { def, ctx };
       }
@@ -499,7 +504,7 @@ function initSceneFiles(app) {
     const def = data.experiment ? EXPERIMENTS.find((e) => e.id === data.experiment) : null;
     let viaExperiment = false;
     if (def) {
-      app.loadExperiment(def.id);
+      app.loadExperiment(def.id, def.paramsFromData ? def.paramsFromData(data) : null);
       viaExperiment = applyToMatching(engine, data);
     }
     let skipped = [];
@@ -886,6 +891,98 @@ function initTour(app) {
     place();
     requestAnimationFrame(place); // con la altura real de la tarjeta
   };
+}
+
+/* ==========================================================================
+   PARÁMETROS PROPIOS DE UN EXPERIMENTO (def.params), en su propia ventana (#exp-params-panel)
+   Cada cambio vuelve a montar el experimento con los valores nuevos.
+   ========================================================================== */
+/** Valores actuales de los parámetros de un experimento (los elegidos o los de fábrica) */
+function expParamValues(app, def) {
+  if (!def.params) return undefined;
+  const v = {};
+  for (const q of def.params) v[q.key] = q.value;
+  return { ...v, ...((app.expParams && app.expParams[def.id]) || {}) };
+}
+
+function initExperimentParams(app) {
+  const box = $("exp-params-panel");
+  const body = $("exp-params-body");
+  app.setupDraggableWindow("exp-params-panel", "exp-params-header", "btn-minimize-exp-params");
+  let shown = "";
+  let placedFor = null;
+  app.renderExpParams = () => {
+    if (!box || !body) return;
+    const def = app.currentExperiment ? app.currentExperiment.def : null;
+    if (!def || !def.params) {
+      box.classList.add("is-hidden");
+      shown = "";
+      placedFor = null;
+      return;
+    }
+    const vals = expParamValues(app, def);
+    const key = def.id + JSON.stringify(vals);
+    if (box.classList.contains("is-hidden")) {
+      box.classList.remove("is-hidden");
+      // Al abrirse para un experimento: a la izquierda bajo la telemetría (en pantallas estrechas arranca
+      // como burbuja, como los demás paneles, bajo la burbuja de la telemetría)
+      if (placedFor !== def.id) {
+        placedFor = def.id;
+        const compact = window.innerWidth <= 640 || window.innerHeight <= 520;
+        if (compact && !box.classList.contains("is-minimized")) $("btn-minimize-exp-params").click();
+        {
+          // Se recoloca cuando la telemetría termina de crecer (barras de energía), salvo que ya se haya movido
+          let setTop = null;
+          const place = () => {
+            if (setTop !== null && box.style.top !== setTop) return;
+            const tel = $("telemetry-panel");
+            const below = tel && !tel.classList.contains("is-hidden") ? tel.getBoundingClientRect().bottom + 10 : 72;
+            box.style.left = compact ? "12px" : "20px";
+            box.style.right = "auto";
+            box.style.top = setTop = `${Math.round(below)}px`;
+          };
+          place();
+          requestAnimationFrame(place);
+          setTimeout(place, 400);
+        }
+      }
+    }
+    const title = $("exp-params-title");
+    if (title) title.textContent = (def.paramsTitle || def.title).toUpperCase();
+    if (key === shown) return; // sin cambios: no se rehace (no interrumpe un toque en curso)
+    shown = key;
+    body.innerHTML = def.params.map((q) => {
+      if (typeof q.visible === "function" && !q.visible(vals)) return ""; // p. ej. «Orientación» sólo con resortes
+      if (q.type === "count") {
+        const v = vals[q.key];
+        return `<div class="control-group exp-param"><div class="control-label"><span>${escapeHtml(q.label)}</span><span class="param-val">${v}</span></div>
+          <div class="timescale-presets exp-param-count">
+            ${Array.from({ length: q.max - q.min + 1 }, (_, i) => q.min + i).map((n) => `<button type="button" class="preset-btn${n === v ? " active" : ""}" data-pkey="${q.key}" data-pval="${n}">${n}</button>`).join("")}
+          </div></div>`;
+      }
+      const opts = typeof q.options === "function" ? q.options(vals) : q.options;
+      return `<div class="control-group exp-param"><div class="control-label"><span>${escapeHtml(q.label)}</span></div>
+        <div class="timescale-presets">${opts.map(([val, label]) => `<button type="button" class="preset-btn${String(val) === String(vals[q.key]) ? " active" : ""}" data-pkey="${q.key}" data-pval="${escapeHtml(String(val))}">${escapeHtml(label)}</button>`).join("")}</div></div>`;
+    }).join("");
+  };
+  if (body) body.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-pkey]");
+    const def = app.currentExperiment ? app.currentExperiment.def : null;
+    if (!btn || btn.disabled || !def || !def.params) return;
+    const q = def.params.find((x) => x.key === btn.dataset.pkey);
+    if (!q) return;
+    let val = btn.dataset.pval;
+    if (q.type === "count") val = Math.max(q.min, Math.min(q.max, Number(val)));
+    else if (typeof q.value === "number") val = Number(val);
+    const next = { ...expParamValues(app, def), [q.key]: val };
+    // Una opción que deja de existir (p. ej. «Modo 5» con 3 masas) vuelve a la primera
+    for (const p of def.params) {
+      if (p.type !== "choice" || typeof p.options !== "function") continue;
+      const opts = p.options(next);
+      if (!opts.some(([v]) => String(v) === String(next[p.key]))) next[p.key] = opts[0][0];
+    }
+    app.loadExperiment(def.id, next);
+  });
 }
 
 function initGuide(app) {

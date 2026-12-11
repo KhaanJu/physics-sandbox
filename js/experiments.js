@@ -7,6 +7,7 @@
  */
 
 import { Vector2D } from "./vector.js";
+import { FEATURES } from "./features.js";
 import { Body, Anchor, Slider, MotorizedSlider, Spring, Rod, Rope, Pulley, PulleyRope } from "./entities.js";
 import { Damper, Spring2D, LISSAJOUS_FNS, Attractor, Launcher, FluidTank, Photogate, Ruler, PointCharge, UniformEField, UniformBField, K_COULOMB } from "./lab_entities.js";
 import { WaveString, RippleTank } from "./lab_waves.js";
@@ -54,6 +55,77 @@ function solveChargedPendulum(L, m, g, q1, q2) {
     else lo = mid;
   }
   return 0.5 * (lo + hi);
+}
+
+/**
+ * Modos normales de N masas acopladas (pequeñas oscilaciones).
+ * Devuelve las frecuencias angulares ω_n (de menor a mayor) y la forma de cada modo.
+ *   springs: cadena de resortes entre dos paredes;  ropes: cadena colgante de cuerdas;
+ *   both: péndulos de longitud L unidos por resortes entre vecinos.
+ */
+function coupledModes(coupling, N, { m, k, L, l, g }) {
+  const A = Array.from({ length: N }, () => new Array(N).fill(0));
+  if (coupling === "springs") {
+    for (let j = 0; j < N; j++) { A[j][j] = 2 * k / m; if (j > 0) A[j][j - 1] = A[j - 1][j] = -k / m; }
+  } else if (coupling === "ropes") {
+    // Tensión del tramo j (contando desde arriba): sostiene a las N − j masas de debajo
+    const T = (j) => (j < N ? (N - j) * m * g : 0);
+    for (let j = 0; j < N; j++) {
+      A[j][j] = (T(j) + T(j + 1)) / (m * l);
+      if (j > 0) A[j][j - 1] = A[j - 1][j] = -T(j) / (m * l);
+    }
+  } else {
+    for (let j = 0; j < N; j++) {
+      const nb = (j > 0 ? 1 : 0) + (j < N - 1 ? 1 : 0);
+      A[j][j] = g / L + nb * k / m;
+      if (j > 0) A[j][j - 1] = A[j - 1][j] = -k / m;
+    }
+  }
+  const { values, vectors } = jacobiEigenSym(A);
+  const order = values.map((v, i) => i).sort((a, b) => values[a] - values[b]);
+  return {
+    k, L, l,
+    values: order.map((i) => Math.sqrt(Math.max(0, values[i]))),
+    vectors: order.map((i) => {
+      const v = vectors.map((row) => row[i]);
+      const s = v.find((x) => Math.abs(x) > 1e-9) < 0 ? -1 : 1; // la primera masa hacia +x
+      return v.map((x) => x * s);
+    })
+  };
+}
+
+/** Valores y vectores propios de una matriz simétrica pequeña (método de Jacobi) */
+function jacobiEigenSym(M) {
+  const n = M.length;
+  const a = M.map((r) => r.slice());
+  const v = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+  for (let sweep = 0; sweep < 100; sweep++) {
+    let off = 0;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p][q] * a[p][q];
+    if (off < 1e-20) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(a[p][q]) < 1e-15) continue;
+      const th = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+      const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) {
+        const akp = a[k][p], akq = a[k][q];
+        a[k][p] = c * akp - s * akq;
+        a[k][q] = s * akp + c * akq;
+      }
+      for (let k = 0; k < n; k++) {
+        const apk = a[p][k], aqk = a[q][k];
+        a[p][k] = c * apk - s * aqk;
+        a[q][k] = s * apk + c * aqk;
+      }
+      for (let k = 0; k < n; k++) {
+        const vkp = v[k][p], vkq = v[k][q];
+        v[k][p] = c * vkp - s * vkq;
+        v[k][q] = s * vkp + c * vkq;
+      }
+    }
+  }
+  return { values: a.map((r, i) => r[i]), vectors: v };
 }
 
 /** Monitor invisible que registra mediciones con resolución de sub-paso */
@@ -520,6 +592,184 @@ export const EXPERIMENTS = [
           { label: "Energía mecánica total", theo: "constante", meas: fmt(tel.totalEnergy, "J") },
           { label: "Energía cinética", theo: "—", meas: fmt(tel.kineticEnergy, "J") }
         ];
+      }
+    }
+  },
+
+  {
+    id: "masas_acopladas",
+    category: "Oscilaciones",
+    icon: "⋯",
+    title: "Masas acopladas y modos normales",
+    paramsTitle: "Masas acopladas", // título corto de su ventana de parámetros
+    // Parámetros propios (en su ventana «Masas acopladas»): cambiar uno vuelve a montar el experimento
+    params: [
+      { key: "coupling", label: "Acoplamiento", type: "choice", value: "springs", options: [["springs", "Resortes"], ["ropes", "Cuerdas"], ["both", "Cuerdas y resortes"]] },
+      // Orientación de la cadena de resortes («auto» = horizontal, la de siempre): sólo con FEATURES.coupledOrientation
+      ...(FEATURES.coupledOrientation ? [{
+        key: "orient", label: "Orientación", type: "choice", value: "auto", visible: (p) => p.coupling === "springs",
+        options: [["auto", "Horizontal"], ["v", "Vertical"]]
+      }] : []),
+      { key: "n", label: "Número de masas", type: "count", value: 3, min: 2, max: 8 },
+      { key: "start", label: "Condición inicial", type: "choice", value: 1, options: (p) => Array.from({ length: p.n }, (_, i) => [i + 1, `Modo ${i + 1}`]).concat([[0, "Sólo m₁"]]) }
+    ],
+    /** Parámetros de un montaje guardado (archivo, enlace o deshacer): se deducen de sus objetos */
+    paramsFromData(data) {
+      const nodes = data.nodes || [], cons = data.connectors || [];
+      const n = nodes.filter((x) => x.type === "body").length;
+      const hasS = cons.some((c) => c.type === "spring"), hasR = cons.some((c) => c.type === "rope");
+      const coupling = hasS && hasR ? "both" : (hasR ? "ropes" : "springs");
+      let orient = "auto";
+      if (FEATURES.coupledOrientation) {
+        if (coupling === "springs" && cons.some((c) => c.type === "spring" && c.lockX)) orient = "v";
+      }
+      return { n: Math.max(2, Math.min(8, n || 3)), coupling, orient };
+    },
+    build(engine, params = {}) {
+      const P = { coupling: "springs", orient: "auto", n: 3, start: 1, ...params };
+      if (!FEATURES.coupledOrientation || P.coupling !== "springs") P.orient = "auto";
+      const N = Math.max(2, Math.min(8, Math.round(P.n) || 3));
+      const vertSprings = P.coupling === "springs" && P.orient === "v";
+      const start = Math.max(0, Math.min(N, Math.round(P.start) || 0));
+      const m = 1.0;
+      const ppm = 100;
+      const g = 9.81;
+      const bodies = [], anchors = [], links = [];
+      const sub = (j) => "m" + String(j + 1).replace(/\d/g, (d) => "₀₁₂₃₄₅₆₇₈₉"[d]);
+      // Posición de equilibrio de cada masa y dirección en la que se cronometra (la de su movimiento)
+      const eqPos = [];
+      let dir = [1, 0];
+      let modes, shape, probe;
+      // Forma inicial (1D): un modo normal puro o sólo la primera masa desplazada
+      const shape1D = (mv) => (start > 0 ? mv.vectors[start - 1].slice() : Array.from({ length: N }, (_, j) => (j === 0 ? 1 : 0)));
+      const pickProbe = (sh) => sh.reduce((best, v, j) => (Math.abs(v) > Math.abs(sh[best]) ? j : best), 0);
+
+      modes = coupledModes(P.coupling, N, { m, k: P.coupling === "both" ? 4 : (vertSprings ? 100 : 20), L: 1.5, l: Math.min(1.5, 7.2 / N), g });
+      shape = shape1D(modes);
+      probe = pickProbe(shape);
+      const peak = Math.max(...shape.map(Math.abs)) || 1;
+      if (vertSprings) {
+        // Cadena vertical entre techo y suelo. Los resortes tienen el eje X bloqueado (guía punteada): las masas
+        // sólo suben y bajan. La gravedad sólo desplaza el equilibrio (y_J = m·g·J(N+1−J)/2k): ω_n no cambia
+        const a = Math.min(140, 780 / (N + 1)), top = 60, cx = 700;
+        const k = modes.k;
+        prepare(engine, { collisions: false, originX: cx, originY: top, datumY: top + a * (N + 1) });
+        const amp = 0.18 * a;
+        const ceil = new Anchor({ position: new Vector2D(cx, top) });
+        const floor = new Anchor({ position: new Vector2D(cx, top + a * (N + 1)), hatchAngle: Math.PI / 2 });
+        anchors.push(ceil, floor);
+        for (let j = 0; j < N; j++) {
+          const J = j + 1;
+          const yEq = top + a * J + (ppm * m * g * J * (N + 1 - J)) / (2 * k);
+          eqPos.push([cx, yEq]);
+          bodies.push(new Body({ position: new Vector2D(cx, yEq + (amp * shape[j]) / peak), mass: m, radius: 14, label: sub(j) }));
+        }
+        const chain = [ceil, ...bodies, floor];
+        for (let j = 0; j < chain.length - 1; j++) links.push(new Spring(chain[j], chain[j + 1], { stiffness: k, restLength: a, lockX: true, lockedXVal: cx }));
+        dir = [0, 1];
+      } else if (P.coupling === "springs") {
+        // Cadena horizontal entre dos paredes. Los resortes tienen el eje Y bloqueado (guía punteada): las masas
+        // sólo se mueven a lo largo del eje, así que la gravedad (si se cambia) no descoloca el montaje
+        const a = Math.min(140, 1100 / (N + 1)), y0 = 420, x0 = 700 - (a * (N + 1)) / 2;
+        prepare(engine, { collisions: false, originX: 700, originY: y0, datumY: y0 });
+        const amp = 0.28 * a;
+        const left = new Anchor({ position: new Vector2D(x0, y0), hatchAngle: Math.PI });
+        const right = new Anchor({ position: new Vector2D(x0 + a * (N + 1), y0), hatchAngle: 0 });
+        anchors.push(left, right);
+        for (let j = 0; j < N; j++) {
+          eqPos.push([x0 + a * (j + 1), y0]);
+          bodies.push(new Body({ position: new Vector2D(eqPos[j][0] + (amp * shape[j]) / peak, y0), mass: m, radius: 14, label: sub(j) }));
+        }
+        const chain = [left, ...bodies, right];
+        for (let j = 0; j < chain.length - 1; j++) links.push(new Spring(chain[j], chain[j + 1], { stiffness: modes.k, restLength: a, lockY: true, lockedYVal: y0 }));
+      } else if (P.coupling === "ropes") {
+        // Cadena colgante: cada masa cuelga de la anterior con una cuerda de longitud l
+        const l = modes.l * ppm, top = 70, cx = 700;
+        prepare(engine, { collisions: false, originX: cx, originY: top, datumY: top + l * N });
+        // Amplitud lo más grande posible sin salir de las oscilaciones pequeñas: el ángulo máximo entre tramos
+        // vecinos baja con la frecuencia del modo (θ ≈ 0.2/√(ω²l/g), hasta 0.3 rad ≈ 17°; error del periodo ≤ 2 %). En los modos altos
+        // las masas vecinas van en contra y la cuerda casi se afloja: con más amplitud el periodo deja de ser el lineal
+        const maxStep = Math.max(...shape.map((v, j) => Math.abs(v - (j ? shape[j - 1] : 0))));
+        const w = start > 0 ? modes.values[start - 1] : 0;
+        const theta = P.ropeAngle || (start > 0 ? Math.min(0.3, 0.2 / Math.sqrt((w * w * modes.l) / g)) : 0.08);
+        const amp = (theta * l * peak) / maxStep;
+        const support = new Anchor({ position: new Vector2D(cx, top) });
+        anchors.push(support);
+        let prev = support;
+        for (let j = 0; j < N; j++) {
+          const x = cx + (amp * shape[j]) / peak;
+          const dx = x - prev.position.x;
+          const y = prev.position.y + Math.sqrt(Math.max(0, l * l - dx * dx));
+          eqPos.push([cx, 0]);
+          // El rastro de cada masa dibuja su vaivén: juntos muestran la forma del modo
+          const b = new Body({ position: new Vector2D(x, y), mass: m, radius: 12, label: sub(j), showTrail: true });
+          bodies.push(b);
+          links.push(new Rope(prev, b, { length: l }));
+          prev = b;
+        }
+      } else {
+        // Péndulos acoplados: cada masa cuelga de su cuerda y un resorte la une con la vecina
+        const L = modes.L * ppm, d = Math.min(150, 1100 / N), top = 170, x0 = 700 - (d * (N - 1)) / 2;
+        prepare(engine, { collisions: false, originX: 700, originY: top + L, datumY: top + L });
+        const amp = 0.22 * ppm;
+        for (let j = 0; j < N; j++) {
+          const ax = x0 + d * j;
+          eqPos.push([ax, 0]);
+          const an = new Anchor({ position: new Vector2D(ax, top) });
+          const x = ax + (amp * shape[j]) / peak;
+          const b = new Body({ position: new Vector2D(x, top + Math.sqrt(L * L - (x - ax) * (x - ax))), mass: m, radius: 14, label: sub(j) });
+          anchors.push(an);
+          bodies.push(b);
+          links.push(new Rope(an, b, { length: L }));
+        }
+        for (let j = 0; j < N - 1; j++) links.push(new Spring(bodies[j], bodies[j + 1], { stiffness: modes.k, restLength: d }));
+      }
+      anchors.forEach((x) => engine.addNode(x));
+      bodies.forEach((x) => engine.addNode(x));
+      links.forEach((x) => engine.addConnector(x));
+      // Se cronometra la masa que más se mueve, a lo largo de la dirección de su movimiento
+      const monitor = engine.addInstrument(new Monitor((eng, t, dd) => {
+        const b = bodies[probe], e0 = eqPos[probe];
+        const u = ((b.position.x - e0[0]) * dir[0] + (b.position.y - e0[1]) * dir[1]) / eng.pixelsPerMeter;
+        if (dd.prevU !== undefined && dd.prevU < 0 && u >= 0) {
+          const tc = dd.prevT + (t - dd.prevT) * (-dd.prevU / (u - dd.prevU));
+          if (dd.first === undefined) dd.first = tc;
+          dd.last = tc;
+          dd.count = (dd.count || 0) + 1;
+        }
+        dd.prevU = u;
+        dd.prevT = t;
+      }));
+      return { bodies, links, modes, start, probe, coupling: P.coupling, orient: P.orient, monitor };
+    },
+    guide: {
+      objetivo: "Estudiar los modos normales de un sistema de varias masas acopladas: cada modo oscila con una sola frecuencia y cualquier movimiento es una suma de modos.",
+      teoria: "Con N masas acopladas hay N modos normales. En un modo todas las masas oscilan con la misma frecuencia ω_n y mantienen sus proporciones (la forma del modo). Resortes: cadena entre dos paredes, con las masas guiadas a lo largo del eje, ω_n = 2·√(k/m)·sen(nπ / 2(N+1)). Cuerdas: cadena colgante; la tensión crece hacia arriba y las frecuencias salen de diagonalizar el sistema. Cuerdas y resortes: péndulos de longitud L unidos por resortes; el modo 1 (todos en fase) no estira los resortes y oscila con ω₁ = √(g/L), y ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N). Si se desplaza sólo la primera masa se excitan todos los modos a la vez y la energía pasa de una masa a otra.",
+      ecuaciones: ["Resortes: ω_n = 2√(k/m)·sen(nπ / 2(N+1))", "Péndulos acoplados: ω_n² = g/L + (4k/m)·sen²((n−1)π / 2N)", "T_n = 2π / ω_n", "x_j(t) = Σ A_n·u_jn·cos(ω_n t + φ_n)"],
+      pasos: [
+        "En la ventana «Masas acopladas» elige el acoplamiento (resortes, cuerdas o ambos), la orientación de los resortes y el número de masas.",
+        "Con «Modo 1», «Modo 2»… las masas arrancan con la forma de ese modo: pulsa reproducir y compara el periodo medido con T_n.",
+        "Elige «Sólo m₁»: se mezclan todos los modos y la energía viaja de una masa a otra (con dos péndulos acoplados se ven pulsaciones).",
+        "En la cadena de cuerdas el rastro de cada masa marca su vaivén: juntos dibujan la forma del modo (en los modos altos la amplitud es menor para que la cuerda no se afloje).",
+        "Grafica la posición de varias masas para ver cómo se reparte el movimiento.",
+        // Orientaciones (FEATURES.coupledOrientation)
+        ...(FEATURES.coupledOrientation ? [
+          "Orientación: con resortes en vertical (entre techo y suelo) la gravedad sólo baja el equilibrio de cada masa; las frecuencias son las mismas fórmulas."
+        ] : [])
+      ],
+      live(engine, ctx) {
+        const d = ctx.monitor.data;
+        const Tm = d.count > 1 ? (d.last - d.first) / (d.count - 1) : null;
+        const rows = ctx.modes.values.map((w, i) => ({
+          label: `Modo ${i + 1}: periodo T (y ω)`,
+          theo: `${fmt(2 * Math.PI / w, "s", 3)} (ω = ${w.toFixed(3)} rad/s)`,
+          meas: ctx.start === i + 1 && Tm ? fmt(Tm, "s", 3) : "—",
+          info: ctx.start !== i + 1
+        }));
+        const tel = engine.calculateTelemetry();
+        rows.push({ label: `Periodo medido (${ctx.bodies[ctx.probe].label})`, theo: "—", meas: fmt(Tm, "s", 3) });
+        rows.push({ label: "Energía mecánica total", theo: "constante", meas: fmt(tel.totalEnergy, "J") });
+        return rows;
       }
     }
   },

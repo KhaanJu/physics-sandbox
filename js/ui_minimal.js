@@ -47,6 +47,7 @@ const UI_SYMBOLS = {
   masa_resorte: '<path d="M4 1.5h8M8 1.5V3l-2.5 1 5 1.5-5 1.5 5 1.5L8 9.5V11"/><rect x="5.5" y="11" width="5" height="3.5"/>',
   amortiguado: '<path d="M1 8h14" opacity=".35"/><path d="M1 8c1.4-6.5 2.8-6.5 3.8 0s2.2 4.2 3 0 1.6-2.6 2.2 0 1.2 1.4 1.7 0 .9-.7 1.3 0"/>',
   pendulo_doble: '<path d="M2.5 1.5h11M8 1.5 6 7l5 3.8"/><circle cx="6" cy="7" r="1.5"/><circle cx="11.6" cy="11.4" r="1.9"/>',
+  masas_acopladas: '<path d="M1.5 4v8M14.5 4v8M1.5 8h1.2l.6-1.2.8 2.4.6-1.2M6.7 8h.6l.6-1.2.8 2.4.6-1.2h.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><path d="M12.4 8h2.1"/>',
   lissajous: '<path d="M8 8C6 4 2 4 2 8s4 4 6 0 6-4 6 0-4 4-6 0z"/>',
   choques: '<circle cx="4.5" cy="9" r="2.8"/><circle cx="11.5" cy="9" r="2.8"/><path d="M1.5 4.5h4M4 3l1.5 1.5L4 6"/>',
   cuna_newton: '<path d="M1.5 2h13M3.5 2v8M6.5 2v8M9.5 2v8M12.5 2v8"/><circle cx="3.5" cy="11.5" r="1.5"/><circle cx="6.5" cy="11.5" r="1.5"/><circle cx="9.5" cy="11.5" r="1.5"/><circle cx="12.5" cy="11.5" r="1.5"/>',

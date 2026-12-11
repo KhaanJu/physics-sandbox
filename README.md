@@ -4,6 +4,18 @@ Simulador interactivo en 2D orientado a la experimentación y enseñanza de conc
 
 ---
 
+## Primeros pasos (para estudiantes y docentes)
+
+1. **Elegir un experimento:** menú *Experimentos*. Cada uno trae su montaje, una guía con el objetivo, la teoría y los pasos, y una tabla que compara la teoría con lo que se mide.
+2. **Armar un montaje propio:** menú *Agregar*. Se elige un objeto y se toca la hoja para colocarlo; los conectores (resortes, varillas, cuerdas) se tienden de un objeto a otro. Doble clic o doble toque sobre un objeto abre su ventana para cambiar sus valores.
+3. **Controlar el tiempo:** reproducir, pausar, avanzar o rebobinar fotograma a fotograma, y ↺ para volver al estado inicial. En pausa se puede mover el montaje.
+4. **Medir:** botones de *tabla* y *gráfica* en la barra; se elige el objeto y las magnitudes. Se exportan a CSV (hoja de cálculo) o PNG.
+5. **Guardar o compartir:** *Experimentos → Archivo* guarda el montaje en un archivo `.phys` o crea un enlace para enviarlo.
+6. **Circuitos:** el selector *Laboratorio | Circuitos* (arriba a la izquierda) abre el espacio de circuitos, con su propio tutorial interactivo.
+7. **Ayuda:** el botón «?» hace un recorrido breve por la interfaz; el engranaje abre los ajustes (idioma, tema, precisión).
+
+---
+
 ## Ejecución
 
 El proyecto puede ejecutarse directamente en el navegador o mediante un servidor HTTP local:
@@ -35,15 +47,13 @@ La web es estática: `npm run build:www` genera `www/` (código minificado, esti
 - Comprobar la configuración sin publicar: `npx wrangler deploy --dry-run`.
 - Seguridad de la web: `web/_headers` aplica una política de contenido estricta (CSP: sólo código y estilos propios, sin scripts externos ni en línea), `nosniff`, política de referencias y permisos (sin cámara, micrófono, ubicación ni pagos). Si se activa en Cloudflare algún servicio que inyecte scripts (analítica, etc.), hay que permitirlo en la CSP.
 - `web/_headers`: cabeceras de seguridad básicas y caché (la página se revalida siempre; `bundle.js` y `style.css` se guardan un día y se renuevan antes porque `index.html` los pide con `?v=labNN`, que hay que subir en cada cambio). No bloquea que la web se inserte en otras páginas (Moodle, Classroom).
-- Dominio propio: en el proyecto de Pages, *Custom domains → Set up a custom domain*.
+- Dominio propio: en el panel de Cloudflare, en el Worker `physics-sandbox`, *Settings → Domains & Routes → Add → Custom domain*.
 - Los iconos `.png` de `assets/icons/` y de `android/app/src/main/res/` deben estar en el repositorio (el `.gitignore` los exceptúa); sin ellos la compilación falla.
 
 ---
 
 ## Aplicación Android
 
-- Exportar tablas (CSV) y gráficas (CSV, PNG) en la app: el WebView de Android no descarga archivos, así que se usan los plugins oficiales `@capacitor/filesystem` y `@capacitor/share`. El archivo se guarda en *Documentos/LaboratorioFisica* (visible en la app Archivos; en Android 9 o anterior se pide permiso de almacenamiento) y se abre el menú de compartir para enviarlo a Drive, correo, WhatsApp o guardarlo en otra carpeta. En la web la descarga sigue igual.
-- `package.json` fuerza `tar@^8` (`overrides`) para la herramienta de línea de comandos de Capacitor, que aún pide la 7 con avisos de seguridad; no forma parte de la app ni de la web.
 La app se empaqueta con [Capacitor](https://capacitorjs.com): la misma web, minificada, dentro de una app nativa que funciona sin conexión. Requiere Node.js, JDK 21 y el Android SDK (`ANDROID_HOME`, o `android/local.properties` con `sdk.dir=...`).
 
 ```bash
@@ -56,6 +66,8 @@ El APK de depuración queda en `android/app/build/outputs/apk/debug/app-debug.ap
 - `npm run build:www` — sólo genera `www/` (bundle y CSS minificados, manifiesto e iconos).
 - `npx cap open android` — abre el proyecto en Android Studio.
 - La app gira libremente (`fullSensor`): en vertical la barra de herramientas se compacta en una fila y la vista se ajusta al contenido; los iconos están en `assets/icons/`.
+- Exportar tablas (CSV) y gráficas (CSV, PNG) en la app: el WebView de Android no descarga archivos, así que se usan los plugins oficiales `@capacitor/filesystem` y `@capacitor/share`. El archivo se guarda en *Documentos/LaboratorioFisica* (visible en la app Archivos; en Android 9 o anterior se pide permiso de almacenamiento) y se abre el menú de compartir para enviarlo a Drive, correo, WhatsApp o guardarlo en otra carpeta. En la web la descarga sigue igual.
+- `package.json` fuerza `tar@^8` (`overrides`) para la herramienta de línea de comandos de Capacitor, que aún pide la 7 con avisos de seguridad; no forma parte de la app ni de la web.
 
 ### Optimización para móviles
 
@@ -104,7 +116,7 @@ El APK de depuración queda en `android/app/build/outputs/apk/debug/app-debug.ap
 
 ## Experimentos guiados
 
-El simulador incluye 23 montajes preconfigurados organizados por área:
+El laboratorio principal incluye 22 montajes preconfigurados organizados por área (los 11 de Circuitos están en [su sección](#circuitos-espacio-aparte)). Hay uno más, el principio de Arquímedes (`arquimedes`), desactivado (`disabled: true` en `js/experiments.js`) porque los fluidos quedan fuera del alcance actual.
 
 ### Mecánica
 - Caída libre y tiro vertical (`caida_libre`)
@@ -121,11 +133,14 @@ El simulador incluye 23 montajes preconfigurados organizados por área:
 - Sistema masa-resorte (`masa_resorte`)
 - Oscilador armónico amortiguado (`amortiguado`)
 - Péndulo doble caótico (`pendulo_doble`)
+- Masas acopladas y modos normales (`masas_acopladas`): de 2 a 8 masas unidas por resortes (cadena horizontal entre dos paredes; los resortes tienen el eje Y bloqueado, con su guía punteada, así que las masas sólo se mueven a lo largo del eje y cambiar la gravedad no descoloca el montaje), por cuerdas (cadena colgante) o por cuerdas y resortes (péndulos acoplados). Se arranca en un modo normal puro o desplazando sólo m₁, y se compara el periodo medido con el de cada modo. En la cadena colgante la amplitud es la mayor que sigue siendo lineal en cada modo (θ ≈ 0.2/√(ω²l/g) entre tramos, hasta 17°, con un error del periodo ≤ 2 %; con más, la cuerda se afloja y el periodo cambia) y cada masa deja su rastro, que marca la forma del modo. **Orientación de los resortes** (`FEATURES.coupledOrientation`, reversible): el parámetro «Orientación» (sólo con resortes) pone la cadena en vertical, entre techo y suelo, con el eje X bloqueado; la gravedad sólo baja el equilibrio (y_J = m·g·J(N+1−J)/2k) y las frecuencias no cambian. Con `coupledOrientation: false` (y `node build.js`) desaparece el parámetro y la cadena queda sólo en horizontal
 - Figuras de Lissajous con un oscilador 2D (`lissajous`)
 - Cuerda tensa (`cuerda_tensa`): ondas estacionarias y armónicos con el generador senoidal; rapidez y reflexión de un pulso (extremo fijo, libre o absorbente) con el generador de pulso
 - Cubeta de ondas (`cubeta_ondas`): interferencia de dos fuentes, doble rendija de Young, difracción por una rendija y una fuente y fuente en movimiento: los frentes se apiñan delante, λ = (c − v)/f, y se separan detrás, λ = (c + v)/f, con las longitudes de onda medidas sobre el eje; si v > c aparece el cono de Mach (senθ = c/v)
 
 En los experimentos con varios modos (cuerda tensa, cubeta de ondas) el modo se elige en la ventana del instrumento; al cambiarlo se aplican sus valores recomendados y la comparación teoría–medición se adapta. `tests/experiments_validation.mjs` verifica cada modo por separado.
+
+**Parámetros propios de un experimento:** un experimento puede declarar `params` en `js/experiments.js` (elecciones con botones o un número entre un mínimo y un máximo). Aparecen en una ventana propia con el nombre del experimento (`#exp-params-panel`, título `paramsTitle`), separada de los parámetros globales, sólo mientras ese experimento está cargado: se abre a la izquierda bajo la telemetría (en el teléfono, como burbuja), se arrastra y se minimiza como las demás. Cada cambio vuelve a montar el experimento con `build(engine, params)`. Un parámetro con `visible(p)` se oculta cuando no aplica. Con `paramsFromData(data)` el experimento deduce sus parámetros de un montaje guardado (número de masas, tipo de acoplamiento), así que los archivos `.phys`, los enlaces y deshacer lo recuperan con su guía. Hoy lo usa `masas_acopladas` (acoplamiento, orientación de los resortes, número de masas y condición inicial); `experiments_validation.mjs` prueba variantes de sus parámetros y `scene_io_validation.mjs` que un archivo guardado los recupera.
 
 ### Electromagnetismo
 - Ley de Coulomb y equilibrio electrostático (`coulomb`)
@@ -135,20 +150,26 @@ En los experimentos con varios modos (cuerda tensa, cubeta de ondas) el modo se 
 - Movimiento en ciclotrón (`ciclotron`)
 - Selector de velocidades de Wien (`selector_velocidades`)
 
+---
+
+## Interfaz
+
 ### Estilo minimalista
 Toda la página usa el aspecto del espacio de circuitos: botones sin caja (el borde aparece al pasar el ratón y el activo va en negro), barra superior sólo con iconos (los menús «Agregar» y «Experimentos» conservan su nombre en pantallas anchas), separadores finos y, en los menús, un símbolo de trazo fino para cada objeto y cada experimento, como en un esquema técnico. Está en `js/ui_minimal.js` y en el bloque «ESTILO MINIMALISTA» de `style.css` (todo bajo `body.ui-min`); `FEATURES.minimalUI = false` (y `node build.js`) devuelve el aspecto anterior.
 
 ### Modo oscuro
 En **Ajustes → Tema**: Claro, Oscuro o Sistema (sigue al sistema operativo). El modo oscuro invierte la página entera y gira el tono 180° (`html.theme-dark` en `style.css`), así los lienzos también se oscurecen y los colores conservan su tono. Se guarda con los demás ajustes.
 
-### Circuitos (espacio aparte)
+---
+
+## Circuitos (espacio aparte)
 Los circuitos eléctricos tienen su **propio espacio de trabajo**, separado de mecánica, ondas y campos para que no se mezclen objetos incompatibles. Se cambia de espacio con el selector **Laboratorio | Circuitos** (arriba a la izquierda; en el móvil, bajo la barra), que está en el mismo sitio en los dos espacios. Cada espacio conserva su montaje; el circuito y el último espacio usado se guardan en el navegador y se recuperan al volver.
 
 - Los cables doblan en ángulo recto (con Mayús, rectos en diagonal) y los componentes quedan horizontales o verticales; si un borne cae en medio de un cable, el cable se parte allí y quedan conectados. Asas en los extremos del elemento elegido, marca «+» en los medidores y atajos (1–9 herramientas, R girar, Supr borrar, P mapa de potencial).
 - **Mapa de potencial:** colorea cada tramo de cable según su potencial (azul bajo → rojo alto, 0 V en el borne − de la pila) y rotula su valor.
 - Hoja cuadriculada con pila (fem ε y resistencia interna r), resistencia, bombilla (brilla según P/P_nominal), diodo (caída Vf ajustable), LED (rojo, amarillo, verde o azul; brilla según la corriente y avisa si se fundiría), condensador (se carga y descarga en el tiempo, τ = R·C), interruptor, cables, amperímetro, voltímetro y óhmetro (mide con las pilas apagadas, como uno real; «OL» = abierto). Los componentes se eligen en el menú desplegable **Agregar** de la paleta, por categorías, como en el laboratorio principal. Cada componente se coloca tocando la cuadrícula o arrastrándolo de un punto a otro; dos elementos están conectados si comparten un punto.
 - Motor por análisis nodal modificado (`js/circuit_solver.js`): diodos con modelo lineal a tramos (se corrige su estado hasta que es coherente) y condensadores integrados en el tiempo (Euler implícito); tabla «Mediciones» con V, I y P de cada elemento, puntos animados que muestran el sentido y la intensidad de la corriente, y aviso de cortocircuito.
-- Experimentos guiados con su tabla teoría vs. medición: Ley de Ohm (`ohm`), Divisor de tensión (`divisor_tension`), Bombillas en serie y en paralelo (`serie_paralelo`), Leyes de Kirchhoff (`kirchhoff`), Resistencia interna y potencia máxima (`resistencia_interna`), Diodo LED y su resistencia (`diodo_led`) Carga de un condensador (`carga_condensador`, con la curva V_C(t) en la tabla de datos), Medir con el multímetro (`multimetro`), Efecto de carga del voltímetro (`efecto_carga`), Fuente de laboratorio y fusible (`fuente_laboratorio`) y Montaje en protoboard (`protoboard`).
+- Experimentos guiados con su tabla teoría vs. medición: Ley de Ohm (`ohm`), Divisor de tensión (`divisor_tension`), Bombillas en serie y en paralelo (`serie_paralelo`), Leyes de Kirchhoff (`kirchhoff`), Resistencia interna y potencia máxima (`resistencia_interna`), Diodo LED y su resistencia (`diodo_led`), Carga de un condensador (`carga_condensador`, con la curva V_C(t) en la tabla de datos), Medir con el multímetro (`multimetro`), Efecto de carga del voltímetro (`efecto_carga`), Fuente de laboratorio y fusible (`fuente_laboratorio`) y Montaje en protoboard (`protoboard`).
 - Deshacer/rehacer, guardar/abrir `.phys` (con `"workspace": "circuits"`) y compartir por enlace, igual que en el laboratorio principal.
 - **Tabla de datos y gráfica** (botón «Datos», `js/circuit_data.js`): se eligen magnitudes de cada elemento (ε, r, R, V, I, P), se registra un punto cada vez que se cambia un valor («Registrar punto» o Intro; «Automático» registra en cada cambio) y se representa cualquier magnitud frente a otra (por ejemplo V frente a I para la resistencia interna). Cada experimento trae sus columnas y ejes. Copiar (para hoja de cálculo), CSV y PNG.
 - **Copiar y pegar:** Mayús + arrastrar (o mantener pulsado el fondo y arrastrar) selecciona un área; Ctrl+A todo; Ctrl+C / Ctrl+V copian y pegan (botón «Pegar» en pantallas táctiles); Ctrl+D duplica a la derecha; un grupo se mueve arrastrando cualquiera de sus elementos y se borra con Supr. Los nombres repetidos se renumeran (R1 → R2).
@@ -165,46 +186,76 @@ Los circuitos eléctricos tienen su **propio espacio de trabajo**, separado de m
   - **Reversible:** `FEATURES.realLab = false` en `js/features.js` (y `node build.js`) quita el botón, el multímetro, la fuente, el fusible, la protoboard y sus cuatro experimentos; los circuitos vuelven a ser ideales. Para borrarlo del todo: `js/circuit_dmm.js` y `js/circuit_board.js` y sus líneas en `build.js`.
 - **Pendiente para más adelante:** osciloscopio.
 - `tests/circuit_validation.mjs` comprueba el motor (Ohm, serie, paralelo, resistencia interna, interruptor, cortocircuito, Kirchhoff, partición de cables, diodos y LED, carga RC, óhmetro), fuente con límite de corriente (CV/CC), fusibles, instrumentos reales, tolerancia, pilas que se gastan, el multímetro (cada escala de V, A y Ω, «1» fuera de escala, continuidad, diodo, fusible que se funde), la protoboard (columnas, canal, rieles partidos, cortocircuito en una columna, puentes), las tablas de los once experimentos y que las columnas de su tabla de datos existen.
-- **Reversible:** `FEATURES.circuits = false` en `js/features.js` (y `node build.js`) lo quita por completo. Para borrarlo del todo: `js/circuit_*.js`, sus seis líneas en `build.js`, la llamada `initCircuits` y el desvío de archivos «circuits» en `js/lab_ui.js`, el bloque «Circuitos» de `style.css` y su prueba.
+- **Reversible:** `FEATURES.circuits = false` en `js/features.js` (y `node build.js`) lo quita por completo. Para borrarlo del todo: `js/circuit_*.js`, sus siete líneas en `build.js`, la llamada `initCircuits` y el desvío de archivos «circuits» en `js/lab_ui.js`, el bloque «Circuitos» de `style.css` y su prueba.
 
 ---
 
 ## Validación física
 
-El proyecto incluye suites de pruebas automáticas para comprobar la precisión numérica del motor frente a las soluciones analíticas:
+El proyecto incluye cinco baterías de pruebas automáticas que comparan el motor con las soluciones analíticas. `npm test` las ejecuta todas en orden y se detiene en la primera que falle:
 
 ```bash
-# Validación de leyes físicas fundamentales
-node tests/physics_validation.mjs
-
-# Validación de los experimentos guiados
-node tests/experiments_validation.mjs
+npm test
 ```
 
-Las comprobaciones contra el suelo (reposo, frenado por rozamiento y rebote) requieren hoja finita: con la hoja infinita se muestran como omitidas en lugar de fallar.
+| Prueba | Qué comprueba |
+| --- | --- |
+| `tests/physics_validation.mjs` | Cada objeto y conector por separado: masas, choques, resortes, amortiguadores, varillas, cuerdas, poleas, rieles, gravitación, cargas, campos E y B, instrumentos, ondas, capacitor, oscilador de Lissajous y sistema de referencia. |
+| `tests/experiments_validation.mjs` | Cada experimento guiado (y cada modo de la cuerda tensa y la cubeta de ondas) frente a su teoría. |
+| `tests/scene_io_validation.mjs` | Guardar y reabrir cada experimento en `.phys` deja la simulación exactamente igual. |
+| `tests/energy_bars_validation.mjs` | Las barras de energía: el Total se conserva y el máximo de Ec coincide con el mínimo de Ep. |
+| `tests/circuit_validation.mjs` | El motor de circuitos, los instrumentos, el multímetro, la protoboard y las tablas de los experimentos de Circuitos. |
+
+Cada una también se puede ejecutar sola, por ejemplo `node tests/circuit_validation.mjs`. Las comprobaciones contra el suelo (reposo, frenado por rozamiento y rebote) requieren hoja finita: con la hoja infinita se muestran como omitidas en lugar de fallar.
 
 ---
 
 ## Estructura del código
 
-- `index.html`: Estructura de la interfaz gráfica y paneles del simulador.
-- `style.css`: Estilos visuales con estética de plano técnico.
-- `server.js`: Servidor HTTP básico sin dependencias externas.
-- `build.js`: Script de empaquetado que genera `bundle.js`.
-- `scripts/build-www.mjs`: Genera `www/` (versión minificada para la app).
-- `capacitor.config.json`, `android/`: Proyecto Android (Capacitor).
-- `manifest.webmanifest`, `assets/icons/`: Manifiesto web e iconos.
-- `js/`:
-  - `vector.js`: Operaciones de álgebra vectorial 2D.
-  - `physics.js`: Motor de integración física, ligaduras y resolvedores.
-  - `entities.js`: Definición de cuerpos, resortes, varillas y cuerdas.
-  - `lab_entities.js`: Entidades de electromagnetismo, instrumentos y campos.
-  - `lab_waves.js`: Simulador de ondas 1D y 2D.
-  - `lab_capacitor.js`: Capacitor de placas paralelas y capacímetro digital.
-  - `renderer.js`: Renderizado en lienzo 2D y capas vectoriales.
-  - `lab_renderer.js`: Dibujo de líneas de campo, equipotenciales y diagramas.
-  - `lab_labels.js`: Sistema de posicionamiento y legibilidad de rótulos.
-  - `input.js`: Control de eventos de ratón, gestos táctiles y selección.
-  - `experiments.js`: Definición y parámetros de los experimentos predeterminados.
-  - `main.js`: Bucle de animación y control general de la aplicación.
-- `tests/`: Pruebas de integración numérica y contraste con modelos analíticos.
+`build.js` une los módulos de `js/` en `bundle.js` en el orden en que aparecen abajo, quitando `import` y `export`: todos comparten un mismo ámbito, así que dos archivos no pueden declarar el mismo nombre de primer nivel.
+
+- `index.html`: estructura de la interfaz y paneles (carga `style.css` y `bundle.js` con `?v=labNN`).
+- `style.css`: estilos (plano técnico, estilo minimalista, modo oscuro y espacio «Circuitos»).
+- `server.js`: servidor HTTP local sin dependencias externas.
+- `build.js`: empaquetado de `js/` en `bundle.js`.
+- `scripts/build-www.mjs`: genera `www/` (versión minificada para la web y la app).
+- `web/`: `_headers` (seguridad y caché) y `robots.txt` del hosting web.
+- `wrangler.jsonc`: configuración del Worker de Cloudflare.
+- `capacitor.config.json`, `android/`: proyecto Android (Capacitor).
+- `manifest.webmanifest`, `assets/icons/`: manifiesto web e iconos.
+- `js/` — base:
+  - `features.js`: interruptores para activar o quitar funciones (`circuits`, `realLab`, `energyBars`, `minimalUI`, `infiniteSheet`, `coupledOrientation`…).
+  - `i18n_en.js`, `i18n.js`: diccionario español → inglés y cambio de idioma en vivo.
+  - `vector.js`: operaciones de álgebra vectorial 2D.
+  - `settings.js`: configuración del usuario guardada en el navegador.
+- `js/` — laboratorio principal:
+  - `entities.js`: cuerpos, resortes, varillas y cuerdas.
+  - `lab_entities.js`: entidades de electromagnetismo, instrumentos y campos.
+  - `lab_waves.js`: cuerda tensa (1D) y cubeta de ondas (2D).
+  - `lab_capacitor.js`: capacitor de placas paralelas y capacímetro digital.
+  - `reference_frame.js`: sistema de referencia configurable.
+  - `lab_physics.js`: interacciones físicas del laboratorio (campos, cargas, rozamiento…).
+  - `physics.js`: motor de integración, fuerzas y resolución de ligaduras.
+  - `gpu_patch.js`: compatibilidad de trazos de Canvas 2D en algunos navegadores de Linux.
+  - `renderer.js`: dibujo en el lienzo 2D.
+  - `lab_renderer.js`: líneas de campo, equipotenciales, diagramas y objetos del laboratorio.
+  - `lab_labels.js`: colocación legible de los rótulos.
+  - `input.js`: herramientas, ratón, gestos táctiles y selección.
+  - `table.js`: tabla de datos.
+  - `graph.js`: gráfica en tiempo real.
+  - `experiments.js`: experimentos guiados (montaje, guía y comparación teoría–medición).
+  - `scene_io.js`: formato de archivo `.phys` y enlaces para compartir.
+  - `energy_bars.js`: barras de energía.
+- `js/` — Circuitos:
+  - `circuit_solver.js`: análisis nodal modificado (resistencias, fuentes, diodos, condensadores).
+  - `circuit_experiments.js`: experimentos guiados de Circuitos.
+  - `circuit_data.js`: tabla de datos y gráfica X–Y.
+  - `circuit_dmm.js`: multímetro digital del modo realista.
+  - `circuit_board.js`: protoboard del modo realista.
+  - `circuit_tour.js`: tutorial interactivo.
+  - `circuit_lab.js`: espacio de trabajo (editor, dibujo, inspector y ajustes).
+- `js/` — interfaz general:
+  - `ui_minimal.js`: estilo minimalista e iconos de los menús.
+  - `lab_ui.js`: menús, guías de los experimentos, recorrido, ventanas y cambio de espacio.
+  - `main.js`: inicialización y bucle principal.
+- `tests/`: las cinco baterías de [Validación física](#validación-física).

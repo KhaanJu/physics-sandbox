@@ -584,6 +584,25 @@ input[type="range"]::-moz-range-thumb:hover {
   margin-top: 6px;
 }
 
+/* Parámetros propios del experimento (Parámetros físicos → Experimento) */
+.exp-param .timescale-presets {
+  display: flex;
+  flex-wrap: wrap;
+}
+.exp-param .preset-btn {
+  flex: 1 0 auto;
+  padding: 4px 6px;
+}
+/* Ventana propia de los parámetros del experimento: a la izquierda, bajo la telemetría (lab_ui.js la coloca) */
+.exp-params-panel {
+  left: 20px;
+  right: auto;
+  top: 330px;
+  width: 280px;
+  max-width: calc(100vw - 16px);
+}
+.exp-params-panel.is-minimized { width: auto; }
+
 .preset-btn {
   background: #ffffff;
   color: var(--line-color);

@@ -15,7 +15,7 @@
   <meta property="og:locale" content="es_ES">
   <meta name="twitter:card" content="summary">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=lab76">
+  <link rel="stylesheet" href="style.css?v=lab81">
 </head>
 <body>
 
@@ -1302,6 +1302,20 @@
   </aside>
 
 
+  <!-- Ventana de parámetros propios del experimento cargado (p. ej. número de masas): se rellena desde lab_ui.js -->
+  <aside class="hud-panel exp-params-panel is-hidden" id="exp-params-panel" aria-label="Parámetros del experimento">
+    <div class="panel-header" id="exp-params-header" title="Arrastra desde aquí para mover la ventana">
+      <div class="panel-header-left">
+        <span class="drag-handle-grip" title="Arrastrar ventana">⋮⋮</span>
+        <span class="panel-header-title" id="exp-params-title">EXPERIMENTO</span>
+      </div>
+      <div class="panel-header-right">
+        <button class="panel-ctrl-btn" id="btn-minimize-exp-params" title="Minimizar / Expandir ventana" aria-label="Minimizar ventana" type="button">—</button>
+      </div>
+    </div>
+    <div class="panel-body" id="exp-params-body"></div>
+  </aside>
+
   <!-- Panel de Parámetros Deslizable por toda la pantalla y Minimizable -->
   <aside class="hud-panel" id="hud-panel" aria-label="Panel de configuración física">
     <div class="panel-header" id="panel-header" title="Arrastra desde aquí para mover el panel por la pantalla">
@@ -1455,6 +1469,6 @@
     <span class="coord-tag">Y:</span> <span id="cursor-coord-y">+0.00 m</span>
   </div>
 
-  <script src="bundle.js?v=lab76"></script>
+  <script src="bundle.js?v=lab81"></script>
 </body>
 </html>

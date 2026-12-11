@@ -30,5 +30,8 @@ export const FEATURES = {
   // Estilo minimalista (el del espacio «Circuitos») en toda la página: botones sin caja, sólo iconos y
   // símbolos de trazo fino en los menús (js/ui_minimal.js y el bloque «ESTILO MINIMALISTA» de style.css).
   // false devuelve el aspecto anterior (y node build.js).
-  minimalUI: true
+  minimalUI: true,
+  // Experimento «Masas acopladas»: elegir la orientación de la cadena de resortes (horizontal o vertical, entre
+  // techo y suelo). false la deja sólo en horizontal y quita el parámetro «Orientación» (y node build.js).
+  coupledOrientation: true
 };
